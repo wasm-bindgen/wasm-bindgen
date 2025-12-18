@@ -1368,6 +1368,31 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             .wasm_export_ref(&wasm_bindgen_shared::free_function(&resolved))
     }
 
+    /// The pointer that borrows `arg` as an instance of `class`.
+    fn borrowed_rust_ptr(&mut self, arg: &str, class: &str) -> String {
+        // For inheritance-participating classes, route through the
+        // per-class pointer field. `_assertClass` uses `instanceof`,
+        // so a subclass instance passes the check, but `{arg}.__wbg_ptr`
+        // would be the *descendant* pointer — handing that to this
+        // class's wasm shim would type-confuse the borrow. The
+        // per-class field `__wbg_ptr_<DefiningClass>` is populated by
+        // the constructor / `__wrap` upcast chain on every instance,
+        // including subclass instances, so it is the correct ancestor
+        // pointer.
+        let resolved = self.cx.resolve_class_name(class).to_string();
+        let participates = self
+            .cx
+            .exported_classes
+            .get(&resolved)
+            .is_some_and(|c| c.participates_in_inheritance);
+        if participates {
+            let identifier = self.cx.require_class_identifier(class);
+            format!("{arg}.__wbg_ptr_{identifier}")
+        } else {
+            format!("{arg}.__wbg_ptr")
+        }
+    }
+
     fn assert_class(&mut self, arg: &str, class: &str) {
         self.cx.expose_assert_class();
         let identifier = self.cx.require_class_reference(class);
@@ -2111,30 +2136,24 @@ fn instruction(
             let val = js.pop();
             js.assert_class(&val, class);
             js.assert_not_moved(&val);
-            // For inheritance-participating classes, route through the
-            // per-class pointer field. `_assertClass` uses `instanceof`,
-            // so a subclass instance passes the check, but `{val}.__wbg_ptr`
-            // would be the *descendant* pointer — handing that to this
-            // class's wasm shim would type-confuse the borrow. The
-            // per-class field `__wbg_ptr_<DefiningClass>` is populated by
-            // the constructor / `__wrap` upcast chain on every instance,
-            // including subclass instances, so it is the correct ancestor
-            // pointer.
-            let resolved = js.cx.resolve_class_name(class).to_string();
-            let participates = js
-                .cx
-                .exported_classes
-                .get(&resolved)
-                .is_some_and(|c| c.participates_in_inheritance);
             // Read when Rust is called, after every by-value argument has
             // been taken from JS, so the same object passed twice reaches
             // Rust as null rather than both owned and borrowed.
-            if participates {
-                let identifier = js.cx.require_class_identifier(class);
-                js.push_safe(format!("{val}.__wbg_ptr_{identifier}"));
-            } else {
-                js.push_safe(format!("{val}.__wbg_ptr"));
-            }
+            let ptr = js.borrowed_rust_ptr(&val, class);
+            js.push_safe(ptr);
+        }
+
+        Instruction::I32FromOptionRustBorrow { class } => {
+            let val = js.pop();
+            let some = js.is_some(&val, OptionKind::Option);
+            js.prelude(&format!("if ({some}) {{"));
+            js.assert_class(&val, class);
+            js.assert_not_moved(&val);
+            js.prelude("}");
+            // `None` is the pointer `1`, which no instance can have, so a
+            // freed or moved instance still reaches Rust as null and throws.
+            let ptr = js.borrowed_rust_ptr(&val, class);
+            js.push_safe(format!("{some} ? {ptr} : 1"));
         }
 
         Instruction::I32FromOptionRust { class, kind } => {

@@ -234,6 +234,38 @@ pub trait RefMutFromWasmAbi: WasmDescribe {
     }
 }
 
+/// Indicates that this type can be received from JS as `Option<&Self>` over
+/// the ABI of `&Self`, which has a spare value for `None`.
+///
+/// An export's `Option<&T>` argument is recovered through this, with the
+/// [`RefFromWasmAbi::Anchor`] held for the duration of the call as it is for
+/// `&T`.
+///
+/// # ⚠️ Unstable
+///
+/// This is part of the internal [`convert`](crate::convert) module, **no
+/// stability guarantees** are provided. Use at your own risk. See its
+/// documentation for more details.
+pub trait OptionRefFromWasmAbi: RefFromWasmAbi {
+    /// Tests whether the argument is a "none" instance. If so it will be
+    /// received as `None`, and otherwise it will be passed to
+    /// `RefFromWasmAbi`.
+    fn is_none(abi: &Self::Abi) -> bool;
+}
+
+/// The [`LongRefFromWasmAbi`] form of [`OptionRefFromWasmAbi`], for the
+/// `Option<&T>` arguments of `async` exports.
+///
+/// # ⚠️ Unstable
+///
+/// This is part of the internal [`convert`](crate::convert) module, **no
+/// stability guarantees** are provided. Use at your own risk. See its
+/// documentation for more details.
+pub trait OptionLongRefFromWasmAbi: LongRefFromWasmAbi {
+    /// Same as `OptionRefFromWasmAbi::is_none`
+    fn is_none(abi: &Self::Abi) -> bool;
+}
+
 /// Indicates that this type can be passed to JS as `Option<Self>` over its own
 /// ABI, which has a spare value for `None`.
 ///
