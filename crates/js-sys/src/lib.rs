@@ -18995,7 +18995,10 @@ mod buffer_source_sealed {
 /// argument bound of an `experimental_generic_mono` import. Each form crosses
 /// as itself: `&[u8]` as a view of wasm memory, `Vec<u8>` as a copy, and an
 /// `ArrayBuffer`, typed array or `DataView` (owned or borrowed) as that
-/// handle.
+/// handle, so all of the handles share one import.
+///
+/// A slice `&[impl BufferSourceLike]` arrives in JS as an `Array` of buffers,
+/// with `&[u8]` and `Vec<u8>` elements as `Uint8Array` copies.
 ///
 /// This trait is experimental and may change or be removed as
 /// `experimental_generic_mono` evolves.
