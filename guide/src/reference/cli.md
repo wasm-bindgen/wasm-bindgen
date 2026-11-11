@@ -95,6 +95,21 @@ of the main file. Give an absolute URL if you debug with VS Code: its
 debugger cannot resolve a relative URL. This option requires
 `--split-debug-info`.
 
+### `--source-map`
+
+Write a source map of the main file to `<name>_bg.wasm.map`, built from its
+DWARF, and record the map's URL in a `sourceMappingURL` custom section of the
+main file. Besides source locations, the map describes the functions inlined
+into each other with source map scopes, so a stack trace can show a frame for
+each inlined call. The main file keeps its DWARF only with `--keep-debug` or
+`--split-debug-info`. See [debug information] for more.
+
+### `--source-map-url <URL>`
+
+Set the URL that `--source-map` records in the main file. The default is the
+file name of the source map, which resolves relative to the URL of the main
+file. This option requires `--source-map`.
+
 ### `--browser`
 
 When generating bundler-compatible code (see the section on [deployment]) this

@@ -85,6 +85,20 @@ struct Args {
     debug_info_url: Option<String>,
     #[arg(
         long,
+        help = "Write a source map of the Wasm file to `*_bg.wasm.map`, built from its DWARF\n\
+                (the Wasm file keeps its DWARF only with `--keep-debug` or `--split-debug-info`)"
+    )]
+    source_map: bool,
+    #[arg(
+        long,
+        value_name = "URL",
+        requires = "source_map",
+        help = "URL of the source map, recorded in the Wasm file\n\
+                (defaults to the file name of the source map)"
+    )]
+    source_map_url: Option<String>,
+    #[arg(
+        long,
         value_name = "MODE",
         help = "Whether or not to use TextEncoder#encodeInto",
         value_parser = ["test", "always", "never"]
@@ -188,6 +202,7 @@ fn rmain(args: &Args) -> Result<(), Error> {
         .keep_lld_exports(args.keep_lld_exports)
         .keep_debug(args.keep_debug)
         .split_debug_info(args.split_debug_info)
+        .source_map(args.source_map)
         .remove_name_section(args.remove_name_section)
         .remove_producers_section(args.remove_producers_section)
         .typescript(!args.no_typescript)
@@ -202,6 +217,9 @@ fn rmain(args: &Args) -> Result<(), Error> {
 
     if let Some(ref url) = args.debug_info_url {
         b.debug_info_url(url);
+    }
+    if let Some(ref url) = args.source_map_url {
+        b.source_map_url(url);
     }
     if let Some(ref name) = args.no_modules_global {
         b.no_modules_global(name)?;

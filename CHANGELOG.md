@@ -5,6 +5,11 @@
 
 ### Added
 
+* Added `--source-map`, which writes a source map of the Wasm file built from
+  its DWARF, with the scopes of inlined calls, and `--source-map-url` to set
+  the URL recorded in its `sourceMappingURL` custom section.
+  [#NNNN](https://github.com/wasm-bindgen/wasm-bindgen/pull/NNNN)
+
 * `wasm_bindgen::handler::set_on_abort` now fires on Emscripten: the generated
   glue hooks `Module.onAbort` at startup (wrapping an embedder-provided one,
   which still runs afterwards) and calls the registered handler from it on
