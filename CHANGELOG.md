@@ -211,6 +211,10 @@
   saves time on large modules.
   [#5556](https://github.com/wasm-bindgen/wasm-bindgen/pull/5556)
 
+* The CLI processes functions in parallel in five passes that visit every
+  function. On a module with 100,000 functions, bindgen took 17% less time.
+  [#5481](https://github.com/wasm-bindgen/wasm-bindgen/pull/5481)
+
 ### Fixed
 
 * C-style enums no longer trip `clippy::float_cmp` in the comparisons that
