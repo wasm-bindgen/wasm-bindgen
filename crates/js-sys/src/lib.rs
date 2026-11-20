@@ -19045,7 +19045,10 @@ mod buffer_source_sealed {
 /// This trait is experimental and may change or be removed as
 /// `experimental_generic_mono` evolves.
 pub trait BufferSourceLike:
-    IntoWasmAbi + wasm_bindgen::convert::OptionIntoWasmAbi + buffer_source_sealed::Sealed
+    IntoWasmAbi
+    + wasm_bindgen::convert::OptionIntoWasmAbi
+    + wasm_bindgen::convert::RefIntoWasmAbi
+    + buffer_source_sealed::Sealed
 {
 }
 
