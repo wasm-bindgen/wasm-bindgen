@@ -1,4 +1,4 @@
-error: cannot return a borrowed ref with #[wasm_bindgen]
+error: cannot return a borrowed ref with #[wasm_bindgen]; only a sync, non-`jspi` `&self` or `&mut self` method may return `&[T]` or `&str`, with an elided lifetime
  --> ui-tests/bad-signatures.rs:4:17
   |
 4 | pub fn foo() -> &u32 {}

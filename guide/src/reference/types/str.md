@@ -9,6 +9,9 @@ garbage-collected heap and the Wasm linear memory with `TextDecoder` and
 `TextEncoder`. If you don't want to perform this copy, and would rather work
 with handles to JavaScript string values, use the `js_sys::JsString` type.
 
+A `&self` or `&mut self` method of an exported Rust type can also
+[return a `&str` borrowed from `self`](./exported-rust-types.md#returning-borrowed-data).
+
 ## Example Rust Usage
 
 ```rust

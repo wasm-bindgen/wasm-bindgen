@@ -1,0 +1,56 @@
+error: cannot return a borrowed ref with #[wasm_bindgen]; only a sync, non-`jspi` `&self` or `&mut self` method may return `&[T]` or `&str`, with an elided lifetime
+  --> ui-tests/borrowed-return.rs:23:27
+   |
+23 | pub fn free_function() -> &'static str {
+   |                           ^^^^^^^^^^^^
+
+error: can't #[wasm_bindgen] functions with lifetime or type parameters
+  --> ui-tests/borrowed-return.rs:29:17
+   |
+29 |     pub fn named<'a>(&'a self) -> &'a [u8] {
+   |                 ^^^^
+
+error: cannot return a borrowed ref with #[wasm_bindgen]; only a sync, non-`jspi` `&self` or `&mut self` method may return `&[T]` or `&str`, with an elided lifetime
+  --> ui-tests/borrowed-return.rs:36:33
+   |
+36 |     pub fn not_elided(&self) -> &'static [u8] {
+   |                                 ^^^^^^^^^^^^^
+
+error: cannot return a borrowed ref with #[wasm_bindgen]; only a sync, non-`jspi` `&self` or `&mut self` method may return `&[T]` or `&str`, with an elided lifetime
+  --> ui-tests/borrowed-return.rs:43:34
+   |
+43 |     pub fn mutable(&mut self) -> &mut [u8] {
+   |                                  ^^^^^^^^^
+
+error: cannot return a borrowed ref with #[wasm_bindgen]; only a sync, non-`jspi` `&self` or `&mut self` method may return `&[T]` or `&str`, with an elided lifetime
+  --> ui-tests/borrowed-return.rs:50:29
+   |
+50 |     pub fn scalar(&self) -> &u8 {
+   |                             ^^^
+
+error: cannot return a borrowed ref with #[wasm_bindgen]; only a sync, non-`jspi` `&self` or `&mut self` method may return `&[T]` or `&str`, with an elided lifetime
+  --> ui-tests/borrowed-return.rs:57:37
+   |
+57 |     pub async fn deferred(&self) -> &[u8] {
+   |                                     ^^^^^
+
+error: cannot return a borrowed ref with #[wasm_bindgen]; only a sync, non-`jspi` `&self` or `&mut self` method may return `&[T]` or `&str`, with an elided lifetime
+  --> ui-tests/borrowed-return.rs:65:34
+   |
+65 |     pub fn suspendable(&self) -> &[u8] {
+   |                                  ^^^^^
+
+error: lifetime may not live long enough
+  --> ui-tests/borrowed-return.rs:73:9
+   |
+72 |     pub fn borrow_arg(&self, x: &str) -> &str {
+   |                       -         - let's call the lifetime of this reference `'1`
+   |                       |
+   |                       let's call the lifetime of this reference `'2`
+73 |         x
+   |         ^ method was supposed to return data with lifetime `'2` but it is returning data with lifetime `'1`
+   |
+help: consider introducing a named lifetime parameter and update trait if needed
+   |
+72 |     pub fn borrow_arg<'a>(&self, x: &'a str) -> &'a str {
+   |                      ++++            ++          ++
