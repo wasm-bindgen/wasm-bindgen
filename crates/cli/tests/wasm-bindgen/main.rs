@@ -3920,8 +3920,8 @@ fn emscripten_end_to_end() {
                 1
             }
 
-            // A custom ambient loop, here without the I/O driver: it has no
-            // descriptor, so wakeups reach it through `on_work_available`.
+            // A loop from a custom builder as the ambient one, which only
+            // the first to be set becomes.
             #[wasm_bindgen]
             pub fn tokio_set_ambient() -> bool {
                 let mut builder = tokio::runtime::Builder::new_current_thread();
@@ -4191,7 +4191,7 @@ fn emscripten_end_to_end() {
         {
             const m2 = await Module({ print() {} });
             assert(m2.tokio_set_ambient() === true, 'set_ambient takes the first loop only');
-            assert(await settles(m2.tokio_host_wake(later(6))) === 7, 'host wake without an I/O driver');
+            assert(await settles(m2.tokio_host_wake(later(6))) === 7, 'host wake on a custom ambient loop');
             assert(await settles(m2.tokio_sleep_spawn(1)) === 2, 'timers on a custom ambient loop');
         }
 
