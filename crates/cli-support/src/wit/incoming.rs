@@ -432,7 +432,7 @@ impl InstructionBuilder<'_, '_> {
                     &[ptr_ty],
                 );
             }
-            Descriptor::Ref(inner) if option_kind == OptionKind::Option => match &**inner {
+            Descriptor::Ref(inner) => match &**inner {
                 Descriptor::RustStruct { name, .. } => {
                     let ptr_ty = if self.cx.memory64() {
                         AdapterType::F64
@@ -443,6 +443,7 @@ impl InstructionBuilder<'_, '_> {
                         &[AdapterType::Struct(name.clone()).option_kind(option_kind)],
                         Instruction::I32FromOptionRustBorrow {
                             class: name.to_string(),
+                            kind: option_kind,
                         },
                         &[ptr_ty],
                     );

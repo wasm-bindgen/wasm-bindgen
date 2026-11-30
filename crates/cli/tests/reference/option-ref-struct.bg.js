@@ -17,11 +17,35 @@ export class Opt {
         if (!isLikeNone(other)) {
             _assertClass(other, Opt);
         }
-        const ret = wasm.opt_sum(this.__wbg_ptr, !isLikeNone(other) ? other.__wbg_ptr : 1);
+        const ret = wasm.opt_sum(this.__wbg_ptr, isLikeNone(other) ? 2 : other.__wbg_ptr);
         return ret >>> 0;
     }
 }
 if (Symbol.dispose) Opt.prototype[Symbol.dispose] = Opt.prototype.free;
+
+/**
+ * @param {Opt | null} [value]
+ * @returns {boolean}
+ */
+export function nullable_option_ref(value) {
+    if (!isLikeNone(value)) {
+        _assertClass(value, Opt);
+    }
+    const ret = wasm.nullable_option_ref(value === undefined ? 2 : value === null ? 1 : value.__wbg_ptr);
+    return ret !== 0;
+}
+
+/**
+ * @param {Opt | null} value
+ * @returns {number | null}
+ */
+export function nullable_ref(value) {
+    if (value !== null) {
+        _assertClass(value, Opt);
+    }
+    const ret = wasm.nullable_ref(value === null ? 1 : value.__wbg_ptr);
+    return ret === Number.MAX_SAFE_INTEGER - 1 ? null : ret;
+}
 
 /**
  * @param {Opt | null} [value]
@@ -31,7 +55,7 @@ export function optional_ref(value) {
     if (!isLikeNone(value)) {
         _assertClass(value, Opt);
     }
-    const ret = wasm.optional_ref(!isLikeNone(value) ? value.__wbg_ptr : 1);
+    const ret = wasm.optional_ref(isLikeNone(value) ? 2 : value.__wbg_ptr);
     return ret === Number.MAX_SAFE_INTEGER ? undefined : ret;
 }
 export function __wbg___wbindgen_throw_4c88d8bf264fd984(arg0, arg1) {

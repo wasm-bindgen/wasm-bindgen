@@ -5,9 +5,9 @@
 
 ### Added
 
-* Exported functions and methods take `Option<&T>` arguments for exported
-  Rust structs, borrowing the instance for the call as `&T` does. JS passes
-  an instance, `null` or `undefined`.
+* Exported functions and methods take `Option<&T>`, `Nullable<&T>` and
+  `Nullable<Option<&T>>` arguments for exported Rust structs, borrowing the
+  instance for the call as `&T` does.
   [#4873](https://github.com/wasm-bindgen/wasm-bindgen/pull/4873)
 
 * `wasm_bindgen::handler::set_on_abort` now fires on Emscripten: the generated

@@ -2143,17 +2143,19 @@ fn instruction(
             js.push_safe(ptr);
         }
 
-        Instruction::I32FromOptionRustBorrow { class } => {
+        Instruction::I32FromOptionRustBorrow { class, kind } => {
             let val = js.pop();
-            let some = js.is_some(&val, OptionKind::Option);
+            let some = js.is_some(&val, *kind);
             js.prelude(&format!("if ({some}) {{"));
             js.assert_class(&val, class);
             js.assert_not_moved(&val);
             js.prelude("}");
-            // `None` is the pointer `1`, which no instance can have, so a
-            // freed or moved instance still reaches Rust as null and throws.
+            // `None` is the pointer `2` and `Null` the pointer `1`, which no
+            // instance can have, so a freed or moved instance still reaches
+            // Rust as null and throws.
             let ptr = js.borrowed_rust_ptr(&val, class);
-            js.push_safe(format!("{some} ? {ptr} : 1"));
+            let abi = js.option_abi(&val, *kind, "2", "1", &ptr);
+            js.push_safe(abi);
         }
 
         Instruction::I32FromOptionRust { class, kind } => {

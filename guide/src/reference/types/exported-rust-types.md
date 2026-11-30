@@ -29,6 +29,9 @@ const result1 = process_optional(new MyStruct(42)); // returns 42
 const result2 = process_optional(undefined); // returns 0
 ```
 
+`Nullable<&T>` and `Nullable<Option<&T>>` parameters borrow the same way, and
+read `null` and `undefined` as [`Nullable`](./nullable.md) describes.
+
 > **Note**: Public fields implementing `Copy` have automatically generated getters/setters.
 > To generate getters/setters for non-`Copy` public fields, use `#[wasm_bindgen(getter_with_clone)]` for the struct
 > or [implement getters/setters manually](https://wasm-bindgen.github.io/wasm-bindgen/reference/attributes/on-rust-exports/getter-and-setter.html).

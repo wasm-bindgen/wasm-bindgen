@@ -8,4 +8,8 @@ export class Opt {
     sum(other?: Opt | null): number;
 }
 
+export function nullable_option_ref(value?: Opt | null): boolean;
+
+export function nullable_ref(value: Opt | null): number | null;
+
 export function optional_ref(value?: Opt | null): number | undefined;

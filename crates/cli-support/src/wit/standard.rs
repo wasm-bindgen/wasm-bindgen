@@ -294,10 +294,12 @@ pub enum Instruction {
         class: String,
         kind: OptionKind,
     },
-    /// Pops an `externref` from the stack, pushes 1 if it's "none" or the
-    /// pointer, borrowed for the duration of a call, if it's "some".
+    /// Pops an `externref` from the stack, pushes 2 if it's "none", 1 if it's
+    /// "null" or the pointer, borrowed for the duration of a call, if it's
+    /// "some".
     I32FromOptionRustBorrow {
         class: String,
+        kind: OptionKind,
     },
     /// Pops an `externref` from the stack, pushes either 0 if it's "none" or and
     /// index into the owned Wasm table it was stored at if it's "some"

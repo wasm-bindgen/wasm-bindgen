@@ -5,5 +5,5 @@ import { __wbg_set_wasm } from "./reference_test_bg.js";
 __wbg_set_wasm(wasm);
 wasm.__wbindgen_start();
 export {
-    Opt, optional_ref
+    Opt, nullable_option_ref, nullable_ref, optional_ref
 } from "./reference_test_bg.js";

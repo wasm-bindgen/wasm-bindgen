@@ -13,6 +13,15 @@ exports.js_option_ref_struct = () => {
     assert.strictEqual(s.sum(s), 84);
     assert.strictEqual(s.sum(undefined), 42);
 
+    // `Nullable` claims `null`, and leaves `undefined` to the instance check.
+    assert.strictEqual(wasm.nullable_ref_value(s), 42);
+    assert.strictEqual(wasm.nullable_ref_value(null), null);
+    assert.throws(() => wasm.nullable_ref_value(undefined));
+    assert.strictEqual(wasm.nullable_option_ref_value(s), '42');
+    assert.strictEqual(wasm.nullable_option_ref_value(null), 'null');
+    assert.strictEqual(wasm.nullable_option_ref_value(undefined), 'none');
+    assert.strictEqual(s.value(), 42);
+
     // The borrow lasts for the call: a mutable borrow during it is
     // rejected, and one after it succeeds.
     const result = wasm.option_ref_during_call(s, () => {
@@ -31,14 +40,20 @@ exports.js_option_ref_struct = () => {
     assert.throws(() => wasm.option_ref_and_owned(t, t), /null pointer passed to rust|moved value/);
     s.free();
     assert.throws(() => wasm.option_ref_value(s), /null pointer passed to rust|moved value/);
+    assert.throws(() => wasm.nullable_ref_value(s), /null pointer passed to rust|moved value/);
+    assert.throws(() => wasm.nullable_option_ref_value(s), /null pointer passed to rust|moved value/);
 };
 
 exports.js_option_ref_struct_async = async () => {
     const s = new wasm.OptionRefStruct(3);
     assert.strictEqual(await wasm.option_ref_value_async(s), 3);
     assert.strictEqual(await wasm.option_ref_value_async(undefined), undefined);
+    assert.strictEqual(await wasm.nullable_option_ref_value_async(s), '3');
+    assert.strictEqual(await wasm.nullable_option_ref_value_async(null), 'null');
+    assert.strictEqual(await wasm.nullable_option_ref_value_async(undefined), 'none');
     assert.strictEqual(s.value(), 3);
     s.free();
     // Debug glue throws before the call rather than rejecting.
     await assert.rejects(async () => wasm.option_ref_value_async(s), /null pointer passed to rust|moved value/);
+    await assert.rejects(async () => wasm.nullable_option_ref_value_async(s), /null pointer passed to rust|moved value/);
 };
