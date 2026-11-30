@@ -177,6 +177,29 @@ exports.js_borrowed_parent_with_subclass_works = () => {
     animal.free();
 };
 
+// `Option<&InheritanceAnimal>` with a subclass instance takes the same
+// ancestor pointer as `&InheritanceAnimal`, and a freed subclass instance,
+// whose ancestor pointers are zeroed, throws rather than reading as `None`.
+exports.js_optional_borrowed_parent_with_subclass_works = () => {
+    const dog = new wbg.InheritanceDog('Rex', 'Labrador');
+    if (wbg.inheritance_take_animal_by_option_ref(dog) !== 'Rex') {
+        throw new Error('optional borrowed parent on a subclass must return the parent name');
+    }
+    if (wbg.inheritance_take_animal_by_option_ref(undefined) !== undefined) {
+        throw new Error('optional borrowed parent must read undefined as None');
+    }
+    dog.free();
+    let threw = false;
+    try {
+        wbg.inheritance_take_animal_by_option_ref(dog);
+    } catch (_) {
+        threw = true;
+    }
+    if (!threw) {
+        throw new Error('a freed subclass instance must not read as None');
+    }
+};
+
 // Same lowering in method position: another class's method takes
 // `&InheritanceAnimal`. Pass a Dog (subclass) — must return the Animal's
 // name "Rex", not the Dog's breed "Labrador" (the type-confusion symptom).
