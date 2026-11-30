@@ -26,8 +26,8 @@ error[E0277]: the trait bound `BadType: IntoJsResult` is not satisfied
              &'__wbg_ref Array<T>
              &'__wbg_ref ArrayBuffer
              &'__wbg_ref ArrayBufferOptions
-             &'__wbg_ref ArrayHeadRest<H, T>
              &'__wbg_ref ArrayTuple<T>
+             &'__wbg_ref ArrayTupleRest<P, T>
              &'__wbg_ref AsyncDisposableStack
            and $N others
    = note: required for `BadType` to implement `IntoJsResult`

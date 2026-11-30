@@ -135,11 +135,11 @@
   `Function::<fn(String) -> bool>::from_fn(|s| s.is_empty())`.
   [#5443](https://github.com/wasm-bindgen/wasm-bindgen/pull/5443)
 
-* Added `js_sys::ArrayHeadRest<H, T>` for
-  TypeScript's `[H, ...T[]]`, an array whose first element is an `H` and
-  whose remaining elements are `T`s: `head()` reads the first element,
-  `rest()` copies the others into an `Array<T>`, and `into_parts()` /
-  `Into<(H, Array<T>)>` split it.
+* Added `js_sys::ArrayTupleRest<P, T>` for TypeScript's
+  `[P1, P2, ..., ...T[]]`, an array that starts with the elements of the
+  tuple `P` and continues with any number of `T`s: `prefix()` copies the
+  leading elements into an `ArrayTuple<P>`, `rest()` copies the others into
+  an `Array<T>`, and `into_parts()` / `Into<(P, Array<T>)>` split it.
   [#5448](https://github.com/wasm-bindgen/wasm-bindgen/pull/5448)
 
 ### Changed

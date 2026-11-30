@@ -2530,29 +2530,34 @@ fn rust_export_round_trip_arrays() {
 
 #[wasm_bindgen(inline_js = "
 export function headRest() { return [['id', 'name'], [1, 'a'], [2, 'b']]; }
+export function twoHeadRest() { return ['users', 2, [1, 'a'], [2, 'b']]; }
 export function headOnly() { return [['id']]; }
 export function identity(v) { return v; }
 ")]
 extern "C" {
     #[wasm_bindgen(js_name = headRest)]
-    fn head_rest() -> ArrayHeadRest<Array<JsString>, Array>;
-    #[wasm_bindgen(js_name = headRest)]
-    fn head_rest_typed() -> ArrayHeadRest<Vec<String>, ArrayTuple<(Number, JsString)>>;
+    fn head_rest() -> ArrayTupleRest<(Array<JsString>,), Array>;
+    #[wasm_bindgen(js_name = twoHeadRest)]
+    fn two_head_rest() -> ArrayTupleRest<(JsString, Number), ArrayTuple<(Number, JsString)>>;
     #[wasm_bindgen(js_name = headOnly)]
-    fn head_only() -> ArrayHeadRest<Array<JsString>, Array>;
+    fn head_only() -> ArrayTupleRest<(Array<JsString>,), Array>;
     #[wasm_bindgen(js_name = identity)]
-    fn later_head_rest(v: &JsValue) -> Promise<ArrayHeadRest<Array<JsString>, Array>>;
+    fn later_head_rest(v: &JsValue) -> Promise<ArrayTupleRest<(Array<JsString>,), Array>>;
 }
 
 #[wasm_bindgen_test]
-async fn head_rest_arrays() {
-    let (columns, rows) = head_rest().into_parts();
+async fn tuple_rest_arrays() {
+    let ((columns,), rows) = head_rest().into_parts();
     assert_eq!(columns.to_vec(), ["id", "name"]);
     assert_eq!(rows.length(), 2);
     assert_eq!(rows.get_unchecked(1).get_unchecked(1), "b");
 
-    let typed = head_rest_typed();
-    assert_eq!(typed.head(), ["id", "name"]);
+    let typed = two_head_rest();
+    let prefix = typed.prefix();
+    assert_eq!(prefix.len(), 2);
+    assert_eq!(prefix.unchecked_ref::<Array>().length(), 2);
+    assert_eq!(prefix.get0(), "users");
+    assert_eq!(prefix.get1().value_of(), 2.0);
     let rows: Vec<(f64, String)> = typed
         .rest()
         .iter()
@@ -2560,12 +2565,12 @@ async fn head_rest_arrays() {
         .collect();
     assert_eq!(rows, [(1.0, "a".to_string()), (2.0, "b".to_string())]);
 
-    let (columns, rows): (Array<JsString>, Array<Array>) = head_only().into();
+    let ((columns,), rows): ((Array<JsString>,), Array<Array>) = head_only().into();
     assert_eq!(columns.to_vec(), ["id"]);
     assert_eq!(rows.length(), 0);
 
     let resolved = later_head_rest(&Promise::resolve(&head_rest()))
         .await
         .unwrap();
-    assert_eq!(resolved.head().to_vec(), ["id", "name"]);
+    assert_eq!(resolved.prefix().get0().to_vec(), ["id", "name"]);
 }

@@ -151,25 +151,25 @@ let s: JsString = tuple.get1();
 let b: Boolean = tuple.get2();
 ```
 
-## ArrayHeadRest\<H, T\>
+## ArrayTupleRest\<P, T\>
 
-An array whose first element is an `H` and whose remaining elements are
-`T`s, TypeScript's `[H, ...T[]]`:
+An array that starts with the elements of the tuple `P` and continues with
+any number of `T`s, TypeScript's `[P1, P2, ..., ...T[]]`:
 
 ```rust
-use js_sys::{Array, ArrayHeadRest, JsString};
+use js_sys::{Array, ArrayTupleRest, JsString};
 
 #[wasm_bindgen]
 extern "C" {
     // `[string[], ...unknown[][]]`: column names, then rows
-    fn rows_with_columns() -> ArrayHeadRest<Array<JsString>, Array>;
+    fn rows_with_columns() -> ArrayTupleRest<(Array<JsString>,), Array>;
 }
 
-let (columns, rows) = rows_with_columns().into_parts();
+let ((columns,), rows) = rows_with_columns().into_parts();
 ```
 
-`head()` reads the first element as `H`, and `rest()` copies the others into
-a new `Array<T>`.
+`prefix()` copies the leading elements into a new `ArrayTuple<P>`, and
+`rest()` copies the others into a new `Array<T>`.
 
 ## Function\<fn(A) -> R\>
 
