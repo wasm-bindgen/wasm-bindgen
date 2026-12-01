@@ -120,6 +120,25 @@ pub trait FromWasmAbi: WasmDescribe {
     {
         Ok(Self::from_abi(js))
     }
+
+    /// Release any resources owned by `js` without recovering a `Self`.
+    ///
+    /// Most ABI representations own no resources, so this is a no-op by
+    /// default. Types whose representation owns a JS object or Rust allocation
+    /// override it for exceptional paths that cannot assume the representation
+    /// is a valid `Self`.
+    ///
+    /// # Safety
+    ///
+    /// Same as `from_abi`.
+    #[doc(hidden)]
+    #[inline]
+    unsafe fn drop_abi(js: Self::Abi)
+    where
+        Self: Sized,
+    {
+        let _ = js;
+    }
 }
 
 /// A trait for anything that can be recovered as some sort of shared reference
@@ -324,6 +343,21 @@ pub trait MaybeFromWasmAbi: FromWasmAbi {
         Self: Sized,
     {
         Ok(Self::from_maybe_abi(abi))
+    }
+
+    /// Release any resources owned by the `Option<Self>` ABI value without
+    /// recovering a `Self`. See [`FromWasmAbi::drop_abi`].
+    ///
+    /// # Safety
+    ///
+    /// Same as `from_maybe_abi`.
+    #[doc(hidden)]
+    #[inline]
+    unsafe fn drop_maybe_abi(abi: Self::MaybeAbi)
+    where
+        Self: Sized,
+    {
+        let _ = abi;
     }
 
     /// Tests the ABI value for `None`.
