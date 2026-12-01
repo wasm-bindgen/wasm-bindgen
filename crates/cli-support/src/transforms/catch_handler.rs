@@ -72,6 +72,7 @@ pub fn run(
     wit: &NonstandardWitSection,
     eh_version: ExceptionHandlingVersion,
     emscripten: bool,
+    emscripten_panic_abort: bool,
 ) -> Result<(), Error> {
     // These intrinsics are required when there are catch imports
     let externref_table = aux.externref_table;
@@ -120,7 +121,9 @@ pub fn run(
     let js_tag = import_js_tag(module);
     let wrapped_js_tag = import_externref_tag(module, "__wbindgen_wrapped_jstag");
 
-    let rethrow_critical = if eh_version == ExceptionHandlingVersion::ModernButWithPanicAbort {
+    let rethrow_critical = if eh_version == ExceptionHandlingVersion::ModernButWithPanicAbort
+        || emscripten_panic_abort
+    {
         Some(import_rethrow_critical(module))
     } else {
         None
@@ -993,7 +996,7 @@ mod tests {
         assert_eq!(eh_version, super::super::ExceptionHandlingVersion::Legacy);
 
         // Run the transform
-        run(&mut module, &mut aux, &wit, eh_version, false).unwrap();
+        run(&mut module, &mut aux, &wit, eh_version, false, false).unwrap();
 
         // JSTag should be set in aux
         assert!(aux.js_tag.is_some());

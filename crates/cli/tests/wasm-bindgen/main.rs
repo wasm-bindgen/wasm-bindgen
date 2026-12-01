@@ -5130,6 +5130,119 @@ fn emscripten_user_imports_are_prefixed() {
 }
 
 #[test]
+fn emscripten_end_to_end_panic_abort_js_exception_aborts() {
+    if !require_emcc("emscripten_end_to_end_panic_abort_js_exception_aborts") {
+        return;
+    }
+
+    let mut project = Project::new("emscripten_end_to_end_panic_abort_js_exception_aborts");
+    project.target("wasm32-unknown-emscripten");
+    project
+        .file(
+            "Cargo.toml",
+            &format!(
+                r#"
+                [package]
+                name = "emscripten_end_to_end_panic_abort_js_exception_aborts"
+                version = "0.0.0"
+                edition = "2021"
+
+                [dependencies]
+                wasm-bindgen = {{ path = "{root}" }}
+
+                [workspace]
+                "#,
+                root = REPO_ROOT.display(),
+            ),
+        )
+        .file(
+            ".cargo/config.toml",
+            r#"
+            [target.wasm32-unknown-emscripten]
+            rustflags = [
+              "-Cpanic=abort",
+              "-Cllvm-args=-enable-emscripten-cxx-exceptions=0",
+              "-Crelocation-model=static",
+              "-Clink-arg=-sWASM_BINDGEN",
+              "-Clink-arg=-sMODULARIZE",
+              "-Clink-arg=-sEXPORT_ES6",
+            ]
+            "#,
+        )
+        .file(
+            "src/main.rs",
+            r#"
+            use wasm_bindgen::prelude::*;
+
+            #[wasm_bindgen]
+            extern "C" {
+                #[wasm_bindgen(js_name = "jsThrows")]
+                fn js_throws(); // no `catch`
+            }
+
+            #[wasm_bindgen]
+            pub fn do_the_thing() {
+                js_throws();
+            }
+
+            pub fn main() {}
+            "#,
+        );
+
+    // emcc resolves `wasm-bindgen` from PATH: put this workspace's CLI first.
+    project.cargo_cmd.env("PATH", path_with_workspace_cli());
+
+    let wasm = project.build();
+    let js = wasm.with_extension("js");
+    assert!(
+        js.is_file(),
+        "emcc should emit {} next to the wasm",
+        js.display()
+    );
+
+    let out_dir = project.root.join("pkg");
+    fs::create_dir_all(&out_dir).unwrap();
+    fs::copy(
+        &js,
+        out_dir.join("emscripten_end_to_end_panic_abort_js_exception_aborts.js"),
+    )
+    .unwrap();
+    fs::copy(
+        &wasm,
+        out_dir.join("emscripten_end_to_end_panic_abort_js_exception_aborts.wasm"),
+    )
+    .unwrap();
+    fs::write(out_dir.join("package.json"), r#"{ "type": "module" }"#).unwrap();
+    fs::write(
+        out_dir.join("run.mjs"),
+        r#"
+        import Module from './emscripten_end_to_end_panic_abort_js_exception_aborts.js';
+        globalThis.jsThrows = () => { throw new Error("oops!"); };
+        const m = await Module({
+            onAbort() {
+                globalThis.onAbortCalled = true;
+            }
+        });
+        // Emscripten's abort() runs onAbort and then traps, so the call
+        // itself always throws.
+        let err;
+        try { m.do_the_thing(); } catch (e) { err = e; }
+        console.log("threw RuntimeError", err instanceof WebAssembly.RuntimeError);
+        console.log("onAbortCalled", globalThis.onAbortCalled);
+        "#,
+    )
+    .unwrap();
+
+    Command::new("node")
+        .arg("run.mjs")
+        .current_dir(&out_dir)
+        .assert()
+        .success()
+        .stdout(str::contains("threw RuntimeError true"))
+        .stdout(str::contains("onAbortCalled true"));
+}
+
+#[test]
 fn generated_paths_survive_shadowed_core_alloc_std() {
     let mut project = Project::new("generated_paths_survive_shadowed_core_alloc_std");
     project.dep("wasm-bindgen-futures = { path = '{root}/crates/futures' }");
