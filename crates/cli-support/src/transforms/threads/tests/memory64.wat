@@ -90,7 +90,6 @@
           memory.atomic.wait32
           drop
           br 1 (;@2;)
-        else
         end
       end
       global.get 2
@@ -123,7 +122,6 @@
         local.get 0
         i64.extend_i32_u
         global.set 3
-      else
       end
       i64.const 458752
       global.set 1
@@ -139,7 +137,6 @@
           memory.atomic.wait32
           drop
           br 1 (;@2;)
-        else
         end
       end
       global.get 3
@@ -160,7 +157,6 @@
       global.get 3
       i64.add
       global.set 1
-    else
     end
     f64.const 0x1p+7 (;=128;)
     f64.const 0x1p+3 (;=8;)

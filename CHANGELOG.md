@@ -5,6 +5,11 @@
 
 ### Added
 
+* Added `--source-map`, which writes a source map of the Wasm file built from
+  its DWARF, with the scopes of inlined calls, and `--source-map-url` to set
+  the URL recorded in its `sourceMappingURL` custom section.
+  [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
+
 * `wasm_bindgen::handler::set_on_abort` now fires on Emscripten: the generated
   glue hooks `Module.onAbort` at startup (wrapping an embedder-provided one,
   which still runs afterwards) and calls the registered handler from it on
@@ -140,6 +145,12 @@
   [#5468](https://github.com/wasm-bindgen/wasm-bindgen/pull/5468)
 
 ### Fixed
+
+* Updated `walrus` to 0.29.0. The DWARF that `--keep-debug` and
+  `--split-debug-info` write now has location lists and local indices that
+  match the emitted code, and an `if` with an empty `else` is written without
+  the `else`.
+  [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
 
 * Value async iterables in WebIDL (`async iterable<V>`) now only generate a
   `values()` method, matching the WebIDL spec. Previously, they also generated
