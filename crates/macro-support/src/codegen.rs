@@ -1951,6 +1951,11 @@ impl TryToTokens for ast::ImportType {
                             #phantom_init
                         }
                     }
+
+                    #[inline]
+                    unsafe fn drop_abi(js: Self::Abi) {
+                        JsValue::drop_abi(js)
+                    }
                 }
 
                 #[automatically_derived]
@@ -2712,6 +2717,11 @@ impl ToTokens for ast::DynamicUnion {
                     #(#fallback_from_arms)*
                     #from_abi_tail
                 }
+
+                #[inline]
+                unsafe fn drop_abi(js: u32) {
+                    <#wasm_bindgen::JsValue as #wasm_bindgen::convert::FromWasmAbi>::drop_abi(js)
+                }
             }
 
             // Despite the generic implementation, we still encode the type information for TypeScript output
@@ -3075,6 +3085,7 @@ impl ast::ImportFunction {
         }
         let abi_ret;
         let mut convert_ret;
+        let mut drop_ret = quote!();
         match &self.js_ret {
             Some(syn::Type::Reference(_)) => {
                 bail_span!(
@@ -3112,9 +3123,11 @@ impl ast::ImportFunction {
                         parse_quote! { #ty: #wasm_bindgen::__rt::marker::ErasableGenericOwn<#concrete_ty> },
                     );
                     convert_ret = quote! { unsafe { #wasm_bindgen::__rt::core::mem::transmute_copy(&#wasm_bindgen::__rt::core::mem::ManuallyDrop::new(<#concrete_ty as #wasm_bindgen::convert::FromWasmAbi>::from_abi(#ret_ident.join()))) } };
+                    drop_ret = quote! { <#concrete_ty as #wasm_bindgen::convert::FromWasmAbi>::drop_abi(#ret_ident.join()); };
                     abi_ret = quote! { #wasm_bindgen::convert::WasmRet<<#concrete_ty as #wasm_bindgen::convert::FromWasmAbi>::Abi> };
                 } else {
                     convert_ret = quote! { <#ty as #wasm_bindgen::convert::FromWasmAbi>::from_abi(#ret_ident.join()) };
+                    drop_ret = quote! { <#ty as #wasm_bindgen::convert::FromWasmAbi>::drop_abi(#ret_ident.join()); };
                     abi_ret = quote! { #wasm_bindgen::convert::WasmRet<<#ty as #wasm_bindgen::convert::FromWasmAbi>::Abi> };
                 }
                 if self.function.r#async {
@@ -3214,11 +3227,20 @@ impl ast::ImportFunction {
                     "`catch` on an `async` or `suspending` import needs a `Result` return"
                 );
             }
-            exceptional_ret = catch_rejects_ret(wasm_bindgen, &self.function);
+            exceptional_ret = catch_rejects_ret(wasm_bindgen, &self.function, &drop_ret);
         } else if self.catch && !self.function.r#async && !self.suspending {
             convert_ret = quote! { Ok(#convert_ret) };
-            exceptional_ret = quote! {
-                #wasm_bindgen::__rt::take_last_exception()?;
+            exceptional_ret = if is_simple_primitive_return(self.js_ret.as_ref()) {
+                quote! {
+                    #wasm_bindgen::__rt::take_last_exception()?;
+                }
+            } else {
+                quote! {
+                    if let Err(e) = #wasm_bindgen::__rt::take_last_exception() {
+                        #drop_ret
+                        return Err(e.into());
+                    }
+                }
             };
         }
 
@@ -3989,6 +4011,7 @@ impl ast::ImportFunction {
         let shim_ret_expr;
         let describe_ret;
         let mut convert_ret;
+        let mut drop_ret = quote!();
         // Paths in here go through `#wasm_bindgen::__rt::core` (the `pub extern
         // crate core` re-export) rather than a bare `core::`, because the shim is
         // expanded with call-site hygiene into the user's module: a user item named
@@ -4071,6 +4094,9 @@ impl ast::ImportFunction {
                 convert_ret = quote_spanned! { ret_span =>
                     <#ty as #wasm_bindgen::convert::FromWasmAbi>::from_abi(#ret_ident.join())
                 };
+                drop_ret = quote_spanned! { ret_span =>
+                    <#ty as #wasm_bindgen::convert::FromWasmAbi>::drop_abi(#ret_ident.join());
+                };
                 if self.function.r#async {
                     convert_ret = quote_spanned! { ret_span =>
                         #futures::JsFuture::from(
@@ -4123,11 +4149,20 @@ impl ast::ImportFunction {
                     "`catch` on an `async` import needs a `Result` return"
                 );
             }
-            exceptional_ret = catch_rejects_ret(wasm_bindgen, &self.function);
+            exceptional_ret = catch_rejects_ret(wasm_bindgen, &self.function, &drop_ret);
         } else if self.catch && !self.function.r#async {
             convert_ret = quote! { Ok(#convert_ret) };
-            exceptional_ret = quote! {
-                #wasm_bindgen::__rt::take_last_exception()?;
+            exceptional_ret = if is_simple_primitive_return(self.js_ret.as_ref()) {
+                quote! {
+                    #wasm_bindgen::__rt::take_last_exception()?;
+                }
+            } else {
+                quote! {
+                    if let Err(e) = #wasm_bindgen::__rt::take_last_exception() {
+                        #drop_ret
+                        return Err(e.into());
+                    }
+                }
             };
         }
 
@@ -6222,12 +6257,57 @@ fn fn_trait_bound_sig(
     None
 }
 
+/// Whether a synchronous `catch` return is one of the primitives whose ABI
+/// representation owns no resources. These keep the original exceptional path,
+/// while other returns explicitly release their ABI representation before an
+/// exception is propagated.
+fn is_simple_primitive_return(ty: Option<&syn::Type>) -> bool {
+    let Some(ty) = ty else {
+        return true;
+    };
+    let syn::Type::Path(syn::TypePath {
+        attrs: _,
+        qself: None,
+        path,
+    }) = get_ty(ty)
+    else {
+        return false;
+    };
+    if path.segments.len() != 1 {
+        return false;
+    }
+    matches!(
+        path.segments[0].ident.to_string().as_str(),
+        "bool"
+            | "char"
+            | "i8"
+            | "u8"
+            | "i16"
+            | "u16"
+            | "i32"
+            | "u32"
+            | "i64"
+            | "u64"
+            | "i128"
+            | "u128"
+            | "isize"
+            | "usize"
+            | "f32"
+            | "f64"
+    )
+}
+
 /// A `catch` import returning `Promise<..>` hands a synchronous throw to its
 /// return type, before the (then meaningless) return value is converted.
-fn catch_rejects_ret(wasm_bindgen: &syn::Path, function: &ast::Function) -> TokenStream {
+fn catch_rejects_ret(
+    wasm_bindgen: &syn::Path,
+    function: &ast::Function,
+    drop_ret: &TokenStream,
+) -> TokenStream {
     let ret = &function.ret.as_ref().unwrap().r#type;
     quote! {
         if let Err(e) = #wasm_bindgen::__rt::take_last_exception() {
+            #drop_ret
             return <#ret as #wasm_bindgen::convert::FromCaughtException>::from_caught_exception(e);
         }
     }
