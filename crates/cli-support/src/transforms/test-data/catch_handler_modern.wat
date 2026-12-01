@@ -24,7 +24,6 @@
           i32.load
           if ;; label = @4
             unreachable
-          else
           end
           return
         end
@@ -34,7 +33,6 @@
       i32.load
       if ;; label = @2
         unreachable
-      else
       end
       local.set 2
       call $__externref_table_alloc
@@ -51,7 +49,6 @@
     i32.load
     if ;; label = @1
       unreachable
-    else
     end
     local.get 3
     throw_ref

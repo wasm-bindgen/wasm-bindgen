@@ -141,6 +141,12 @@
 
 ### Fixed
 
+* Updated `walrus` to 0.29.0. The DWARF that `--keep-debug` and
+  `--split-debug-info` write now has location lists and local indices that
+  match the emitted code, and an `if` with an empty `else` is written without
+  the `else`.
+  [#NNNN](https://github.com/wasm-bindgen/wasm-bindgen/pull/NNNN)
+
 * Value async iterables in WebIDL (`async iterable<V>`) now only generate a
   `values()` method, matching the WebIDL spec. Previously, they also generated
   `entries()` and `keys()` methods, which do not exist at runtime
