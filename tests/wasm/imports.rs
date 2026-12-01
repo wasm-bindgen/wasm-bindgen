@@ -1,4 +1,5 @@
 use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::*;
 
 #[wasm_bindgen(module = "tests/wasm/imports.js")]
@@ -208,12 +209,12 @@ fn exn_caught_i64() {
 
 #[cfg(target_feature = "reference-types")]
 #[wasm_bindgen_test]
-fn exn_caught_jsvalue_does_not_leak_externref() {
+async fn exn_caught_jsvalue_does_not_leak_externref() {
     let initial = wasm_bindgen::externref_heap_live_count();
     for _ in 0..10 {
         assert!(exceptions_throw_jsvalue().is_err());
         assert!(exceptions_throw_imported_type().is_err());
-        drop(exceptions_throw_promise());
+        assert!(JsFuture::from(exceptions_throw_promise()).await.is_err());
     }
     assert_eq!(wasm_bindgen::externref_heap_live_count(), initial);
 }
