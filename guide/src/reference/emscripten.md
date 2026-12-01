@@ -216,6 +216,16 @@ from `#[wasm_bindgen(catch)]` imports and `WebAssembly.RuntimeError`s the
 same way. Adding `-Cllvm-args=-enable-emscripten-cxx-exceptions=0` avoids
 linking the unused C++ exception runtime.
 
+A JavaScript exception thrown by a `wasm-bindgen` import without
+`#[wasm_bindgen(catch)]` is handled differently: the Rust frames it would
+pass through can't unwind, so their destructors would never run and the instance
+would carry on with whatever state they held. It is passed to Emscripten's
+`abort()` instead, so `Module.onAbort` receives the original error, a
+[`set_on_abort`](handling-aborts.md) handler fires, and the caller gets a
+`RuntimeError`. Emscripten's control-flow exceptions (`ExitStatus`,
+`'unwind'`) still pass through such an import, and exceptions from imports
+that aren't `wasm-bindgen`'s are untouched as above.
+
 ### Output modes
 
 Emscripten's usual output settings control how the API is exposed:

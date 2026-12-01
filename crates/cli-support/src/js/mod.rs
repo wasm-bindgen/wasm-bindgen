@@ -5243,12 +5243,15 @@ if (require('worker_threads').isMainThread) {{
         if matches!(self.config.mode, OutputMode::Emscripten) {
             self.emscripten_library.push_str(
                 "addToLibrary({
-                    __wbindgen_rethrow_critical: function(cause) {
-                        if (cause == 'unwind' || cause?.name === 'ExitStatus')
-                            throw cause;
-                        abort(cause);
-                    }
-                });\n",
+    __wbindgen_rethrow_critical__deps: ['$ExitStatus'],
+    __wbindgen_rethrow_critical: function(cause) {
+        // Emscripten's control flow exceptions, as in its `handleException`.
+        if (cause instanceof ExitStatus || cause == 'unwind') {
+            throw cause;
+        }
+        abort(cause);
+    },
+});\n",
             );
             return;
         }

@@ -66,6 +66,11 @@ struct CatchContext {
 ///
 /// `emscripten` selects Emscripten's termination model: if a trap escapes an
 /// export we call Emscripten's `abort()`.
+///
+/// `emscripten_panic_abort` is set for an Emscripten module built with
+/// `panic=abort`, which `eh_version` can't show since the prebuilt `std`
+/// carries exception handling instructions. Imports without `catch` then
+/// abort on a JavaScript exception, as under `ModernButWithPanicAbort`.
 pub fn run(
     module: &mut Module,
     aux: &mut WasmBindgenAux,
@@ -516,7 +521,8 @@ fn emit_catch_handler(
         WrapperKind::Aborting { rethrow_critical } => {
             // The caught externref (the original error) is on the stack.
             // rethrow it wrapped in
-            // `new Error("Critical error", { cause: origError })`.
+            // `new Error("Critical error", { cause: origError })`, or on
+            // Emscripten pass it to `abort()`.
             builder.call(rethrow_critical);
             // unreachable needed to keep the instruction sequence well-typed.
             builder.unreachable();

@@ -5178,6 +5178,8 @@ fn emscripten_end_to_end_panic_abort_js_exception_aborts() {
             extern "C" {
                 #[wasm_bindgen(js_name = "jsThrows")]
                 fn js_throws(); // no `catch`
+                #[wasm_bindgen(js_name = "jsOnAbort")]
+                fn js_on_abort();
             }
 
             #[wasm_bindgen]
@@ -5185,7 +5187,18 @@ fn emscripten_end_to_end_panic_abort_js_exception_aborts() {
                 js_throws();
             }
 
-            pub fn main() {}
+            #[wasm_bindgen]
+            pub fn exit_now() {
+                std::process::exit(3);
+            }
+
+            fn on_abort() {
+                js_on_abort();
+            }
+
+            pub fn main() {
+                wasm_bindgen::handler::set_on_abort(on_abort);
+            }
             "#,
         );
 
@@ -5217,10 +5230,19 @@ fn emscripten_end_to_end_panic_abort_js_exception_aborts() {
         out_dir.join("run.mjs"),
         r#"
         import Module from './emscripten_end_to_end_panic_abort_js_exception_aborts.js';
-        globalThis.jsThrows = () => { throw new Error("oops!"); };
-        const m = await Module({
-            onAbort() {
-                globalThis.onAbortCalled = true;
+        const mode = process.argv[2];
+        const original = new Error("oops!");
+        let m, abortCause, handlerCalls = 0;
+        globalThis.jsOnAbort = () => { handlerCalls++; };
+        globalThis.jsThrows = () => {
+            // Emscripten's control flow exceptions are not errors.
+            if (mode === 'exit') m.exit_now();
+            if (mode === 'unwind') throw 'unwind';
+            throw original;
+        };
+        m = await Module({
+            onAbort(what) {
+                abortCause = what;
             }
         });
         // Emscripten's abort() runs onAbort and then traps, so the call
@@ -5228,18 +5250,34 @@ fn emscripten_end_to_end_panic_abort_js_exception_aborts() {
         let err;
         try { m.do_the_thing(); } catch (e) { err = e; }
         console.log("threw RuntimeError", err instanceof WebAssembly.RuntimeError);
-        console.log("onAbortCalled", globalThis.onAbortCalled);
+        console.log("threw ExitStatus", err?.name === 'ExitStatus' && err.status === 3);
+        console.log("threw unwind", err === 'unwind');
+        console.log("onAbort got original", abortCause === original);
+        console.log("set_on_abort calls", handlerCalls);
+        // exit() sets the exit code.
+        process.exitCode = 0;
         "#,
     )
     .unwrap();
 
-    Command::new("node")
-        .arg("run.mjs")
-        .current_dir(&out_dir)
-        .assert()
-        .success()
-        .stdout(str::contains("threw RuntimeError true"))
-        .stdout(str::contains("onAbortCalled true"));
+    for (mode, threw, aborted) in [
+        ("throw", "threw RuntimeError true", true),
+        ("exit", "threw ExitStatus true", false),
+        ("unwind", "threw unwind true", false),
+    ] {
+        Command::new("node")
+            .arg("run.mjs")
+            .arg(mode)
+            .current_dir(&out_dir)
+            .assert()
+            .success()
+            .stdout(str::contains(threw))
+            .stdout(str::contains(format!("onAbort got original {aborted}")))
+            .stdout(str::contains(format!(
+                "set_on_abort calls {}",
+                u32::from(aborted)
+            )));
+    }
 }
 
 #[test]
