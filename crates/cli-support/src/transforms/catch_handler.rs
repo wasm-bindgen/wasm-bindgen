@@ -66,12 +66,18 @@ struct CatchContext {
 ///
 /// `emscripten` selects Emscripten's termination model: if a trap escapes an
 /// export we call Emscripten's `abort()`.
+///
+/// `emscripten_panic_abort` is set for an Emscripten module built with
+/// `panic=abort`, which `eh_version` can't show since the prebuilt `std`
+/// carries exception handling instructions. Imports without `catch` then
+/// abort on a JavaScript exception, as under `ModernButWithPanicAbort`.
 pub fn run(
     module: &mut Module,
     aux: &mut WasmBindgenAux,
     wit: &NonstandardWitSection,
     eh_version: ExceptionHandlingVersion,
     emscripten: bool,
+    emscripten_panic_abort: bool,
 ) -> Result<(), Error> {
     // These intrinsics are required when there are catch imports
     let externref_table = aux.externref_table;
@@ -120,7 +126,9 @@ pub fn run(
     let js_tag = import_js_tag(module);
     let wrapped_js_tag = import_externref_tag(module, "__wbindgen_wrapped_jstag");
 
-    let rethrow_critical = if eh_version == ExceptionHandlingVersion::ModernButWithPanicAbort {
+    let rethrow_critical = if eh_version == ExceptionHandlingVersion::ModernButWithPanicAbort
+        || emscripten_panic_abort
+    {
         Some(import_rethrow_critical(module))
     } else {
         None
@@ -513,7 +521,8 @@ fn emit_catch_handler(
         WrapperKind::Aborting { rethrow_critical } => {
             // The caught externref (the original error) is on the stack.
             // rethrow it wrapped in
-            // `new Error("Critical error", { cause: origError })`.
+            // `new Error("Critical error", { cause: origError })`, or on
+            // Emscripten pass it to `abort()`.
             builder.call(rethrow_critical);
             // unreachable needed to keep the instruction sequence well-typed.
             builder.unreachable();
@@ -993,7 +1002,7 @@ mod tests {
         assert_eq!(eh_version, super::super::ExceptionHandlingVersion::Legacy);
 
         // Run the transform
-        run(&mut module, &mut aux, &wit, eh_version, false).unwrap();
+        run(&mut module, &mut aux, &wit, eh_version, false, false).unwrap();
 
         // JSTag should be set in aux
         assert!(aux.js_tag.is_some());

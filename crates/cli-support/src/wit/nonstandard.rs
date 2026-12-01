@@ -122,7 +122,8 @@ pub struct WasmBindgenAux {
 
     /// The imported `__wbindgen_rethrow_critical` host function used by aborting
     /// catch wrappers. It rethrows the caught error wrapped in a
-    /// `new Error("Critical error", { cause })`.
+    /// `new Error("Critical error", { cause })`, or on Emscripten passes it
+    /// to `abort()`.
     pub rethrow_critical: Option<walrus::FunctionId>,
 
     /// When building with legacy exception handling

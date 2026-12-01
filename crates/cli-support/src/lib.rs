@@ -418,6 +418,12 @@ impl Bindgen {
             .is_some()
             && matches!(self.mode, OutputMode::Emscripten);
 
+        let emscripten_panic_abort = module
+            .customs
+            .remove_raw("__wasm_bindgen_emscripten_panic_abort_marker")
+            .is_some()
+            && matches!(self.mode, OutputMode::Emscripten);
+
         // Enable reference type transformations if the module is already using
         // it. `strip = true` drops the `target_features` section, in which case
         // the runtime's externref intrinsics show it was built with reference
@@ -599,7 +605,12 @@ impl Bindgen {
         // Generate Wasm catch wrappers for imports with #[wasm_bindgen(catch)].
         // This runs after externref processing so that we have access to the
         // externref table and allocation function.
-        run_exception_handling_transforms(&mut module, eh_version, self.mode.emscripten())?;
+        run_exception_handling_transforms(
+            &mut module,
+            eh_version,
+            self.mode.emscripten(),
+            emscripten_panic_abort,
+        )?;
 
         // We've done a whole bunch of transformations to the Wasm module, many
         // of which leave "garbage" lying around, so let's prune out all our
@@ -1042,6 +1053,7 @@ fn run_exception_handling_transforms(
     module: &mut Module,
     eh_version: transforms::ExceptionHandlingVersion,
     emscripten: bool,
+    emscripten_panic_abort: bool,
 ) -> Result<(), Error> {
     log::debug!("Exception handling version: {eh_version:?}");
 
@@ -1067,8 +1079,15 @@ fn run_exception_handling_transforms(
         aux.exn_store
     );
 
-    let result = transforms::catch_handler::run(module, &mut aux, &wit, eh_version, emscripten)
-        .context("failed to generate catch wrappers");
+    let result = transforms::catch_handler::run(
+        module,
+        &mut aux,
+        &wit,
+        eh_version,
+        emscripten,
+        emscripten_panic_abort,
+    )
+    .context("failed to generate catch wrappers");
     if result.is_ok() {
         transforms::export_sp_restore::run(module, &wit, eh_version);
     }

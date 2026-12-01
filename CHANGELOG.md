@@ -141,6 +141,15 @@
 
 ### Fixed
 
+* On Emscripten with `-Cpanic=abort`, a JavaScript exception thrown by an
+  import without `#[wasm_bindgen(catch)]` now aborts instead of propagating
+  through Rust frames that can't unwind: it is passed to Emscripten's
+  `abort()`, so `Module.onAbort` receives the original error, a `set_on_abort`
+  handler fires and the caller gets a `RuntimeError`. Emscripten's own
+  `ExitStatus` and `'unwind'` exceptions still propagate, and `panic=unwind`
+  builds are unchanged.
+  [#5494](https://github.com/wasm-bindgen/wasm-bindgen/pull/5494)
+
 * Value async iterables in WebIDL (`async iterable<V>`) now only generate a
   `values()` method, matching the WebIDL spec. Previously, they also generated
   `entries()` and `keys()` methods, which do not exist at runtime
