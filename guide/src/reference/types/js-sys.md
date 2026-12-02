@@ -206,6 +206,21 @@ let closure: Closure<dyn FnMut(Number) -> JsString> = Closure::new(|n: Number| {
     JsString::from(format!("Value: {}", n.value_of()))
 });
 let func: Function<fn(Number) -> JsString> = Function::from_closure(closure);
+// or, equivalently, through `From`: `let func: Function<fn(Number) -> JsString> = closure.into();`
+```
+
+Under `--cfg=js_sys_unstable_apis`, `Function::from_fn` builds a typed
+`Function` straight from a Rust closure, with the signature inferred from the
+closure, and `Function::once` does the same for an `FnOnce`, which throws if
+JS calls it a second time:
+
+```rust
+// Function<fn(String, f64) -> String>
+let f = Function::from_fn(|s: String, n: f64| format!("{s}{n}"));
+
+// Function<fn() -> String>
+let token = String::from("moved");
+let g = Function::once(move || token);
 ```
 
 For borrowed closures, use `closure_ref`:
