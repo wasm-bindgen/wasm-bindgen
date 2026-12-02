@@ -48,6 +48,12 @@
   single value is, and typed as `Union[]`.
   [#5471](https://github.com/wasm-bindgen/wasm-bindgen/pull/5471)
 
+* A 2-tuple `(A, B)` crosses as a JS array `[a, b]`, typed `[A, B]`, as an
+  argument, a return (including `Result<(A, B), E>`) and a `Vec` / `Box<[T]>`
+  element, in both directions, and holding another tuple. A JS value that
+  isn't an array of two is rejected.
+  [#5471](https://github.com/wasm-bindgen/wasm-bindgen/pull/5471)
+
 * Added `aarch64-pc-windows-msvc` release artifacts.
   [#5439](https://github.com/wasm-bindgen/wasm-bindgen/pull/5439)
 
@@ -81,7 +87,8 @@
   associated type, the ABI as stored in memory, with `into_cell` and
   `from_cell`. An ABI that stores the record of its primitives, as every
   existing one does, adds `wasm_bindgen::__wbindgen_abi_cell!();` to its
-  impl.
+  impl. Any other cell must implement the `unsafe` marker trait
+  `CellOf<Self>`, promising that it has the layout JS gives it.
   [#5471](https://github.com/wasm-bindgen/wasm-bindgen/pull/5471)
 
 * `VectorIntoWasmAbi`, `VectorFromWasmAbi` and `WasmDescribeVector` are
