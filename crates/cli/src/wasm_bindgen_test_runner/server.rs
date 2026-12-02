@@ -875,3 +875,25 @@ fn set_isolate_origin_headers(response: &mut Response) {
         Cow::Borrowed("require-corp"),
     ));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mjs_assets_are_served_as_javascript() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("helper.mjs"), "export {};\n").unwrap();
+
+        let request = Request::fake_http("GET", "/helper.mjs", Vec::new(), Vec::new());
+        let response = try_asset(&request, dir.path());
+
+        assert!(response.is_success());
+        let content_type = response
+            .headers
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case("Content-Type"))
+            .map(|(_, value)| value.as_ref());
+        assert_eq!(content_type, Some("text/javascript"));
+    }
+}
