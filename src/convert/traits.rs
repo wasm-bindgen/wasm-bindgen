@@ -456,8 +456,11 @@ pub trait WasmAbi {
     /// Most ABIs store the record of their primitives, the same split as the
     /// wasm signature: [`AbiCell<Self>`](AbiCell). An ABI that is wider than
     /// its primitives stores the `#[repr(C)]` record of its parts' cells.
+    ///
+    /// JS writes and reads the cell by the CLI's layout, so the cell must be
+    /// one that [`CellOf`] promises has it.
     #[doc(hidden)]
-    type Cell;
+    type Cell: CellOf<Self>;
 
     /// Stores this type in its cell.
     #[doc(hidden)]
@@ -488,6 +491,22 @@ impl<A: WasmAbi> AbiCell<A> {
         A::join(self.0, self.1, self.2, self.3)
     }
 }
+
+/// A promise that `Self` is laid out as the CLI lays out a cell of `A`, and
+/// that every value JS writes to such a cell is a valid `Self`.
+///
+/// # Safety
+///
+/// JS writes and reads a sequence's cells, and a cell a value spills to, by
+/// the layout the CLI derives from `A`'s descriptor, and Rust reads them as
+/// `Self`. If the two disagree in size, alignment or field offsets, or JS can
+/// write a value `Self` can't hold, reading a cell is undefined behaviour.
+#[doc(hidden)]
+pub unsafe trait CellOf<A: ?Sized> {}
+
+// SAFETY: the CLI lays out a cell of an ABI that stores its primitives as the
+// `#[repr(C)]` record of them, and any bits are a valid primitive.
+unsafe impl<A: WasmAbi> CellOf<A> for AbiCell<A> {}
 
 /// The cell of an ABI that stores the record of its primitives.
 #[doc(hidden)]

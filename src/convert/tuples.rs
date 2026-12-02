@@ -5,7 +5,7 @@
 use alloc::boxed::Box;
 
 use crate::__rt::WasmWord;
-use crate::convert::{FromWasmAbi, IntoWasmAbi, WasmAbi};
+use crate::convert::{CellOf, FromWasmAbi, IntoWasmAbi, WasmAbi};
 use crate::describe::{inform, WasmDescribe, TUPLE};
 
 /// A pair's cell: the `#[repr(C)]` record of its parts' cells, which rustc
@@ -13,6 +13,10 @@ use crate::describe::{inform, WasmDescribe, TUPLE};
 #[doc(hidden)]
 #[repr(C)]
 pub struct PairCell<A, B>(pub(crate) A, pub(crate) B);
+
+// SAFETY: the CLI lays out a tuple's cell as the `#[repr(C)]` record of its
+// parts' cells, which are each a `CellOf` their part.
+unsafe impl<A: WasmAbi, B: WasmAbi> CellOf<(A, B)> for PairCell<A::Cell, B::Cell> {}
 
 impl<A: WasmAbi, B: WasmAbi> WasmAbi for (A, B) {
     type Prim1 = <WasmWord as WasmAbi>::Prim1;

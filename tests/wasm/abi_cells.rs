@@ -5,7 +5,7 @@
 use std::mem::{align_of, offset_of, size_of};
 
 use wasm_bindgen::__rt::WasmWord;
-use wasm_bindgen::convert::{FromWasmAbi, IntoWasmAbi, WasmAbi, WasmSlice};
+use wasm_bindgen::convert::{CellOf, FromWasmAbi, IntoWasmAbi, WasmAbi, WasmSlice};
 use wasm_bindgen::describe::WasmDescribe;
 use wasm_bindgen_test::*;
 
@@ -20,6 +20,10 @@ struct NamedAbi(WasmSlice, u32);
 /// `{ ptr, len, n }`, laid out by rustc as the record of the parts' cells.
 #[repr(C)]
 struct NamedCell(<WasmSlice as WasmAbi>::Cell, <u32 as WasmAbi>::Cell);
+
+// SAFETY: no export or import takes a `Named`, so only this file's Rust
+// writes and reads these cells, all as `NamedCell`.
+unsafe impl CellOf<NamedAbi> for NamedCell {}
 
 impl WasmAbi for NamedAbi {
     type Prim1 = <WasmWord as WasmAbi>::Prim1;
