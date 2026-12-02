@@ -919,6 +919,11 @@ fn function_from_fn() {
     let f: Function<fn(String, f64) -> String> = Function::from_fn(|s, n| format!("{s}{n}"));
     assert_eq!(call_with(&f, "a", 1.0), "a1");
 
+    // The signature comes from the closure alone: converting straight to
+    // `JsValue` leaves nothing else to infer `F` from.
+    let inferred: JsValue = Function::from_fn(|s: String, n: f64| format!("{n}{s}")).into();
+    assert_eq!(call_with(inferred.unchecked_ref(), "c", 3.0), "3c");
+
     let closure = Closure::<dyn FnMut(String, f64) -> String>::new(|s, n| format!("{n}{s}"));
     assert_eq!(call_with(Function::closure_ref(&closure), "b", 2.0), "2b");
 

@@ -210,15 +210,17 @@ let func: Function<fn(Number) -> JsString> = Function::from_closure(closure);
 ```
 
 Under `--cfg=js_sys_unstable_apis`, `Function::from_fn` builds a typed
-`Function` straight from a Rust closure, whose argument types are inferred
-from the signature, and `Function::once` does the same for an `FnOnce`, which
-throws if JS calls it a second time:
+`Function` straight from a Rust closure, with the signature inferred from the
+closure, and `Function::once` does the same for an `FnOnce`, which throws if
+JS calls it a second time:
 
 ```rust
-let f: Function<fn(String, f64) -> String> = Function::from_fn(|s, n| format!("{s}{n}"));
+// Function<fn(String, f64) -> String>
+let f = Function::from_fn(|s: String, n: f64| format!("{s}{n}"));
 
+// Function<fn() -> String>
 let token = String::from("moved");
-let g: Function<fn() -> String> = Function::once(move || token);
+let g = Function::once(move || token);
 ```
 
 For borrowed closures, use `closure_ref`:

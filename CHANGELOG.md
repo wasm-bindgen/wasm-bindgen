@@ -131,9 +131,11 @@
 * A typed `js_sys::Function<F>` converts from an owned `Closure` with
   `From`, and under `js_sys_unstable_apis`, `Function::from_fn` and
   `Function::once` build one from a Rust closure (`FnOnce` for `once`), with
-  the closure's argument types inferred from `F`:
-  `Function::<fn(String) -> bool>::from_fn(|s| s.is_empty())`.
+  `F` inferred from the closure:
+  `Function::from_fn(|s: String| s.is_empty())` is a
+  `Function<fn(String) -> bool>`.
   [#5443](https://github.com/wasm-bindgen/wasm-bindgen/pull/5443)
+  [#5501](https://github.com/wasm-bindgen/wasm-bindgen/pull/5501)
 
 ### Changed
 
