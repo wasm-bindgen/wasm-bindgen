@@ -141,6 +141,11 @@
 
 ### Fixed
 
+* The browser test runner serves `.mjs` assets with a `text/javascript`
+  `Content-Type`, so module scripts imported by browser tests are accepted
+  under the browser's strict MIME type checking.
+  [#5499](https://github.com/wasm-bindgen/wasm-bindgen/issues/5499)
+
 * On Emscripten with `-Cpanic=abort`, a JavaScript exception thrown by an
   import without `#[wasm_bindgen(catch)]` now aborts instead of propagating
   through Rust frames that can't unwind: it is passed to Emscripten's
