@@ -792,7 +792,7 @@ pub(crate) fn spawn_emscripten(
 fn try_asset(request: &Request, dir: &Path) -> Response {
     let response = rouille::match_assets(request, dir);
     if response.is_success() {
-        return response;
+        return with_mjs_content_type(&request.url(), response);
     }
 
     // When a browser is doing ES imports it's using the directives we
@@ -812,9 +812,26 @@ fn try_asset(request: &Request, dir: &Path) -> Response {
             );
             let response = rouille::match_assets(&new_request, dir);
             if response.is_success() {
-                return response;
+                return with_mjs_content_type(&new_request.url(), response);
             }
         }
+    }
+    response
+}
+
+fn with_mjs_content_type(url: &str, mut response: Response) -> Response {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    if Path::new(path)
+        .extension()
+        .is_some_and(|extension| extension == "mjs")
+    {
+        response
+            .headers
+            .retain(|(name, _)| !name.eq_ignore_ascii_case("Content-Type"));
+        response.headers.push((
+            Cow::Borrowed("Content-Type"),
+            Cow::Borrowed("text/javascript"),
+        ));
     }
     response
 }
@@ -889,11 +906,26 @@ mod tests {
         let response = try_asset(&request, dir.path());
 
         assert!(response.is_success());
-        let content_type = response
+        assert_eq!(content_type(&response), Some("text/javascript"));
+    }
+
+    #[test]
+    fn other_assets_keep_their_content_type() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("helper.js"), "export {};\n").unwrap();
+
+        let request = Request::fake_http("GET", "/helper.js", Vec::new(), Vec::new());
+        let response = try_asset(&request, dir.path());
+
+        assert!(response.is_success());
+        assert_eq!(content_type(&response), Some("application/javascript"));
+    }
+
+    fn content_type(response: &Response) -> Option<&str> {
+        response
             .headers
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case("Content-Type"))
-            .map(|(_, value)| value.as_ref());
-        assert_eq!(content_type, Some("text/javascript"));
+            .map(|(_, value)| value.as_ref())
     }
 }
