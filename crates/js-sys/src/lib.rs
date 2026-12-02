@@ -7227,9 +7227,18 @@ where
     }
 }
 
+/// A Rust `FnMut` that converts into a typed `Function<F>`, where `F` is
+/// the closure's own signature. See [`Function::from_fn`].
 #[cfg(js_sys_unstable_apis)]
 pub trait IntoFunction<F: JsFunction> {
     fn into_function(self) -> Function<F>;
+}
+
+/// A Rust `FnOnce` that converts into a typed `Function<F>`, where `F` is
+/// the closure's own signature. See [`Function::once`].
+#[cfg(js_sys_unstable_apis)]
+pub trait IntoFunctionOnce<F: JsFunction> {
+    fn into_function_once(self) -> Function<F>;
 }
 
 #[cfg(js_sys_unstable_apis)]
@@ -7245,6 +7254,15 @@ macro_rules! impl_into_function {
                     .unchecked_into()
             }
         }
+
+        impl<Clo, $($var: FromWasmAbi + 'static,)* R: IntoWasmAbi + 'static> IntoFunctionOnce<fn($($var),*) -> R> for Clo
+        where
+            Clo: FnOnce($($var),*) -> R + wasm_bindgen::__rt::marker::MaybeUnwindSafe + 'static,
+        {
+            fn into_function_once(self) -> Function<fn($($var),*) -> R> {
+                ScopedClosure::<'static, dyn FnMut($($var),*) -> R>::once_into_js(self).unchecked_into()
+            }
+        }
     )*};
 }
 
@@ -7253,9 +7271,24 @@ impl_into_function! { () (A) (A B) (A B C) (A B C D) (A B C D E) (A B C D E F) (
 
 #[cfg(js_sys_unstable_apis)]
 impl<F: JsFunction> Function<F> {
+    /// A typed JavaScript Function backed by a Rust closure, whose signature
+    /// `F` is inferred from the closure:
+    /// `Function::from_fn(|s: String| s.is_empty())` is a
+    /// `Function<fn(String) -> bool>`.
+    ///
+    /// Like [`Function::from_closure`], ownership of the closure passes to
+    /// JS.
     #[inline]
     pub fn from_fn(f: impl IntoFunction<F>) -> Self {
         f.into_function()
+    }
+
+    /// A typed JavaScript Function backed by a Rust `FnOnce`, whose signature
+    /// is inferred as for [`Function::from_fn`]. Calling it a second time
+    /// throws.
+    #[inline]
+    pub fn once(f: impl IntoFunctionOnce<F>) -> Self {
+        f.into_function_once()
     }
 }
 
