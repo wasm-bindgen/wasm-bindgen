@@ -37,7 +37,8 @@ mod closures;
 mod impls;
 mod slices;
 mod traits;
+mod tuples;
 
 pub use self::impls::*;
-pub use self::slices::{VectorRefIntoWasmAbi, WasmSlice};
+pub use self::slices::WasmSlice;
 pub use self::traits::*;

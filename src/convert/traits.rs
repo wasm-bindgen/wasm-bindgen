@@ -36,12 +36,21 @@ pub trait IntoWasmAbi: WasmDescribe {
 /// argument through it, so `T: RefIntoWasmAbi` is the bound they declare. It
 /// is sealed, holding exactly where the higher-ranked bound does.
 ///
+/// A slice lends each of its elements, so `&[T]` crosses for every
+/// `T: RefIntoWasmAbi`.
+///
 /// # ⚠️ Unstable
 ///
 /// This is part of the internal [`convert`](crate::convert) module, **no
 /// stability guarantees** are provided. Use at your own risk. See its
 /// documentation for more details.
-pub trait RefIntoWasmAbi: ref_into_wasm_abi::Sealed {
+#[cfg_attr(
+    wbg_diagnostic,
+    diagnostic::on_unimplemented(
+        note = "`&{Self}` does not implement `IntoWasmAbi`, which is how a reference, and each element of a slice, is lent"
+    )
+)]
+pub trait RefIntoWasmAbi: WasmDescribe + ref_into_wasm_abi::Sealed {
     /// The Wasm ABI type that `&Self` converts into.
     type Abi: WasmAbi;
 
@@ -60,7 +69,9 @@ mod ref_into_wasm_abi {
     impl<T: ?Sized> Sealed for T where for<'a> &'a T: IntoWasmAbi {}
 }
 
-impl<T: ?Sized, A: WasmAbi> RefIntoWasmAbi for T
+// Reports a missing `T: RefIntoWasmAbi` as that bound, not as this impl's.
+#[cfg_attr(wbg_do_not_recommend, diagnostic::do_not_recommend)]
+impl<T: WasmDescribe + ?Sized, A: WasmAbi> RefIntoWasmAbi for T
 where
     for<'a> &'a T: IntoWasmAbi<Abi = A>,
 {
@@ -107,7 +118,10 @@ pub trait FromWasmAbi: WasmDescribe {
     /// A throw runs no destructors, so the generated wrappers convert every
     /// argument with this and throw only once all of them are released.
     /// Implementations must release anything `js` owns before returning an
-    /// error.
+    /// error. One that throws or panics instead, here, in `from_abi` or in
+    /// `IntoWasmAbi::into_abi`, leaves unreleased whatever its caller still
+    /// held or had already converted, such as the other elements of a
+    /// sequence it is in.
     ///
     /// # Safety
     ///
@@ -241,6 +255,10 @@ pub trait RefMutFromWasmAbi: WasmDescribe {
 /// through; a type whose ABI has no spare value implements that trait
 /// directly instead.
 ///
+/// Soft-deprecated: new code should bound on and implement
+/// [`MaybeIntoWasmAbi`]. This trait will be removed in the next major
+/// release.
+///
 /// # ⚠️ Unstable
 ///
 /// This is part of the internal [`convert`](crate::convert) module, **no
@@ -257,6 +275,10 @@ pub trait OptionIntoWasmAbi: IntoWasmAbi {
 
 /// Indicates that this type can be received from JS as `Option<Self>` over
 /// its own ABI. See [`OptionIntoWasmAbi`].
+///
+/// Soft-deprecated: new code should bound on and implement
+/// [`MaybeFromWasmAbi`]. This trait will be removed in the next major
+/// release.
 ///
 /// # ⚠️ Unstable
 ///
@@ -424,6 +446,66 @@ pub trait WasmAbi {
     /// Reconstructs this type from primitives received over the ABI.
     fn join(prim1: Self::Prim1, prim2: Self::Prim2, prim3: Self::Prim3, prim4: Self::Prim4)
         -> Self;
+
+    /// This type as stored in memory: the cell a sequence holds one of per
+    /// element, and that a value wider than its primitives crosses as a
+    /// pointer to. rustc lays it out, so the cell's size and alignment are
+    /// the type's, and the CLI lays out the same words as the `#[repr(C)]`
+    /// record they are.
+    ///
+    /// Most ABIs store the record of their primitives, the same split as the
+    /// wasm signature: [`AbiCell<Self>`](AbiCell). An ABI that is wider than
+    /// its primitives stores the `#[repr(C)]` record of its parts' cells.
+    #[doc(hidden)]
+    type Cell;
+
+    /// Stores this type in its cell.
+    #[doc(hidden)]
+    fn into_cell(self) -> Self::Cell;
+
+    /// Takes this type out of its cell.
+    #[doc(hidden)]
+    fn from_cell(cell: Self::Cell) -> Self;
+}
+
+/// The record of an ABI's primitives, in order: the cell of every ABI that
+/// stores its wasm signature's split.
+#[doc(hidden)]
+#[repr(C)]
+pub struct AbiCell<A: WasmAbi>(A::Prim1, A::Prim2, A::Prim3, A::Prim4);
+
+impl<A: WasmAbi> AbiCell<A> {
+    /// The cell of `abi`'s primitives.
+    #[inline]
+    pub fn split(abi: A) -> Self {
+        let (prim1, prim2, prim3, prim4) = abi.split();
+        AbiCell(prim1, prim2, prim3, prim4)
+    }
+
+    /// The ABI these primitives are the split of.
+    #[inline]
+    pub fn join(self) -> A {
+        A::join(self.0, self.1, self.2, self.3)
+    }
+}
+
+/// The cell of an ABI that stores the record of its primitives.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __wbindgen_abi_cell {
+    () => {
+        type Cell = $crate::convert::AbiCell<Self>;
+
+        #[inline]
+        fn into_cell(self) -> Self::Cell {
+            $crate::convert::AbiCell::split(self)
+        }
+
+        #[inline]
+        fn from_cell(cell: Self::Cell) -> Self {
+            cell.join()
+        }
+    };
 }
 
 /// A trait representing how to interpret the return value of a function for
@@ -463,6 +545,10 @@ use core::marker::Sized;
 /// Trait for element types to implement IntoWasmAbi for vectors of
 /// themselves.
 ///
+/// Soft-deprecated and unused: `Vec<T>` and `Box<[T]>` cross for every
+/// `T: IntoWasmAbi`, by the element's own ABI. It will be removed in the
+/// next major release.
+///
 /// # ⚠️ Unstable
 ///
 /// This is part of the internal [`convert`](crate::convert) module, **no
@@ -476,6 +562,10 @@ pub trait VectorIntoWasmAbi: WasmDescribeVector + Sized {
 
 /// Trait for element types to implement FromWasmAbi for vectors of
 /// themselves.
+///
+/// Soft-deprecated and unused: `Vec<T>` and `Box<[T]>` cross for every
+/// `T: FromWasmAbi`, by the element's own ABI. It will be removed in the
+/// next major release.
 ///
 /// # ⚠️ Unstable
 ///
@@ -874,9 +964,10 @@ impl<T: IntoJsGeneric + Clone> IntoJsGeneric for &T {
 /// This trait is sealed: it is implemented only for the string shapes above,
 /// each of which is guaranteed to produce a JS string on the other side.
 ///
-/// `OptionIntoWasmAbi`, `NullableIntoWasmAbi` and `VectorRefIntoWasmAbi` are
+/// `OptionIntoWasmAbi`, `NullableIntoWasmAbi` and `RefIntoWasmAbi` are
 /// supertraits so that optional and nullable string positions (`Option<T>`,
-/// `Nullable<T>`) and string slices (`&[T]`) work under the same bound. A slice arrives in JS as an `Array` of strings.
+/// `Nullable<T>`) and string slices (`&[T]`) work under the same bound. A
+/// slice arrives in JS as an `Array` of strings.
 ///
 /// This trait is experimental, like `experimental_generic_mono` itself, and
 /// may change or be removed as that feature stabilizes.
@@ -884,7 +975,7 @@ pub trait JsStringLike:
     IntoWasmAbi
     + OptionIntoWasmAbi
     + NullableIntoWasmAbi
-    + crate::convert::VectorRefIntoWasmAbi
+    + RefIntoWasmAbi
     + crate::__rt::marker::JsStringLikeSealed
 {
 }
@@ -909,4 +1000,81 @@ impl_js_string_like!(
 /// for `Promise<T>` as a rejected promise, so the throw arrives at `.await`.
 pub trait FromCaughtException {
     fn from_caught_exception(e: JsValue) -> Self;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AbiCell, WasmAbi};
+    use crate::__rt::WasmWord;
+    use crate::convert::WasmSlice;
+    use core::mem::{align_of, offset_of, size_of};
+
+    // `(A, B)` is the tuple ABI in `tuples.rs`, whose cell is the record of
+    // its parts' cells.
+
+    fn cell<A: WasmAbi>() -> (usize, usize) {
+        (size_of::<A::Cell>(), align_of::<A::Cell>())
+    }
+
+    // An ABI written against the trait with the default cell.
+    struct External(u32, f64);
+
+    impl WasmAbi for External {
+        type Prim1 = u32;
+        type Prim2 = f64;
+        type Prim3 = ();
+        type Prim4 = ();
+
+        fn split(self) -> (u32, f64, (), ()) {
+            (self.0, self.1, (), ())
+        }
+
+        fn join(a: u32, b: f64, _: (), _: ()) -> Self {
+            Self(a, b)
+        }
+
+        crate::__wbindgen_abi_cell!();
+    }
+
+    #[test]
+    fn primitive_cells_are_their_primitives() {
+        assert_eq!(cell::<u32>(), (4, 4));
+        assert_eq!(cell::<f64>(), (8, 8));
+        assert_eq!(cell::<WasmSlice>().0, 2 * cell::<WasmWord>().0);
+        assert_eq!(cell::<u128>().0, 16);
+        assert_eq!(cell::<()>().0, 0);
+        assert_eq!(cell::<External>(), (16, 8));
+
+        let External(a, b) = External::from_cell(External(7, 1.5).into_cell());
+        assert_eq!((a, b), (7, 1.5));
+        let _: AbiCell<External> = External(0, 0.0).into_cell();
+    }
+
+    // Laid out for a 32-bit pointer word, which wasm32 and a native host
+    // both have.
+    #[cfg(not(target_arch = "wasm64"))]
+    #[test]
+    fn wide_cell_is_a_record_of_cells() {
+        // `{ ptr, len, n }`
+        type Named = (WasmSlice, u32);
+        assert_eq!(cell::<Named>(), (12, 4));
+        assert_eq!(offset_of!(<Named as WasmAbi>::Cell, 1), 8);
+
+        // `{ { ptr, len, n }, pad, x }`: nested, not the flat run of words.
+        type Nested = (Named, f64);
+        assert_eq!(cell::<Nested>(), (24, 8));
+        assert_eq!(offset_of!(<Nested as WasmAbi>::Cell, 1), 16);
+
+        // `{ n, pad, { x, m } }` keeps the inner record's padding.
+        type Padded = (u32, (f64, u32));
+        assert_eq!(cell::<Padded>().0, 24);
+        assert_eq!(offset_of!(<Padded as WasmAbi>::Cell, 1), 8);
+
+        let abi: Nested = ((WasmSlice::from_usize(8, 2), 7), 1.5);
+        let ((slice, n), x) = Nested::from_cell(abi.into_cell());
+        assert_eq!(
+            (slice.ptr.into_usize(), slice.len.into_usize(), n, x),
+            (8, 2, 7, 1.5)
+        );
+    }
 }
