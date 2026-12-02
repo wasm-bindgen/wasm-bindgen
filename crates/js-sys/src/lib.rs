@@ -7228,38 +7228,34 @@ where
 }
 
 #[cfg(js_sys_unstable_apis)]
-impl<F: FunctionIntoClosure> Function<F> {
-    /// A typed JavaScript Function backed by a Rust closure, whose argument
-    /// types are inferred from `F`:
-    /// `Function::<fn(String) -> bool>::from_fn(|s| s.is_empty())`.
-    ///
-    /// Like [`Function::from_closure`], ownership of the closure passes to
-    /// JS.
-    #[inline]
-    pub fn from_fn<C>(f: C) -> Self
-    where
-        C: wasm_bindgen::closure::IntoWasmClosure<F::ClosureTypeMut>
-            + wasm_bindgen::__rt::marker::MaybeUnwindSafe
-            + 'static,
-    {
-        ScopedClosure::<'static, F::ClosureTypeMut>::new(f)
-            .into_js_value()
-            .unchecked_into()
-    }
+pub trait IntoFunction<F: JsFunction> {
+    fn into_function(self) -> Function<F>;
 }
 
 #[cfg(js_sys_unstable_apis)]
-impl<F: FunctionIntoClosure> Function<F> {
-    /// A typed JavaScript Function backed by a Rust `FnOnce`, whose argument
-    /// types are inferred from `F` as for [`Function::from_fn`]. Calling it a
-    /// second time throws.
+macro_rules! impl_into_function {
+    ( $(($($var:ident)*))* ) => {$(
+        impl<Clo, $($var: FromWasmAbi + 'static,)* R: IntoWasmAbi + 'static> IntoFunction<fn($($var),*) -> R> for Clo
+        where
+            Clo: FnMut($($var),*) -> R + wasm_bindgen::__rt::marker::MaybeUnwindSafe + 'static,
+        {
+            fn into_function(self) -> Function<fn($($var),*) -> R> {
+                ScopedClosure::<'static, dyn FnMut($($var),*) -> R>::new(self)
+                    .into_js_value()
+                    .unchecked_into()
+            }
+        }
+    )*};
+}
+
+#[cfg(js_sys_unstable_apis)]
+impl_into_function! { () (A) (A B) (A B C) (A B C D) (A B C D E) (A B C D E F) (A B C D E F G) (A B C D E F G H) }
+
+#[cfg(js_sys_unstable_apis)]
+impl<F: JsFunction> Function<F> {
     #[inline]
-    pub fn once<C, A, R>(f: C) -> Self
-    where
-        C: wasm_bindgen::closure::WasmClosureFnOnce<F::ClosureTypeMut, A, R>
-            + wasm_bindgen::__rt::marker::MaybeUnwindSafe,
-    {
-        ScopedClosure::<'static, F::ClosureTypeMut>::once_into_js(f).unchecked_into()
+    pub fn from_fn(f: impl IntoFunction<F>) -> Self {
+        f.into_function()
     }
 }
 
