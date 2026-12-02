@@ -628,6 +628,7 @@ impl InstructionBuilder<'_, '_> {
             | Descriptor::Option(_)
             | Descriptor::Nullable(_)
             | Descriptor::Vector(_)
+            | Descriptor::Tuple(_)
             | Descriptor::Unit
             | Descriptor::NonNull
             | Descriptor::RawPointer => {
@@ -734,7 +735,6 @@ impl InstructionBuilder<'_, '_> {
             | Descriptor::Slice(_)
             | Descriptor::SeqMode(..)
             | Descriptor::Cell(_)
-            | Descriptor::Tuple(_)
             | Descriptor::Result(_) => {
                 bail!("unsupported Result type for returning from exported Rust function: {arg:?}")
             }
