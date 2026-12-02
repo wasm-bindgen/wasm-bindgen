@@ -439,6 +439,14 @@ impl<T> WasmPtr<T> {
     pub fn is_js_null(&self) -> bool {
         self.word.into_usize() == 1
     }
+
+    /// Whether this is the pointer the `None` of a borrowed `Option<&T>`
+    /// crosses as: address `2`, which no aligned allocation can have, where
+    /// the null pointer is a freed or moved instance and `1` is `Null`.
+    #[inline]
+    pub fn is_ref_none(&self) -> bool {
+        self.word.into_usize() == 2
+    }
 }
 
 impl<T> WasmAbi for WasmPtr<T> {
