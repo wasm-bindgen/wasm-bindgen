@@ -699,6 +699,11 @@ impl FromWasmAbi for JsValue {
     unsafe fn from_abi(js: u32) -> JsValue {
         JsValue::_new(js)
     }
+
+    #[inline]
+    unsafe fn drop_abi(js: u32) {
+        drop(JsValue::_new(js));
+    }
 }
 
 impl IntoWasmAbi for &JsValue {
@@ -789,6 +794,11 @@ impl<T: OptionFromWasmAbi> MaybeFromWasmAbi for T {
     }
 
     #[inline]
+    unsafe fn drop_maybe_abi(js: T::Abi) {
+        T::drop_abi(js)
+    }
+
+    #[inline]
     fn is_none(js: &T::Abi) -> bool {
         <T as OptionFromWasmAbi>::is_none(js)
     }
@@ -825,6 +835,11 @@ impl<T: MaybeFromWasmAbi> FromWasmAbi for Option<T> {
         } else {
             T::try_from_maybe_abi(js).map(Some)
         }
+    }
+
+    #[inline]
+    unsafe fn drop_abi(js: T::MaybeAbi) {
+        T::drop_maybe_abi(js)
     }
 }
 
@@ -874,6 +889,11 @@ impl<T: NullableFromWasmAbi> FromWasmAbi for Nullable<T> {
             T::try_from_maybe_abi(js).map(Nullable::Value)
         }
     }
+
+    #[inline]
+    unsafe fn drop_abi(js: T::MaybeAbi) {
+        T::drop_maybe_abi(js)
+    }
 }
 
 /// `T`'s `undefined` test may cover its `null` sentinel too, as a slice's
@@ -898,6 +918,11 @@ impl<T: NullableFromWasmAbi> FromWasmAbi for Nullable<Option<T>> {
         } else {
             Option::try_from_abi(js).map(Nullable::Value)
         }
+    }
+
+    #[inline]
+    unsafe fn drop_abi(js: T::MaybeAbi) {
+        Option::<T>::drop_abi(js)
     }
 }
 
@@ -941,6 +966,11 @@ impl<T: FromWasmAbi> FromWasmAbi for Clamped<T> {
     #[inline]
     unsafe fn try_from_abi(js: T::Abi) -> Result<Self, &'static str> {
         T::try_from_abi(js).map(Clamped)
+    }
+
+    #[inline]
+    unsafe fn drop_abi(js: T::Abi) {
+        T::drop_abi(js)
     }
 }
 
@@ -1073,6 +1103,11 @@ impl FromWasmAbi for JsError {
         JsError {
             value: JsValue::from_abi(js),
         }
+    }
+
+    #[inline]
+    unsafe fn drop_abi(js: Self::Abi) {
+        JsValue::drop_abi(js)
     }
 }
 

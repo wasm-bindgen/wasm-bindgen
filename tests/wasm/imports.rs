@@ -1,4 +1,5 @@
 use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::*;
 
 #[wasm_bindgen(module = "tests/wasm/imports.js")]
@@ -23,6 +24,12 @@ extern "C" {
     fn exceptions_throw_i64() -> Result<i64, JsValue>;
     #[wasm_bindgen(catch, js_name = exceptions_throw2)]
     fn exceptions_throw_u64() -> Result<u64, JsValue>;
+    #[wasm_bindgen(catch, js_name = exceptions_throw2)]
+    fn exceptions_throw_jsvalue() -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch, js_name = exceptions_throw2)]
+    fn exceptions_throw_imported_type() -> Result<StaticMethodCheck, JsValue>;
+    #[wasm_bindgen(catch, js_name = exceptions_throw2)]
+    fn exceptions_throw_promise() -> js_sys::Promise;
     fn test_exception_propagates();
 
     fn assert_valid_error(val: JsValue);
@@ -198,6 +205,18 @@ fn exn_caught() {
 fn exn_caught_i64() {
     assert_valid_error(exceptions_throw_i64().unwrap_err());
     assert_valid_error(exceptions_throw_u64().unwrap_err());
+}
+
+#[cfg(target_feature = "reference-types")]
+#[wasm_bindgen_test]
+async fn exn_caught_jsvalue_does_not_leak_externref() {
+    let initial = wasm_bindgen::externref_heap_live_count();
+    for _ in 0..10 {
+        assert!(exceptions_throw_jsvalue().is_err());
+        assert!(exceptions_throw_imported_type().is_err());
+        assert!(JsFuture::from(exceptions_throw_promise()).await.is_err());
+    }
+    assert_eq!(wasm_bindgen::externref_heap_live_count(), initial);
 }
 
 #[wasm_bindgen_test]
