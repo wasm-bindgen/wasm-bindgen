@@ -2887,6 +2887,23 @@ macro_rules! impl_tuple {
                 tuple.into_tuple()
             }
         }
+
+        impl<$($T,)+ Rest> ArrayTupleRest<($($T),+,), Rest> {
+            /// Splits into the leading elements, as a Rust tuple, and the rest.
+            pub fn into_parts(self) -> (($($T,)+), Array<Rest>)
+            where
+                $($T: $get,)+
+            {
+                let rest = self.rest();
+                (self.unchecked_into::<ArrayTuple<($($T),+,)>>().into_tuple(), rest)
+            }
+        }
+
+        impl<$($T: $get,)+ Rest> From<ArrayTupleRest<($($T),+,), Rest>> for (($($T,)+), Array<Rest>) {
+            fn from(value: ArrayTupleRest<($($T),+,), Rest>) -> Self {
+                value.into_parts()
+            }
+        }
     };
 }
 
@@ -2938,6 +2955,42 @@ impl<T: JsTuple> UpcastFrom<ArrayTuple<T>> for JsOption<JsValue> {}
 impl<T: JsTuple, Target: UpcastFrom<ArrayTuple<T>>> UpcastFrom<ArrayTuple<T>> for Option<Target> {}
 impl<T: JsTuple, Target: UpcastFrom<ArrayTuple<T>>> UpcastFrom<ArrayTuple<T>> for Nullable<Target> {}
 impl<T: JsTuple> UpcastFrom<ArrayTuple<T>> for JsNullable<JsValue> {}
+
+#[wasm_bindgen]
+extern "C" {
+    /// A JS array that starts with a fixed tuple of elements `P` and continues
+    /// with any number of `T`s: TypeScript's `[P1, P2, ..., ...T[]]`.
+    ///
+    /// ```ignore
+    /// // D1's `raw({ columnNames: true })`: `[string[], ...unknown[][]]`
+    /// let ((columns,), rows) = stmt.raw_with_column_names().await?.into_parts();
+    /// ```
+    #[wasm_bindgen(extends = Object, js_name = Array, is_type_of = Array::is_array, typescript_type = "Array<any>")]
+    #[derive(Clone, Debug)]
+    pub type ArrayTupleRest<P: JsTuple = (JsValue,), T = JsValue>;
+
+    #[wasm_bindgen(method, js_class = Array, js_name = slice)]
+    fn slice_prefix<P: JsTuple = (JsValue,), T>(
+        this: &ArrayTupleRest<P, T>,
+        start: u32,
+        end: u32,
+    ) -> ArrayTuple<P>;
+
+    #[wasm_bindgen(method, js_class = Array, js_name = slice)]
+    fn slice_rest<P: JsTuple = (JsValue,), T>(this: &ArrayTupleRest<P, T>, start: u32) -> Array<T>;
+}
+
+impl<P: JsTuple, T> ArrayTupleRest<P, T> {
+    /// The leading `P` elements, as a new array.
+    pub fn prefix(&self) -> ArrayTuple<P> {
+        self.slice_prefix(0, P::ARITY as u32)
+    }
+
+    /// The elements after the leading `P`, as a new array.
+    pub fn rest(&self) -> Array<T> {
+        self.slice_rest(P::ARITY as u32)
+    }
+}
 
 /// Iterator returned by `Array::into_iter`
 #[cfg(not(js_sys_unstable_apis))]

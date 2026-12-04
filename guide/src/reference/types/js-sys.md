@@ -151,6 +151,26 @@ let s: JsString = tuple.get1();
 let b: Boolean = tuple.get2();
 ```
 
+## ArrayTupleRest\<P, T\>
+
+An array that starts with the elements of the tuple `P` and continues with
+any number of `T`s, TypeScript's `[P1, P2, ..., ...T[]]`:
+
+```rust
+use js_sys::{Array, ArrayTupleRest, JsString};
+
+#[wasm_bindgen]
+extern "C" {
+    // `[string[], ...unknown[][]]`: column names, then rows
+    fn rows_with_columns() -> ArrayTupleRest<(Array<JsString>,), Array>;
+}
+
+let ((columns,), rows) = rows_with_columns().into_parts();
+```
+
+`prefix()` copies the leading elements into a new `ArrayTuple<P>`, and
+`rest()` copies the others into a new `Array<T>`.
+
 ## Function\<fn(A) -> R\>
 
 Typed JavaScript function with return type and up to 8 arguments.
