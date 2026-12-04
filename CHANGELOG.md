@@ -164,7 +164,7 @@
 * A `catch` import declared as an `async fn` now returns a synchronous throw
   from the JS function as `Err`, like a rejection, instead of failing on the
   missing promise.
-  [#5505](https://github.com/wasm-bindgen/wasm-bindgen/pull/5505)
+  [#5506](https://github.com/wasm-bindgen/wasm-bindgen/pull/5506)
 
 * On Emscripten with `-Cpanic=abort`, a JavaScript exception thrown by an
   import without `#[wasm_bindgen(catch)]` now aborts instead of propagating
