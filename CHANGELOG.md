@@ -151,6 +151,7 @@
   also takes. `Uint8ClampedArrayLike` and `Float16ArrayLike` take the handle
   alone. `Option<impl Uint8ArrayLike>` and `&[impl Uint8ArrayLike]` work as
   they do under `BufferSourceLike`.
+  [#5504](https://github.com/wasm-bindgen/wasm-bindgen/pull/5504)
 
 * Added `js_sys::ArrayTupleRest<P, T>` for TypeScript's
   `[P1, P2, ..., ...T[]]`, an array that starts with the elements of the
