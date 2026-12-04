@@ -141,6 +141,17 @@
   `Function::<fn(String) -> bool>::from_fn(|s| s.is_empty())`.
   [#5443](https://github.com/wasm-bindgen/wasm-bindgen/pull/5443)
 
+* Added an experimental `js_sys` marker trait per typed array, named
+  `<TypedArray>Like` (`Uint8ArrayLike`, `Float32ArrayLike`, ...), as the
+  `experimental_generic_mono` argument bound for a parameter declared as
+  that one typed array. Each is implemented for the handle, owned and
+  borrowed, and for the slice and `Vec` of the element type that crosses as
+  that array (`&[u8]` and `Vec<u8>` for `Uint8ArrayLike`), and not for the
+  `ArrayBuffer`, `DataView` or other typed arrays that `BufferSourceLike`
+  also takes. `Uint8ClampedArrayLike` and `Float16ArrayLike` take the handle
+  alone. `Option<impl Uint8ArrayLike>` and `&[impl Uint8ArrayLike]` work as
+  they do under `BufferSourceLike`.
+
 * Added `js_sys::ArrayTupleRest<P, T>` for TypeScript's
   `[P1, P2, ..., ...T[]]`, an array that starts with the elements of the
   tuple `P` and continues with any number of `T`s: `prefix()` copies the

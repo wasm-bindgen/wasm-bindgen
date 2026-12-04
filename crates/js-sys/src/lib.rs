@@ -19070,6 +19070,73 @@ extern "C" {
     pub fn set_from_hex(this: &Uint8Array, text: &str) -> Result<SetFromResult, JsValue>;
 }
 
+// One seal serves every trait below: a downstream crate could only implement
+// one of them for a type of its own, which is never `Sealed`.
+mod typed_array_like_sealed {
+    pub trait Sealed {}
+}
+
+macro_rules! typed_array_like {
+    ($($(#[$note:meta])* $like:ident: $array:ident $(, $elem:ident)?;)*) => ($(
+        #[doc = concat!("TypeScript's `", stringify!($array), "`, as the argument bound of an")]
+        /// `experimental_generic_mono` import: [`BufferSourceLike`] narrowed to
+        #[doc = concat!("the one typed array. A `", stringify!($array), "` handle (owned or borrowed)")]
+        /// crosses as itself, so both forms share one import.
+        $(
+            #[doc = concat!("A `&[", stringify!($elem), "]` crosses as a view of wasm memory and a")]
+            #[doc = concat!("`Vec<", stringify!($elem), ">` as a copy, each arriving in JS as a")]
+            #[doc = concat!("`", stringify!($array), "`.")]
+        )?
+        $(#[$note])*
+        ///
+        #[doc = concat!("A slice `&[impl ", stringify!($like), "]` arrives in JS as an `Array` of")]
+        #[doc = concat!(
+            "them"
+            $(, ", with `&[", stringify!($elem), "]` and `Vec<", stringify!($elem), ">` elements as copies")?,
+            "."
+        )]
+        ///
+        /// This trait is experimental and may change or be removed as
+        /// `experimental_generic_mono` evolves.
+        pub trait $like:
+            IntoWasmAbi
+            + wasm_bindgen::convert::OptionIntoWasmAbi
+            + wasm_bindgen::convert::RefIntoWasmAbi
+            + typed_array_like_sealed::Sealed
+        {
+        }
+
+        impl typed_array_like_sealed::Sealed for $array {}
+        impl $like for $array {}
+        impl typed_array_like_sealed::Sealed for &$array {}
+        impl $like for &$array {}
+        $(
+            impl typed_array_like_sealed::Sealed for &[$elem] {}
+            impl $like for &[$elem] {}
+            impl typed_array_like_sealed::Sealed for Vec<$elem> {}
+            impl $like for Vec<$elem> {}
+        )?
+    )*)
+}
+
+typed_array_like! {
+    Int8ArrayLike: Int8Array, i8;
+    Int16ArrayLike: Int16Array, i16;
+    Int32ArrayLike: Int32Array, i32;
+    Uint8ArrayLike: Uint8Array, u8;
+    /// No Rust bytes implement it: a `&[u8]` arrives as a `Uint8Array`, and
+    /// `Clamped<&[u8]>` has no optional or lent form.
+    Uint8ClampedArrayLike: Uint8ClampedArray;
+    Uint16ArrayLike: Uint16Array, u16;
+    Uint32ArrayLike: Uint32Array, u32;
+    /// No Rust slice implements it, as none crosses as a `Float16Array`.
+    Float16ArrayLike: Float16Array;
+    Float32ArrayLike: Float32Array, f32;
+    Float64ArrayLike: Float64Array, f64;
+    BigInt64ArrayLike: BigInt64Array, i64;
+    BigUint64ArrayLike: BigUint64Array, u64;
+}
+
 /// Bridging between JavaScript `Promise`s and Rust `Future`s.
 ///
 /// Enables `promise.await` directly on any [`Promise`].
