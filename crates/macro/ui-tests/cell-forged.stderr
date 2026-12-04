@@ -1,0 +1,53 @@
+error[E0277]: the trait bound `[u64; 4]: CellOf<Arbitrary>` is not satisfied
+  --> ui-tests/cell-forged.rs:15:17
+   |
+15 |     type Cell = [u64; 4];
+   |                 ^^^^^^^^ the trait `CellOf<Arbitrary>` is not implemented for `[u64; 4]`
+   |
+   = help: the following other types implement trait `CellOf<A>`:
+             `AbiCell<A>` implements `CellOf<A>`
+             `wasm_bindgen::convert::tuples::PairCell<<A as WasmAbi>::Cell, <B as WasmAbi>::Cell>` implements `CellOf<(A, B)>`
+note: required by a bound in `wasm_bindgen::convert::WasmAbi::Cell`
+  --> $WORKSPACE/src/convert/traits.rs
+   |
+   |     type Cell: CellOf<Self>;
+   |                ^^^^^^^^^^^^ required by this bound in `WasmAbi::Cell`
+
+error[E0277]: the trait bound `AbiCell<u32>: CellOf<Borrowed>` is not satisfied
+  --> ui-tests/cell-forged.rs:41:17
+   |
+41 |     type Cell = <u32 as WasmAbi>::Cell;
+   |                 ^^^^^^^^^^^^^^^^^^^^^^ the trait `CellOf<Borrowed>` is not implemented for `AbiCell<u32>`
+   |
+   = help: the trait `CellOf<Borrowed>` is not implemented for `AbiCell<u32>`
+           but trait `CellOf<u32>` is implemented for it
+   = help: for that trait implementation, expected `u32`, found `Borrowed`
+note: required by a bound in `wasm_bindgen::convert::WasmAbi::Cell`
+  --> $WORKSPACE/src/convert/traits.rs
+   |
+   |     type Cell: CellOf<Self>;
+   |                ^^^^^^^^^^^^ required by this bound in `WasmAbi::Cell`
+
+error[E0277]: the trait bound `wasm_bindgen::convert::tuples::PairCell<AbiCell<u32>, AbiCell<u32>>: CellOf<Paired>` is not satisfied
+  --> ui-tests/cell-forged.rs:67:17
+   |
+67 |     type Cell = <(u32, u32) as WasmAbi>::Cell;
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `CellOf<Paired>` is not implemented for `wasm_bindgen::convert::tuples::PairCell<AbiCell<u32>, AbiCell<u32>>`
+   |
+   = help: the trait `CellOf<Paired>` is not implemented for `wasm_bindgen::convert::tuples::PairCell<AbiCell<u32>, AbiCell<u32>>`
+           but trait `CellOf<(_, _)>` is implemented for it
+   = help: for that trait implementation, expected `(_, _)`, found `Paired`
+note: required by a bound in `wasm_bindgen::convert::WasmAbi::Cell`
+  --> $WORKSPACE/src/convert/traits.rs
+   |
+   |     type Cell: CellOf<Self>;
+   |                ^^^^^^^^^^^^ required by this bound in `WasmAbi::Cell`
+
+error: implementation of `CellOf` is not general enough
+   --> ui-tests/cell-forged.rs:110:17
+    |
+110 |     type Cell = AbiCell<Held<fn(&'static u8)>>;
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ implementation of `CellOf` is not general enough
+    |
+    = note: `AbiCell<Held<fn(&'static u8)>>` must implement `CellOf<Held<for<'a> fn(&'a u8)>>`
+    = note: ...but it actually implements `CellOf<Held<fn(&'static u8)>>`

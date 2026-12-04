@@ -32,6 +32,8 @@ impl<T: WasmPrimitive> WasmAbi for T {
     fn join(prim: Self, _: (), _: (), _: ()) -> Self {
         prim
     }
+
+    crate::__wbindgen_abi_cell!();
 }
 
 impl WasmAbi for i128 {
@@ -51,6 +53,8 @@ impl WasmAbi for i128 {
     fn join(low: u64, high: u64, _: (), _: ()) -> Self {
         (((high as u128) << 64) | low as u128) as i128
     }
+
+    crate::__wbindgen_abi_cell!();
 }
 impl WasmAbi for u128 {
     type Prim1 = u64;
@@ -69,6 +73,8 @@ impl WasmAbi for u128 {
     fn join(low: u64, high: u64, _: (), _: ()) -> Self {
         ((high as u128) << 64) | low as u128
     }
+
+    crate::__wbindgen_abi_cell!();
 }
 
 /// The ABI of `Option<T>`, `Nullable<T>` and `Nullable<Option<T>>` for a `T`
@@ -100,6 +106,8 @@ impl<T: WasmAbi<Prim4 = ()>> WasmAbi for MaybeAbi<T> {
             value: T::join(prim1, prim2, prim3, ()),
         }
     }
+
+    crate::__wbindgen_abi_cell!();
 }
 
 macro_rules! type_wasm_native {
@@ -1003,6 +1011,8 @@ impl<T: WasmAbi<Prim3 = (), Prim4 = ()>> WasmAbi for Result<T, u32> {
             Err(err)
         }
     }
+
+    crate::__wbindgen_abi_cell!();
 }
 
 impl<T, E> ReturnWasmAbi for Result<T, E>
@@ -1076,6 +1086,15 @@ impl FromWasmAbi for JsError {
     }
 }
 
+impl IntoWasmAbi for &JsError {
+    type Abi = <&'static JsValue as IntoWasmAbi>::Abi;
+
+    #[inline]
+    fn into_abi(self) -> Self::Abi {
+        (&self.value).into_abi()
+    }
+}
+
 impl Promising for JsError {
     type Resolution = JsError;
 }
@@ -1085,11 +1104,9 @@ impl UpcastFrom<JsError> for JsOption<JsValue> {}
 impl UpcastFrom<JsError> for JsNullable<JsValue> {}
 impl UpcastFrom<JsError> for JsError {}
 
-/// The compat form of an owned vector: an in-place sequence of `JsValue`
-/// handles, converted to or from `T` in Rust. The released `Vec<String>`,
-/// `Vec`s of exported structs and numeric enums, and third-party impls cross
-/// this way. It has no new uses: an element whose single value crosses
-/// without calling into wasm is declared as an encoded sequence instead.
+/// An owned vector as an in-place sequence of `JsValue` handles, converted
+/// to or from `T` in Rust. Soft-deprecated and unused, like the vector traits
+/// it implemented: `Vec<T>` crosses by its element's own ABI.
 ///
 /// # ⚠️ Unstable
 ///
