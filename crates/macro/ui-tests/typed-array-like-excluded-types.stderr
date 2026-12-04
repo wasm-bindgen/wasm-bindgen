@@ -1,0 +1,78 @@
+error[E0277]: the trait bound `ArrayBuffer: Uint8ArrayLike` is not satisfied
+ --> ui-tests/typed-array-like-excluded-types.rs:7:26
+  |
+7 |     assert_uint8_array::<ArrayBuffer>();
+  |                          ^^^^^^^^^^^ the trait `Uint8ArrayLike` is not implemented for `ArrayBuffer`
+  |
+  = help: the following other types implement trait `Uint8ArrayLike`:
+            &Uint8Array
+            &[u8]
+            Uint8Array
+            Vec<u8>
+note: required by a bound in `assert_uint8_array`
+ --> ui-tests/typed-array-like-excluded-types.rs:3:26
+  |
+3 | fn assert_uint8_array<T: Uint8ArrayLike>() {}
+  |                          ^^^^^^^^^^^^^^ required by this bound in `assert_uint8_array`
+
+error[E0277]: the trait bound `DataView: Uint8ArrayLike` is not satisfied
+ --> ui-tests/typed-array-like-excluded-types.rs:8:26
+  |
+8 |     assert_uint8_array::<DataView>();
+  |                          ^^^^^^^^ the trait `Uint8ArrayLike` is not implemented for `DataView`
+  |
+  = help: the following other types implement trait `Uint8ArrayLike`:
+            &Uint8Array
+            &[u8]
+            Uint8Array
+            Vec<u8>
+note: required by a bound in `assert_uint8_array`
+ --> ui-tests/typed-array-like-excluded-types.rs:3:26
+  |
+3 | fn assert_uint8_array<T: Uint8ArrayLike>() {}
+  |                          ^^^^^^^^^^^^^^ required by this bound in `assert_uint8_array`
+
+error[E0277]: the trait bound `Int8Array: Uint8ArrayLike` is not satisfied
+ --> ui-tests/typed-array-like-excluded-types.rs:9:26
+  |
+9 |     assert_uint8_array::<Int8Array>();
+  |                          ^^^^^^^^^ the trait `Uint8ArrayLike` is not implemented for `Int8Array`
+  |
+  = help: the following other types implement trait `Uint8ArrayLike`:
+            &Uint8Array
+            &[u8]
+            Uint8Array
+            Vec<u8>
+note: required by a bound in `assert_uint8_array`
+ --> ui-tests/typed-array-like-excluded-types.rs:3:26
+  |
+3 | fn assert_uint8_array<T: Uint8ArrayLike>() {}
+  |                          ^^^^^^^^^^^^^^ required by this bound in `assert_uint8_array`
+
+error[E0277]: the trait bound `&[i8]: Uint8ArrayLike` is not satisfied
+  --> ui-tests/typed-array-like-excluded-types.rs:10:26
+   |
+10 |     assert_uint8_array::<&[i8]>();
+   |                          ^^^^^ the trait `Uint8ArrayLike` is not implemented for `&[i8]`
+   |
+   = help: the trait `Uint8ArrayLike` is implemented for `&[u8]`
+note: required by a bound in `assert_uint8_array`
+  --> ui-tests/typed-array-like-excluded-types.rs:3:26
+   |
+3  | fn assert_uint8_array<T: Uint8ArrayLike>() {}
+   |                          ^^^^^^^^^^^^^^ required by this bound in `assert_uint8_array`
+
+error[E0277]: the trait bound `&[u8]: Uint8ClampedArrayLike` is not satisfied
+  --> ui-tests/typed-array-like-excluded-types.rs:11:34
+   |
+11 |     assert_uint8_clamped_array::<&[u8]>();
+   |                                  ^^^^^ the trait `Uint8ClampedArrayLike` is not implemented for `&[u8]`
+   |
+   = help: the following other types implement trait `Uint8ClampedArrayLike`:
+             &Uint8ClampedArray
+             Uint8ClampedArray
+note: required by a bound in `assert_uint8_clamped_array`
+  --> ui-tests/typed-array-like-excluded-types.rs:4:34
+   |
+4  | fn assert_uint8_clamped_array<T: Uint8ClampedArrayLike>() {}
+   |                                  ^^^^^^^^^^^^^^^^^^^^^ required by this bound in `assert_uint8_clamped_array`

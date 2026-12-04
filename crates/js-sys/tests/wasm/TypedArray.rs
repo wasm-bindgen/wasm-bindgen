@@ -704,3 +704,75 @@ fn buffer_sources() {
     assert_eq!(maybe_buffer_kind(Some(&buf)), "ArrayBuffer:1,2,3");
     assert_eq!(maybe_buffer_kind(None::<&[u8]>), "none");
 }
+
+macro_rules! typed_array_like {
+    ($name:ident, $like:ident, $array:ident $(, $elem:ty)?) => {
+        mod $name {
+            use super::*;
+
+            #[wasm_bindgen(module = "tests/wasm/TypedArray.js")]
+            extern "C" {
+                #[wasm_bindgen(experimental_generic_mono, js_name = typedKind)]
+                fn kind(data: impl $like) -> String;
+                #[wasm_bindgen(experimental_generic_mono, js_name = typedKind)]
+                fn maybe_kind(data: Option<impl $like>) -> String;
+                #[wasm_bindgen(experimental_generic_mono, js_name = isView)]
+                fn is_view(data: impl $like) -> bool;
+            }
+
+            #[wasm_bindgen_test]
+            fn handles() {
+                if stringify!($array) == "Float16Array" && !has_float16_array() {
+                    return;
+                }
+                let shown = concat!(stringify!($array), ":0,0");
+                let array = $array::new_with_length(2);
+                assert_eq!(kind(&array), shown);
+                assert_eq!(kind(array.clone()), shown);
+                assert_eq!(maybe_kind(Some(&array)), shown);
+                assert_eq!(maybe_kind(Some(array.clone())), shown);
+                assert_eq!(maybe_kind(None::<$array>), "none");
+            }
+
+            $(
+                #[wasm_bindgen_test]
+                fn rust_values() {
+                    let values: Vec<$elem> = vec![1 as $elem, 2 as $elem, 3 as $elem];
+                    let shown = concat!(stringify!($array), ":1,2,3");
+                    assert_eq!(kind(&values[..]), shown);
+                    assert_eq!(kind(values.clone()), shown);
+                    assert_eq!(kind($array::new_from_slice(&values)), shown);
+                    assert_eq!(maybe_kind(Some(&values[..])), shown);
+                    assert_eq!(maybe_kind(Some(values.clone())), shown);
+                    assert_eq!(maybe_kind(None::<&[$elem]>), "none");
+                    assert_eq!(maybe_kind(None::<Vec<$elem>>), "none");
+
+                    assert!(is_view(&values[..]));
+                    assert!(!is_view(values.clone()));
+                }
+            )?
+        }
+    };
+}
+
+typed_array_like!(int8_array_like, Int8ArrayLike, Int8Array, i8);
+typed_array_like!(int16_array_like, Int16ArrayLike, Int16Array, i16);
+typed_array_like!(int32_array_like, Int32ArrayLike, Int32Array, i32);
+typed_array_like!(uint8_array_like, Uint8ArrayLike, Uint8Array, u8);
+typed_array_like!(
+    uint8_clamped_array_like,
+    Uint8ClampedArrayLike,
+    Uint8ClampedArray
+);
+typed_array_like!(uint16_array_like, Uint16ArrayLike, Uint16Array, u16);
+typed_array_like!(uint32_array_like, Uint32ArrayLike, Uint32Array, u32);
+typed_array_like!(float16_array_like, Float16ArrayLike, Float16Array);
+typed_array_like!(float32_array_like, Float32ArrayLike, Float32Array, f32);
+typed_array_like!(float64_array_like, Float64ArrayLike, Float64Array, f64);
+typed_array_like!(big_int64_array_like, BigInt64ArrayLike, BigInt64Array, i64);
+typed_array_like!(
+    big_uint64_array_like,
+    BigUint64ArrayLike,
+    BigUint64Array,
+    u64
+);
