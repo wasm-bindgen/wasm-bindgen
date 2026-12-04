@@ -217,6 +217,28 @@ as a separate `&Symbol` overload. There are no singleton traits; use
 other singleton cases. Like `experimental_generic_mono`, the union traits may
 change or be removed while the feature evolves.
 
+### Buffer source bounds
+
+`js_sys::BufferSourceLike` is TypeScript's `BufferSource`
+(`ArrayBuffer | ArrayBufferView`) as an argument bound. Each form crosses as
+itself: `&[u8]` as a view of Wasm memory, `Vec<u8>` as a copy, and an
+`ArrayBuffer`, `DataView` or typed array, owned or borrowed, as that handle:
+
+```rust
+use js_sys::BufferSourceLike;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(experimental_generic_mono)]
+    fn write(chunk: impl BufferSourceLike);
+}
+
+write(&bytes[..]);
+write(&array_buffer);
+```
+
+`Option<impl BufferSourceLike>` works under the same bound.
+
 ## `impl Trait` arguments
 
 Argument-position `impl Trait` is supported. It is desugared into a synthesized

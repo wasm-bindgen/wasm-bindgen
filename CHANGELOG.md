@@ -51,6 +51,14 @@
   handled in wasm there, and traps now go through `abort()`.
   [#5457](https://github.com/wasm-bindgen/wasm-bindgen/pull/5457)
 
+* Added the experimental `js_sys::BufferSourceLike` marker trait for
+  TypeScript's `BufferSource` (`ArrayBuffer | ArrayBufferView`) as an
+  `experimental_generic_mono` argument bound, implemented for `&[u8]`,
+  `Vec<u8>`, `ArrayBuffer`, `DataView` and every typed array, owned and
+  borrowed. Each crosses as itself, and `Option<impl BufferSourceLike>` works
+  under the same bound.
+  [#5444](https://github.com/wasm-bindgen/wasm-bindgen/pull/5444)
+
 ### Changed
 
 * Stabilized the `js_sys::Temporal` bindings and `Date::to_temporal_instant`,
