@@ -472,6 +472,54 @@ fn experimental_generic_mono_unsafe_op_in_unsafe_fn() {
     project.build();
 }
 
+/// A typed-array bound's forms cross by three wire formats: the handle, owned
+/// or borrowed, a view of the slice, and a copy of the vector.
+#[test]
+fn typed_array_like_handles_share_one_import() {
+    let mut project = Project::new("typed_array_like_handles_share_one_import");
+    project
+        .dep("js-sys = { path = '{root}/crates/js-sys' }")
+        .file(
+            "src/lib.rs",
+            r#"
+                use js_sys::{Float32Array, Float32ArrayLike};
+                use wasm_bindgen::prelude::*;
+
+                #[wasm_bindgen]
+                extern "C" {
+                    #[wasm_bindgen(experimental_generic_mono)]
+                    fn take(data: impl Float32ArrayLike);
+                }
+
+                #[wasm_bindgen]
+                pub fn go(array: Float32Array, values: Vec<f32>) {
+                    take(&array);
+                    take(array);
+                    take(&values[..]);
+                    take(values);
+                }
+            "#,
+        );
+
+    let out_dir = project.wasm_bindgen("--target web").unwrap();
+    let js =
+        fs::read_to_string(out_dir.join("typed_array_like_handles_share_one_import.js")).unwrap();
+    let calls: Vec<_> = js
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.contains("take("))
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            "take(arg0);",
+            "take(getArrayF32FromWasm0(arg0, arg1));",
+            "take(v0);"
+        ],
+        "expected one binding per wire format:\n{js}"
+    );
+}
+
 fn assert_no_placeholder_imports(wasm: &Path) {
     let module = ModuleConfig::new().parse_file(wasm).unwrap();
     let placeholder_imports: Vec<_> = module

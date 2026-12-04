@@ -235,6 +235,58 @@ as a separate `&Symbol` overload. There are no singleton traits; use
 other singleton cases. Like `experimental_generic_mono`, the union traits may
 change or be removed while the feature evolves.
 
+### Typed array bounds
+
+A parameter declared as one typed array, such as TypeScript's `Uint8Array`,
+needs a narrower bound than `BufferSourceLike`, which also takes an
+`ArrayBuffer`, a `DataView` and every other typed array. `js-sys` provides
+one per typed array, named after it. `js_sys::Uint8ArrayLike` takes the
+`Uint8Array` handle, owned or borrowed, a `&[u8]` as a view of Wasm memory
+and a `Vec<u8>` as a copy, each arriving in JS as a `Uint8Array`:
+
+```rust
+use js_sys::Uint8ArrayLike;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(experimental_generic_mono)]
+    fn send(data: impl Uint8ArrayLike);
+}
+
+send(&bytes[..]);
+send(&uint8_array);
+```
+
+Each trait takes its handle, and the slice and `Vec` of the one element type
+that crosses as that array:
+
+| trait | Rust element type |
+|-------|-------------------|
+| `Int8ArrayLike` | `i8` |
+| `Int16ArrayLike` | `i16` |
+| `Int32ArrayLike` | `i32` |
+| `Uint8ArrayLike` | `u8` |
+| `Uint8ClampedArrayLike` | none |
+| `Uint16ArrayLike` | `u16` |
+| `Uint32ArrayLike` | `u32` |
+| `Float16ArrayLike` | none |
+| `Float32ArrayLike` | `f32` |
+| `Float64ArrayLike` | `f64` |
+| `BigInt64ArrayLike` | `i64` |
+| `BigUint64ArrayLike` | `u64` |
+
+`Uint8ClampedArrayLike` and `Float16ArrayLike` take the handle alone. A
+`&[u8]` arrives as a `Uint8Array`, and `Clamped<&[u8]>`, which does arrive
+as a `Uint8ClampedArray`, has no optional or lent form for the `Option` and
+slice positions the bound covers. No Rust number is a `Float16Array`
+element.
+
+`Option<impl Uint8ArrayLike>` and `&[impl Uint8ArrayLike]` work as they do
+under `BufferSourceLike`, the slice arriving as an `Array` of `Uint8Array`s
+whose `&[u8]` and `Vec<u8>` elements are copies. A
+[`slice = copy`](slice.md) mode on the argument copies a `&[u8]` and leaves
+a handle as it is.
+
 ## One binding per wire format
 
 An owned argument whose borrowed form crosses identically is passed borrowed,
