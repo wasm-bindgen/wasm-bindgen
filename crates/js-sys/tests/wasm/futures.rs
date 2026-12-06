@@ -60,6 +60,30 @@ async fn can_create_multiple_futures_from_same_promise() {
 
 // future_to_promise
 #[wasm_bindgen_test]
+fn dropping_pending_future_releases_waker() {
+    use std::future::Future;
+    use std::sync::Arc;
+    use std::task::{Context, Poll, Wake, Waker};
+
+    struct Noop;
+    impl Wake for Noop {
+        fn wake(self: Arc<Self>) {}
+    }
+
+    let wake = Arc::new(Noop);
+    let waker = Waker::from(wake.clone());
+    let mut future = Box::pin(JsFuture::from(Promise::new(&mut |_, _| {})));
+    assert!(future
+        .as_mut()
+        .poll(&mut Context::from_waker(&waker))
+        .is_pending());
+    drop(waker);
+    assert_eq!(Arc::strong_count(&wake), 2);
+    drop(future);
+    assert_eq!(Arc::strong_count(&wake), 1);
+}
+
+#[wasm_bindgen_test]
 async fn ok_future_is_resolved_promise() {
     let p = future_to_promise(async { Ok(JsValue::from(42)) });
     let x = JsFuture::from(p).await.unwrap();
