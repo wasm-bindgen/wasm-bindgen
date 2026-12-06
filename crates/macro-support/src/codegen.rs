@@ -601,6 +601,33 @@ impl ToTokens for ast::Struct {
                 }
             }
 
+            // A borrowed `None` is the pointer `2` and `Null` the pointer `1`,
+            // which no instance can have, so a freed or moved instance still
+            // crosses as null and `try_ref_from_abi` rejects it.
+            #[automatically_derived]
+            impl #wasm_bindgen::convert::OptionRefFromWasmAbi for #name {
+                #[inline]
+                fn is_none(abi: &Self::Abi) -> bool { abi.is_ref_none() }
+            }
+
+            #[automatically_derived]
+            impl #wasm_bindgen::convert::OptionLongRefFromWasmAbi for #name {
+                #[inline]
+                fn is_none(abi: &Self::Abi) -> bool { abi.is_ref_none() }
+            }
+
+            #[automatically_derived]
+            impl #wasm_bindgen::convert::NullableRefFromWasmAbi for #name {
+                #[inline]
+                fn is_null(abi: &Self::Abi) -> bool { abi.is_js_null() }
+            }
+
+            #[automatically_derived]
+            impl #wasm_bindgen::convert::NullableLongRefFromWasmAbi for #name {
+                #[inline]
+                fn is_null(abi: &Self::Abi) -> bool { abi.is_js_null() }
+            }
+
             #[automatically_derived]
             impl #wasm_bindgen::convert::OptionIntoWasmAbi for #name {
                 #[inline]
@@ -1101,6 +1128,94 @@ impl TryToTokens for ast::Export {
                 }
             }
             let ty = unwrap_nested_types(&arg.pat_type.ty);
+
+            // `Option<&T>`, `Nullable<&T>` and `Nullable<Option<&T>>` borrow
+            // like `&T`: the same wrapping of the anchor is held for the call,
+            // and the function gets it mapped to `&T`.
+            if let Some((wrap, elem)) = optional_ref_elem(ty) {
+                let option = quote! { #wasm_bindgen::__rt::core::option::Option };
+                let result = quote! { #wasm_bindgen::__rt::core::result::Result };
+                let nullable = quote! { #wasm_bindgen::Nullable };
+                let (ref_trait, option_trait, nullable_trait, try_ref, project) =
+                    if self.function.r#async {
+                        (
+                            quote! { LongRefFromWasmAbi },
+                            quote! { OptionLongRefFromWasmAbi },
+                            quote! { NullableLongRefFromWasmAbi },
+                            quote! { try_long_ref_from_abi },
+                            quote! {
+                                <<#elem as #wasm_bindgen::convert::LongRefFromWasmAbi>
+                                    ::Anchor as #wasm_bindgen::__rt::core::borrow::Borrow<#elem>>
+                                    ::borrow
+                            },
+                        )
+                    } else {
+                        (
+                            quote! { RefFromWasmAbi },
+                            quote! { OptionRefFromWasmAbi },
+                            quote! { NullableRefFromWasmAbi },
+                            quote! { try_ref_from_abi },
+                            quote! {
+                                <<#elem as #wasm_bindgen::convert::RefFromWasmAbi>
+                                    ::Anchor as #wasm_bindgen::__rt::core::ops::Deref>
+                                    ::deref
+                            },
+                        )
+                    };
+                let is_none =
+                    quote! { <#elem as #wasm_bindgen::convert::#option_trait>::is_none(&abi) };
+                let is_null =
+                    quote! { <#elem as #wasm_bindgen::convert::#nullable_trait>::is_null(&abi) };
+                let value = quote! { <#elem as #wasm_bindgen::convert::#ref_trait>::#try_ref(abi) };
+                let (convert, deref) = match wrap {
+                    OptionalRef::Option => (
+                        quote! {
+                            if #is_none {
+                                #result::Ok(#option::None)
+                            } else {
+                                #value.map(#option::Some)
+                            }
+                        },
+                        quote! { #ident.as_ref().map(#project) },
+                    ),
+                    OptionalRef::Nullable => (
+                        quote! {
+                            if #is_null {
+                                #result::Ok(#nullable::Null)
+                            } else {
+                                #value.map(#nullable::Value)
+                            }
+                        },
+                        quote! { #ident.as_ref().map(#project) },
+                    ),
+                    OptionalRef::NullableOption => (
+                        quote! {
+                            if #is_null {
+                                #result::Ok(#nullable::Null)
+                            } else if #is_none {
+                                #result::Ok(#nullable::Value(#option::None))
+                            } else {
+                                #value.map(|anchor| #nullable::Value(#option::Some(anchor)))
+                            }
+                        },
+                        quote! { #ident.as_ref().map(|value| value.as_ref().map(#project)) },
+                    ),
+                };
+                let abi = quote! { <#elem as #wasm_bindgen::convert::#ref_trait>::Abi };
+                let (prim_args, prim_names) = splat(wasm_bindgen, &ident, &abi, Span::call_site());
+                args.extend(prim_args);
+                arg_conversions.push(ArgConversion {
+                    check: quote! { #wasm_bindgen::__rt::ensure_ref_unwind_safe::<#elem>(); },
+                    ident: ident.clone(),
+                    try_from: quote! {{
+                        let abi = <#abi as #wasm_bindgen::convert::WasmAbi>::join(#(#prim_names),*);
+                        #convert
+                    }},
+                    deref: Some(ArgDeref::Shared(deref)),
+                });
+                converted_arguments.push(quote! { #ident });
+                continue;
+            }
 
             match &ty {
                 syn::Type::Reference(syn::TypeReference {
@@ -6030,6 +6145,63 @@ pub(crate) struct SliceArg {
     /// Whether the slice was wrapped in `Clamped`, which has its own borrowed
     /// ABI.
     pub is_clamped: bool,
+}
+
+/// How an export's optional borrowed argument wraps its `&T`.
+enum OptionalRef {
+    /// `Option<&T>`
+    Option,
+    /// `Nullable<&T>`
+    Nullable,
+    /// `Nullable<Option<&T>>`
+    NullableOption,
+}
+
+/// The wrapping and `T` of an `Option<&T>`, `Nullable<&T>` or
+/// `Nullable<Option<&T>>`, which an export receives through
+/// `OptionRefFromWasmAbi` and `NullableRefFromWasmAbi` rather than
+/// `FromWasmAbi`.
+fn optional_ref_elem(ty: &syn::Type) -> Option<(OptionalRef, &syn::Type)> {
+    fn type_arg<'a>(ty: &'a syn::Type, name: &str) -> Option<&'a syn::Type> {
+        let syn::Type::Path(syn::TypePath {
+            qself: None, path, ..
+        }) = ty
+        else {
+            return None;
+        };
+        let seg = path.segments.last()?;
+        if seg.ident != name {
+            return None;
+        }
+        let syn::PathArguments::AngleBracketed(args) = &seg.arguments else {
+            return None;
+        };
+        match args.args.iter().collect::<Vec<_>>()[..] {
+            [syn::GenericArgument::Type(ty)] => Some(ty),
+            _ => None,
+        }
+    }
+    fn shared_ref(ty: &syn::Type) -> Option<&syn::Type> {
+        match ty {
+            syn::Type::Reference(syn::TypeReference {
+                mutability: None,
+                elem,
+                ..
+            }) => Some(elem),
+            _ => None,
+        }
+    }
+    if let Some(inner) = type_arg(ty, "Option") {
+        return Some((OptionalRef::Option, shared_ref(inner)?));
+    }
+    let inner = type_arg(ty, "Nullable")?;
+    if let Some(elem) = shared_ref(inner) {
+        return Some((OptionalRef::Nullable, elem));
+    }
+    Some((
+        OptionalRef::NullableOption,
+        shared_ref(type_arg(inner, "Option")?)?,
+    ))
 }
 
 /// Recognise `&[T]`, `&mut [T]`, either wrapped in `Clamped`, and any of those

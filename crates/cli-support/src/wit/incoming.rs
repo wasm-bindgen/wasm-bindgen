@@ -432,6 +432,26 @@ impl InstructionBuilder<'_, '_> {
                     &[ptr_ty],
                 );
             }
+            Descriptor::Ref(inner) => match &**inner {
+                Descriptor::RustStruct { name, .. } => {
+                    let ptr_ty = if self.cx.memory64() {
+                        AdapterType::F64
+                    } else {
+                        self.ptr_ty()
+                    };
+                    self.instruction(
+                        &[AdapterType::Struct(name.clone()).option_kind(option_kind)],
+                        Instruction::I32FromOptionRustBorrow {
+                            class: name.to_string(),
+                            kind: option_kind,
+                        },
+                        &[ptr_ty],
+                    );
+                }
+                _ => bail!(
+                    "unsupported optional reference argument type for calling Rust function from JS: {inner:?}"
+                ),
+            },
 
             Descriptor::String | Descriptor::CachedString => {
                 let malloc = self.cx.malloc()?;

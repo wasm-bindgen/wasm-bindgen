@@ -13,6 +13,7 @@ extern "C" {
     fn js_renamed_parent_extends_works();
     fn js_skip_typescript_parent_child_works();
     fn js_borrowed_parent_with_subclass_works();
+    fn js_optional_borrowed_parent_with_subclass_works();
     fn js_borrowed_parent_method_with_subclass_works();
     fn js_js_only_subclass_passes_pointer_check_works();
     fn js_parent_free_dispatched_on_subclass_throws_works();
@@ -32,6 +33,12 @@ pub fn inheritance_take_animal_by_value(_a: InheritanceAnimal) {}
 #[wasm_bindgen]
 pub fn inheritance_take_animal_by_ref(a: &InheritanceAnimal) -> String {
     a.name.clone()
+}
+
+// `I32FromOptionRustBorrow` routes through the same upcast ancestor pointer.
+#[wasm_bindgen]
+pub fn inheritance_take_animal_by_option_ref(a: Option<&InheritanceAnimal>) -> Option<String> {
+    a.map(|a| a.name.clone())
 }
 
 // Same `I32FromExternrefRustBorrow` lowering, but in *method* position:
@@ -232,6 +239,11 @@ fn js_skip_typescript_parent_child() {
 #[wasm_bindgen_test]
 fn js_borrowed_parent_with_subclass() {
     js_borrowed_parent_with_subclass_works();
+}
+
+#[wasm_bindgen_test]
+fn js_optional_borrowed_parent_with_subclass() {
+    js_optional_borrowed_parent_with_subclass_works();
 }
 
 #[wasm_bindgen_test]
