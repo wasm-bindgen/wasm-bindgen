@@ -165,6 +165,7 @@
   with. The promise's callbacks keep the future's state alive until the
   promise settles, so a promise that never settles used to keep that waker,
   and the task and runtime behind it, alive forever.
+  [#5509](https://github.com/wasm-bindgen/wasm-bindgen/pull/5509)
 
 * A `catch` import declared as an `async fn` now returns a synchronous throw
   from the JS function as `Err`, like a rejection, instead of failing on the
