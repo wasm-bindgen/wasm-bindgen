@@ -265,6 +265,11 @@
 
 ### Fixed
 
+* A `catch` import declared as an `async fn` now returns a synchronous throw
+  from the JS function as `Err`, like a rejection, instead of failing on the
+  missing promise.
+  [#5506](https://github.com/wasm-bindgen/wasm-bindgen/pull/5506)
+
 * Value async iterables in WebIDL (`async iterable<V>`) now only generate a
   `values()` method, matching the WebIDL spec. Previously, they also generated
   `entries()` and `keys()` methods, which do not exist at runtime
