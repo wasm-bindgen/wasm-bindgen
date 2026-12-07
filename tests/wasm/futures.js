@@ -39,6 +39,10 @@ exports.call_promise_err = async function() {
     throw "error";
 }
 
+exports.call_promise_throw = function() {
+    throw new TypeError("sync throw");
+}
+
 exports.call_promise_unit = async function() {
     console.log("asdfasdf");
 }

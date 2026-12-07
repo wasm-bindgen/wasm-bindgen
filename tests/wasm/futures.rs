@@ -27,6 +27,13 @@ extern "C" {
     #[wasm_bindgen(catch)]
     async fn call_promise_err_unit() -> Result<(), JsValue>;
 
+    #[wasm_bindgen(catch)]
+    async fn call_promise_throw() -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch, js_name = call_promise_throw)]
+    async fn call_promise_throw_typed() -> Result<JsString, js_sys::TypeError>;
+    #[wasm_bindgen(catch, js_name = call_promise_throw)]
+    async fn call_promise_throw_unit() -> Result<(), JsValue>;
+
     #[wasm_bindgen]
     async fn check_panic();
 }
@@ -34,6 +41,25 @@ extern "C" {
 #[wasm_bindgen_test]
 async fn smoke() {
     call_exports().await.unwrap();
+}
+
+#[wasm_bindgen_test]
+async fn catch_sync_throw() {
+    let message = |e: JsValue| e.unchecked_into::<js_sys::TypeError>().message();
+    assert_eq!(
+        message(call_promise_throw().await.unwrap_err()),
+        "sync throw"
+    );
+    assert_eq!(
+        call_promise_throw_typed().await.unwrap_err().message(),
+        "sync throw"
+    );
+    assert_eq!(
+        message(call_promise_throw_unit().await.unwrap_err()),
+        "sync throw"
+    );
+    // The caught exception is consumed, not left for the next `catch` import.
+    assert_eq!(call_promise_ok().await.unwrap(), "ok");
 }
 
 #[wasm_bindgen]

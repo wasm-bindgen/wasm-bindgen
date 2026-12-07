@@ -3215,8 +3215,11 @@ impl ast::ImportFunction {
                 );
             }
             exceptional_ret = catch_rejects_ret(wasm_bindgen, &self.function);
-        } else if self.catch && !self.function.r#async && !self.suspending {
-            convert_ret = quote! { Ok(#convert_ret) };
+        } else if self.catch && !self.suspending {
+            // An `async` import can still throw before it returns its promise.
+            if !self.function.r#async {
+                convert_ret = quote! { Ok(#convert_ret) };
+            }
             exceptional_ret = quote! {
                 #wasm_bindgen::__rt::take_last_exception()?;
             };
@@ -4124,8 +4127,10 @@ impl ast::ImportFunction {
                 );
             }
             exceptional_ret = catch_rejects_ret(wasm_bindgen, &self.function);
-        } else if self.catch && !self.function.r#async {
-            convert_ret = quote! { Ok(#convert_ret) };
+        } else if self.catch {
+            if !self.function.r#async {
+                convert_ret = quote! { Ok(#convert_ret) };
+            }
             exceptional_ret = quote! {
                 #wasm_bindgen::__rt::take_last_exception()?;
             };
