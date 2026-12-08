@@ -281,6 +281,14 @@ impl<T, E> Future for JsFuture<T, E> {
     }
 }
 
+impl<T, E> Drop for JsFuture<T, E> {
+    fn drop(&mut self) {
+        if let Ok(mut inner) = self.inner.try_borrow_mut() {
+            inner.task = None;
+        }
+    }
+}
+
 impl<T: FromWasmAbi + 'static, E: From<JsValue> + 'static> IntoFuture for Promise<T, E> {
     type Output = Result<T, E>;
     type IntoFuture = JsFuture<T, E>;
