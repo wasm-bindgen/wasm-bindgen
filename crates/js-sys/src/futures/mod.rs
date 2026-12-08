@@ -197,16 +197,13 @@ impl<T: FromWasmAbi + 'static, E: From<JsValue> + 'static> From<Promise<T, E>> f
         // assuming that JS engines will unconditionally invoke precisely one of
         // these callbacks, no matter what.
         //
-        // Ideally we'd have a way to cancel the callbacks getting invoked and
-        // free up state ourselves when this `JsFuture` is dropped. We don't
-        // have that, though, and one of the callbacks is likely always going to
-        // be invoked.
-        //
-        // As a result we need to make sure that no matter when the callbacks
-        // are invoked they are valid to be called at any time, which means they
-        // have to be self-contained. Through the `Closure::once` and some
-        // `Rc`-trickery we can arrange for both instances of `Closure`, and the
-        // `Rc`, to all be destroyed once the first one is called.
+        // We have no way to cancel the callbacks getting invoked when this
+        // `JsFuture` is dropped, so no matter when they are invoked they have
+        // to be valid to call, which means they have to be self-contained.
+        // Through the `Closure::once` and some `Rc`-trickery we can arrange
+        // for both instances of `Closure`, and the `Rc`, to all be destroyed
+        // once the first one is called. A `JsFuture` dropped before that
+        // hands them to the JS GC instead, see its `Drop`.
         let state = Rc::new(RefCell::new(Inner::<T, E> {
             result: None,
             task: None,
@@ -216,15 +213,14 @@ impl<T: FromWasmAbi + 'static, E: From<JsValue> + 'static> From<Promise<T, E>> f
         fn finish<T, E>(state: &RefCell<Inner<T, E>>, val: Result<T, E>) {
             let task = {
                 let mut state = state.borrow_mut();
-                assert!(
-                    state.callbacks.is_some(),
-                    "finish: callbacks should be Some"
-                );
-                assert!(state.result.is_none(), "finish: result should be None");
 
                 // First up drop our closures as they'll never be invoked again and
-                // this is our chance to clean up their state.
-                drop(state.callbacks.take());
+                // this is our chance to clean up their state. A dropped
+                // `JsFuture` already released them, and has no use for `val`.
+                if state.callbacks.take().is_none() {
+                    return;
+                }
+                assert!(state.result.is_none(), "finish: result should be None");
 
                 // Next, store the value into the internal state.
                 state.result = Some(val);
@@ -285,6 +281,14 @@ impl<T, E> Drop for JsFuture<T, E> {
     fn drop(&mut self) {
         if let Ok(mut inner) = self.inner.try_borrow_mut() {
             inner.task = None;
+            // Still pending: the callbacks own the state, and the state owns
+            // them, until the promise settles. A promise that never does
+            // would keep both for good, so they go to the JS GC, which frees
+            // them with the promise.
+            if let Some((resolve, reject)) = inner.callbacks.take() {
+                drop(resolve.into_js_value());
+                drop(reject.into_js_value());
+            }
         }
     }
 }
