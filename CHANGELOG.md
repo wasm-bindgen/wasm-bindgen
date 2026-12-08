@@ -5,6 +5,11 @@
 
 ### Added
 
+* Exported functions and methods take `Option<&T>`, `Nullable<&T>` and
+  `Nullable<Option<&T>>` arguments for exported Rust structs, borrowing the
+  instance for the call as `&T` does.
+  [#4873](https://github.com/wasm-bindgen/wasm-bindgen/pull/4873)
+
 * `wasm_bindgen::handler::set_on_abort` now fires on Emscripten: the generated
   glue hooks `Module.onAbort` at startup (wrapping an embedder-provided one,
   which still runs afterwards) and calls the registered handler from it on
