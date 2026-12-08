@@ -106,13 +106,17 @@ async fn promise_settles_after_future_dropped() {
     assert_eq!(wasm_bindgen::externref_heap_live_count(), live);
 }
 
+#[wasm_bindgen(
+    inline_js = "export function sync_thenable() { return { then(resolve) { resolve(1); } }; }"
+)]
+extern "C" {
+    fn sync_thenable() -> Promise;
+}
+
 #[wasm_bindgen_test]
 #[should_panic(expected = "finish: called before `then` returned")]
 fn synchronous_thenable_panics() {
-    let thenable = js_sys::Function::new_no_args("return { then(resolve) { resolve(1); } }")
-        .call0(&JsValue::NULL)
-        .unwrap();
-    drop(JsFuture::from(thenable.unchecked_into::<Promise>()));
+    drop(JsFuture::from(sync_thenable()));
 }
 
 // future_to_promise

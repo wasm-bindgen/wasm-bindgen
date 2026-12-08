@@ -229,7 +229,12 @@ impl<T: FromWasmAbi + 'static, E: From<JsValue> + 'static> From<Promise<T, E>> f
                     }
                     // A dropped `JsFuture` has no use for `val`.
                     Inner::Done => return,
-                    Inner::Init => panic!("finish: called before `then` returned"),
+                    // Left in place so that a second synchronous call
+                    // panics as well.
+                    Inner::Init => {
+                        *state = Inner::Init;
+                        panic!("finish: called before `then` returned")
+                    }
                     Inner::Ready(_) => panic!("finish: called twice"),
                 }
             };
