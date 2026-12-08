@@ -40,6 +40,7 @@ use alloc::rc::Rc;
 use core::cell::RefCell;
 use core::fmt;
 use core::future::{Future, IntoFuture};
+use core::mem;
 use core::panic::AssertUnwindSafe;
 use core::pin::Pin;
 use core::task::{Context, Poll, Waker};
@@ -137,13 +138,19 @@ pub fn jspi_block_on_promise(promise: &Promise) -> Result<JsValue, JsValue> {
     jspi::suspend(promise)
 }
 
-struct Inner<T = JsValue, E = JsValue> {
-    result: Option<Result<T, E>>,
-    task: Option<Waker>,
-    callbacks: Option<(
-        Closure<dyn FnMut(T) -> Result<(), JsError>>,
-        Closure<dyn FnMut(JsValue) -> Result<(), JsError>>,
-    )>,
+enum Inner<T = JsValue, E = JsValue> {
+    /// `then` has not returned yet.
+    Init,
+    Pending {
+        task: Option<Waker>,
+        callbacks: (
+            Closure<dyn FnMut(T) -> Result<(), JsError>>,
+            Closure<dyn FnMut(JsValue) -> Result<(), JsError>>,
+        ),
+    },
+    Ready(Result<T, E>),
+    /// The result was returned, or the future was dropped.
+    Done,
 }
 
 /// A Rust `Future` backed by a JavaScript `Promise`.
@@ -197,38 +204,39 @@ impl<T: FromWasmAbi + 'static, E: From<JsValue> + 'static> From<Promise<T, E>> f
         // assuming that JS engines will unconditionally invoke precisely one of
         // these callbacks, no matter what.
         //
-        // Ideally we'd have a way to cancel the callbacks getting invoked and
-        // free up state ourselves when this `JsFuture` is dropped. We don't
-        // have that, though, and one of the callbacks is likely always going to
-        // be invoked.
-        //
-        // As a result we need to make sure that no matter when the callbacks
-        // are invoked they are valid to be called at any time, which means they
-        // have to be self-contained. Through the `Closure::once` and some
-        // `Rc`-trickery we can arrange for both instances of `Closure`, and the
-        // `Rc`, to all be destroyed once the first one is called.
-        let state = Rc::new(RefCell::new(Inner::<T, E> {
-            result: None,
-            task: None,
-            callbacks: None,
-        }));
+        // We have no way to cancel the callbacks getting invoked when this
+        // `JsFuture` is dropped, so no matter when they are invoked they have
+        // to be valid to call, which means they have to be self-contained.
+        // Through the `Closure::once` and some `Rc`-trickery we can arrange
+        // for both instances of `Closure`, and the `Rc`, to all be destroyed
+        // once the first one is called. A `JsFuture` dropped before that
+        // hands them to the JS GC instead, see its `Drop`.
+        let state = Rc::new(RefCell::new(Inner::<T, E>::Init));
 
         fn finish<T, E>(state: &RefCell<Inner<T, E>>, val: Result<T, E>) {
             let task = {
                 let mut state = state.borrow_mut();
-                assert!(
-                    state.callbacks.is_some(),
-                    "finish: callbacks should be Some"
-                );
-                assert!(state.result.is_none(), "finish: result should be None");
+                match mem::replace(&mut *state, Inner::Done) {
+                    Inner::Pending { task, callbacks } => {
+                        // First up drop our closures as they'll never be
+                        // invoked again and this is our chance to clean up
+                        // their state.
+                        drop(callbacks);
 
-                // First up drop our closures as they'll never be invoked again and
-                // this is our chance to clean up their state.
-                drop(state.callbacks.take());
-
-                // Next, store the value into the internal state.
-                state.result = Some(val);
-                state.task.take()
+                        // Next, store the value into the internal state.
+                        *state = Inner::Ready(val);
+                        task
+                    }
+                    // A dropped `JsFuture` has no use for `val`.
+                    Inner::Done => return,
+                    // Left in place so that a second synchronous call
+                    // panics as well.
+                    Inner::Init => {
+                        *state = Inner::Init;
+                        panic!("finish: called before `then` returned")
+                    }
+                    Inner::Ready(_) => panic!("finish: called twice"),
+                }
             };
 
             // And then finally if any task was waiting on the value wake it up and
@@ -257,7 +265,10 @@ impl<T: FromWasmAbi + 'static, E: From<JsValue> + 'static> From<Promise<T, E>> f
         let js: Promise<T> = js.unchecked_into();
         let _ = js.then_with_reject(&resolve, &reject);
 
-        state.borrow_mut().callbacks = Some((resolve, reject));
+        *state.borrow_mut() = Inner::Pending {
+            task: None,
+            callbacks: (resolve, reject),
+        };
 
         JsFuture { inner: state }
     }
@@ -269,22 +280,36 @@ impl<T, E> Future for JsFuture<T, E> {
     fn poll(self: Pin<&mut Self>, cx: &mut Context) -> Poll<Self::Output> {
         let mut inner = self.inner.borrow_mut();
 
-        // If our value has come in then we return it...
-        if let Some(val) = inner.result.take() {
-            return Poll::Ready(val);
+        // If our value has yet to come in then we arrange ourselves to get
+        // woken up once it does...
+        if let Inner::Pending { task, .. } = &mut *inner {
+            *task = Some(cx.waker().clone());
+            return Poll::Pending;
         }
 
-        // ... otherwise we arrange ourselves to get woken up once the value
-        // does come in
-        inner.task = Some(cx.waker().clone());
-        Poll::Pending
+        // ... otherwise we return it
+        match mem::replace(&mut *inner, Inner::Done) {
+            Inner::Ready(val) => Poll::Ready(val),
+            _ => Poll::Pending,
+        }
     }
 }
 
 impl<T, E> Drop for JsFuture<T, E> {
     fn drop(&mut self) {
         if let Ok(mut inner) = self.inner.try_borrow_mut() {
-            inner.task = None;
+            // Still pending: the callbacks own the state, and the state owns
+            // them, until the promise settles. A promise that never does
+            // would keep both for good, so they go to the JS GC, which frees
+            // them with the promise.
+            if let Inner::Pending {
+                callbacks: (resolve, reject),
+                ..
+            } = mem::replace(&mut *inner, Inner::Done)
+            {
+                drop(resolve.into_js_value());
+                drop(reject.into_js_value());
+            }
         }
     }
 }

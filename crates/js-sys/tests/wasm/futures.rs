@@ -83,6 +83,42 @@ fn dropping_pending_future_releases_waker() {
     assert_eq!(Arc::strong_count(&wake), 1);
 }
 
+#[wasm_bindgen_test]
+fn dropping_pending_future_releases_callbacks() {
+    let live = wasm_bindgen::externref_heap_live_count();
+    let promise: Promise<JsValue> = Promise::new(&mut |_, _| {});
+    drop(JsFuture::from(promise));
+    assert_eq!(wasm_bindgen::externref_heap_live_count(), live);
+}
+
+#[wasm_bindgen_test]
+async fn promise_settles_after_future_dropped() {
+    let live = wasm_bindgen::externref_heap_live_count();
+
+    let resolved = Promise::resolve(&JsValue::from(42));
+    drop(JsFuture::from(resolved.clone()));
+    assert_eq!(JsFuture::from(resolved).await.unwrap(), 42);
+
+    let rejected = Promise::<JsValue>::reject(&JsValue::from(42));
+    drop(JsFuture::from(rejected.clone()));
+    assert_eq!(JsFuture::from(rejected).await.unwrap_err(), 42);
+
+    assert_eq!(wasm_bindgen::externref_heap_live_count(), live);
+}
+
+#[wasm_bindgen(
+    inline_js = "export function sync_thenable() { return { then(resolve) { resolve(1); } }; }"
+)]
+extern "C" {
+    fn sync_thenable() -> Promise;
+}
+
+#[wasm_bindgen_test]
+#[should_panic(expected = "finish: called before `then` returned")]
+fn synchronous_thenable_panics() {
+    drop(JsFuture::from(sync_thenable()));
+}
+
 // future_to_promise
 #[wasm_bindgen_test]
 async fn ok_future_is_resolved_promise() {

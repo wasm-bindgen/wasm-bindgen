@@ -167,6 +167,12 @@
   and the task and runtime behind it, alive forever.
   [#5509](https://github.com/wasm-bindgen/wasm-bindgen/pull/5509)
 
+* Dropping a pending `JsFuture` now hands its promise callbacks to the JS GC,
+  so they and the future's state are freed with a promise that never settles
+  instead of being kept forever. `Closure::into_js_value` no longer requires
+  `T: WasmClosure`, as nothing in it does.
+  [#5510](https://github.com/wasm-bindgen/wasm-bindgen/pull/5510)
+
 * A `catch` import declared as an `async fn` now returns a synchronous throw
   from the JS function as `Err`, like a rejection, instead of failing on the
   missing promise.

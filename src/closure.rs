@@ -221,6 +221,34 @@ where
     }
 }
 
+impl<T: ?Sized> ScopedClosure<'static, T> {
+    /// Release memory management of this closure from Rust to the JS GC.
+    ///
+    /// When a `Closure` is dropped it will release the Rust memory and
+    /// invalidate the associated JS closure, but this isn't always desired.
+    /// Some callbacks are alive for the entire duration of the program or for a
+    /// lifetime dynamically managed by the JS GC. This function can be used
+    /// to drop this `Closure` while keeping the associated JS function still
+    /// valid.
+    ///
+    /// If the platform supports weak references, the Rust memory will be
+    /// reclaimed when the JS closure is GC'd. If weak references is not
+    /// supported, this can be dangerous if this function is called many times
+    /// in an application because the memory leak will overwhelm the page
+    /// quickly and crash the wasm.
+    ///
+    /// # Safety Note
+    ///
+    /// This method is only available on `'static` closures. Calling it on a
+    /// borrowed `ScopedClosure` would be unsound because the closure data
+    /// would become invalid when the borrow ends.
+    pub fn into_js_value(self) -> JsValue {
+        let idx = self.js.idx;
+        mem::forget(self);
+        JsValue::_new(idx)
+    }
+}
+
 /// Methods for creating and managing `'static` closures.
 ///
 /// These methods are only available on `ScopedClosure<'static, T>`
@@ -544,32 +572,6 @@ where
             _marker: PhantomData,
             _lifetime: PhantomData,
         }
-    }
-
-    /// Release memory management of this closure from Rust to the JS GC.
-    ///
-    /// When a `Closure` is dropped it will release the Rust memory and
-    /// invalidate the associated JS closure, but this isn't always desired.
-    /// Some callbacks are alive for the entire duration of the program or for a
-    /// lifetime dynamically managed by the JS GC. This function can be used
-    /// to drop this `Closure` while keeping the associated JS function still
-    /// valid.
-    ///
-    /// If the platform supports weak references, the Rust memory will be
-    /// reclaimed when the JS closure is GC'd. If weak references is not
-    /// supported, this can be dangerous if this function is called many times
-    /// in an application because the memory leak will overwhelm the page
-    /// quickly and crash the wasm.
-    ///
-    /// # Safety Note
-    ///
-    /// This method is only available on `'static` closures. Calling it on a
-    /// borrowed `ScopedClosure` would be unsound because the closure data
-    /// would become invalid when the borrow ends.
-    pub fn into_js_value(self) -> JsValue {
-        let idx = self.js.idx;
-        mem::forget(self);
-        JsValue::_new(idx)
     }
 
     /// Same as `mem::forget(self)`.
