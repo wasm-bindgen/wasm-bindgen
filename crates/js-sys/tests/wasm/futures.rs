@@ -93,6 +93,8 @@ fn dropping_pending_future_releases_callbacks() {
 
 #[wasm_bindgen_test]
 async fn promise_settles_after_future_dropped() {
+    let live = wasm_bindgen::externref_heap_live_count();
+
     let resolved = Promise::resolve(&JsValue::from(42));
     drop(JsFuture::from(resolved.clone()));
     assert_eq!(JsFuture::from(resolved).await.unwrap(), 42);
@@ -100,6 +102,17 @@ async fn promise_settles_after_future_dropped() {
     let rejected = Promise::<JsValue>::reject(&JsValue::from(42));
     drop(JsFuture::from(rejected.clone()));
     assert_eq!(JsFuture::from(rejected).await.unwrap_err(), 42);
+
+    assert_eq!(wasm_bindgen::externref_heap_live_count(), live);
+}
+
+#[wasm_bindgen_test]
+#[should_panic(expected = "finish: called before `then` returned")]
+fn synchronous_thenable_panics() {
+    let thenable = js_sys::Function::new_no_args("return { then(resolve) { resolve(1); } }")
+        .call0(&JsValue::NULL)
+        .unwrap();
+    drop(JsFuture::from(thenable.unchecked_into::<Promise>()));
 }
 
 // future_to_promise
