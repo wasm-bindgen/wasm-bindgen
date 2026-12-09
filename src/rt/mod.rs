@@ -736,6 +736,14 @@ impl<T: ?Sized> RcRef<T> {
         let ref_ = unsafe { (*Rc::as_ptr(&rc)).try_borrow()? };
         Some(Self { _rc: rc, ref_ })
     }
+
+    /// Splits the borrow into the referenced value and the strong `Rc` keeping
+    /// it alive, so callers can check `Rc::strong_count` while holding a borrow
+    /// of `T`.
+    #[inline]
+    pub fn split_borrowed(&self) -> (&T, &Rc<WasmRefCell<T>>) {
+        (&self.ref_, &self._rc)
+    }
 }
 
 impl<T: ?Sized> Deref for RcRef<T> {
@@ -776,6 +784,14 @@ impl<T: ?Sized> RcRefMut<T> {
     pub fn try_new(rc: Rc<WasmRefCell<T>>) -> Option<Self> {
         let ref_ = unsafe { (*Rc::as_ptr(&rc)).try_borrow_mut()? };
         Some(Self { _rc: rc, ref_ })
+    }
+
+    /// Splits the mutable borrow into the referenced value and the strong `Rc`
+    /// keeping it alive, so callers can check `Rc::strong_count` while holding
+    /// a borrow derived from `&mut T`.
+    #[inline]
+    pub fn split_borrowed_mut(&mut self) -> (&mut T, &Rc<WasmRefCell<T>>) {
+        (&mut self.ref_, &self._rc)
     }
 }
 
