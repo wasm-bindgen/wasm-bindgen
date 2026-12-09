@@ -86,6 +86,10 @@ pub struct JsBuilder<'a, 'b> {
     /// The Wasm interface types "stack". Expressions that aren't pure are
     /// bound in the `prelude` and pushed as locals.
     stack: Vec<Value>,
+    /// Whether Rust gives the function a sequence whose values' glue may
+    /// throw. Every buffer given with it is then freed in the `finally`,
+    /// which doesn't depend on which argument's glue threw.
+    defers_given: bool,
 }
 
 /// A statement of the function body. It is `pure` when it reads only the JS
@@ -100,6 +104,15 @@ struct Stmt {
 /// lift them out as a `let`.
 enum StmtKind {
     Raw(String),
+    /// A statement that only throws unless a value is what Rust takes it
+    /// as. Without `inputs_only` it reads what its instruction bound. What a
+    /// value taken ahead of this one may have changed of it is checked
+    /// `again` where the check stood.
+    Check {
+        text: String,
+        inputs_only: bool,
+        again: Option<String>,
+    },
     /// `keyword` declares the binding, or is `None` once lifted.
     Decl {
         keyword: Option<&'static str>,
@@ -108,11 +121,32 @@ enum StmtKind {
     },
 }
 
+fn moved_assert(arg: &str) -> String {
+    format!(
+        "\
+        if ({arg}.__wbg_ptr === 0) {{
+            throw new Error('Attempt to use a moved value');
+        }}\n"
+    )
+}
+
+/// `code` with each line trimmed and the empty ones dropped.
+fn lines(code: &str) -> String {
+    let mut text = String::new();
+    for line in code.trim().lines().map(|l| l.trim()) {
+        if !line.is_empty() {
+            text.push_str(line);
+            text.push('\n');
+        }
+    }
+    text
+}
+
 fn render(stmts: &[Stmt]) -> String {
     let mut code = String::new();
     for stmt in stmts {
         match &stmt.kind {
-            StmtKind::Raw(text) => code.push_str(text),
+            StmtKind::Raw(text) | StmtKind::Check { text, .. } => code.push_str(text),
             StmtKind::Decl {
                 keyword: Some(keyword),
                 name,
@@ -207,6 +241,42 @@ struct ArgGuard {
     tail: bool,
     /// Statements releasing each allocation, in allocation order.
     releases: Vec<String>,
+}
+
+/// What a word pushed for or received from Rust owns, which is how it's
+/// released should JS throw before ownership transfers.
+enum Owner {
+    /// A pointer to an instance of an exported class, where 0 and, when
+    /// `nullable`, 1 are no instance.
+    Class { class: String, nullable: bool },
+    /// A handle to a JS value.
+    Handle,
+}
+
+/// How to release what an owner's word holds: `calls`, when `held`.
+struct Release {
+    held: Option<String>,
+    calls: String,
+}
+
+impl Release {
+    fn stmt(&self) -> String {
+        let Release { held, calls } = self;
+        match held {
+            None => calls.clone(),
+            Some(held) => format!("if ({held}) {calls}"),
+        }
+    }
+}
+
+/// `body` with what it deferred: `pre_try` ahead of it, and `finally` however
+/// it ends.
+fn with_deferred(pre_try: &str, body: &str, finally: &str) -> String {
+    if finally.is_empty() {
+        format!("{pre_try}{body}")
+    } else {
+        format!("{pre_try}try {{\n{body}}} finally {{\n{finally}}}\n")
+    }
 }
 
 pub struct JsFunction {
@@ -548,16 +618,7 @@ impl<'a, 'b> Builder<'a, 'b> {
         }
         code.push_str(") {\n");
 
-        let prelude = render(&js.prelude);
-        let call = if !js.finally.is_empty() {
-            format!(
-                "{pre_try}try {{\n{prelude}}} finally {{\n{finally}}}\n",
-                pre_try = js.pre_try,
-                finally = js.finally
-            )
-        } else {
-            js.pre_try + &prelude
-        };
+        let call = with_deferred(&js.pre_try, &render(&js.prelude), &js.finally);
 
         // Generate a try/catch block in debug mode which handles unexpected and
         // unhandled exceptions, typically used on imports. This currently just
@@ -949,6 +1010,12 @@ impl<'p> BodyParams<'p> {
         'p: 'a,
     {
         let mut js = JsBuilder::new(cx, self.debug_name);
+        js.defers_given = self.instructions.iter().any(|i| match &i.instr {
+            Instruction::VectorLoad { kind, .. } | Instruction::OptionVectorLoad { kind, .. } => {
+                kind.is_handles()
+            }
+            _ => false,
+        });
         if self.ctor_is_subclass {
             js.prelude("super(__wbgSuperSkip);");
         }
@@ -1069,6 +1136,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             guard: None,
             prelude: Vec::new(),
             stack: Vec::new(),
+            defers_given: false,
         }
     }
 
@@ -1093,8 +1161,19 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             ..
         } = self.instr;
         if reads_local || effects {
+            // A check was tagged by what it read when it was emitted, unless
+            // that was a binding of the instruction's.
             for stmt in &mut self.prelude[start..] {
-                stmt.pure = false;
+                let inputs_only = matches!(
+                    stmt.kind,
+                    StmtKind::Check {
+                        inputs_only: true,
+                        ..
+                    }
+                );
+                if !inputs_only {
+                    stmt.pure = false;
+                }
             }
         }
         if let (Some(at), Some(guard)) = (allocated_at, &mut self.guard) {
@@ -1145,15 +1224,48 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     pub fn prelude(&mut self, prelude: &str) {
-        let mut text = String::new();
-        for line in prelude.trim().lines().map(|l| l.trim()) {
-            if !line.is_empty() {
-                text.push_str(line);
-                text.push('\n');
-            }
-        }
+        let text = lines(prelude);
         if !text.is_empty() {
             self.stmt(StmtKind::Raw(text));
+        }
+    }
+
+    /// Emits `check`, which only throws unless the value the instruction
+    /// popped is what Rust takes it as. Reading nothing the prelude bound,
+    /// it runs ahead of the first allocation, which is ahead of anything
+    /// being taken from JS: a value JS rejects leaves the others as they
+    /// were.
+    fn check(&mut self, check: &str) {
+        let inputs_only = !self.instr.reads_local && !self.instr.binds_local;
+        self.check_of(check, inputs_only);
+    }
+
+    fn check_of(&mut self, check: &str, inputs_only: bool) {
+        let text = lines(check);
+        if !text.is_empty() {
+            self.prelude.push(Stmt {
+                pure: !self.instr.reads_local,
+                kind: StmtKind::Check {
+                    text,
+                    inputs_only,
+                    again: None,
+                },
+            });
+        }
+    }
+
+    /// Has the check just emitted run `again` where it stood, once a value
+    /// ahead of it in the call has been taken.
+    fn check_again(&mut self, again: Option<String>) {
+        if again.is_none() {
+            return;
+        }
+        if let Some(Stmt {
+            kind: StmtKind::Check { again: slot, .. },
+            ..
+        }) = self.prelude.last_mut()
+        {
+            *slot = again;
         }
     }
 
@@ -1174,15 +1286,80 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         self.instr.effects = true;
         let (start, len) = (self.instr.start, self.prelude.len());
         self.instr.allocated_at = Some(len);
+        // The checks run ahead of the allocation, whatever else it emitted.
+        let checks = self.prelude[start..]
+            .iter()
+            .filter(|stmt| stmt.pure && matches!(stmt.kind, StmtKind::Check { .. }))
+            .count();
         self.guard
             .get_or_insert_with(|| ArgGuard {
                 start,
-                first: len - start,
+                first: len - start - checks,
                 tail: false,
                 releases: Vec::new(),
             })
             .releases
             .push(stmt);
+    }
+
+    fn release_of(&mut self, owner: &Owner, ptr: &str) -> Release {
+        match owner {
+            Owner::Class { class, nullable } => {
+                let free = self.class_free(class);
+                // A pointer word is signed until coerced, and 1 is the null.
+                let held = if *nullable {
+                    format!("{ptr}{} > 1", self.cx.coerce_ptr_suffix())
+                } else {
+                    ptr.to_string()
+                };
+                Release {
+                    held: Some(held),
+                    calls: format!("{free}({ptr}, 1);"),
+                }
+            }
+            Owner::Handle => {
+                let drop = match (self.cx.aux.externref_table, self.cx.aux.externref_drop) {
+                    (Some(_), Some(drop)) => self.cx.wasm_export_of(drop),
+                    _ => {
+                        self.cx.expose_drop_ref();
+                        "dropObject".into()
+                    }
+                };
+                Release {
+                    held: None,
+                    calls: format!("{drop}({ptr});"),
+                }
+            }
+        }
+    }
+
+    /// A `DataView` of `mem` as it is now: a call into wasm may grow it,
+    /// which detaches a view taken earlier.
+    fn dataview(&mut self, mem: walrus::MemoryId) -> String {
+        let view = self.cx.expose_dataview_memory(mem);
+        if self.cx.config.mode.emscripten() {
+            view.name.to_string()
+        } else {
+            format!("{view}()")
+        }
+    }
+
+    /// Pushes `take`, which hands what `owner` holds through `word` over to
+    /// JS when it's evaluated. In a function whose `finally` releases what
+    /// it was given, that releases this too until then: a sequence that
+    /// fails to decode ahead of the call leaves it neither wrapped nor
+    /// taken.
+    fn push_taken(&mut self, take: String, word: &str, owner: &Owner) {
+        if !self.defers_given || !self.held_by_args(word, None) {
+            self.push(take);
+            return;
+        }
+        let i = self.tmp();
+        let taken = self.local(format!("taken{i}"));
+        writeln!(self.pre_try, "let {taken} = false;").unwrap();
+        let release = self.release_of(owner, word).stmt();
+        self.finally(&format!("if (!{taken}) {{\n{release}\n}}"));
+        self.push(format!("({taken} = true, {take})"));
     }
 
     fn push_safe(&mut self, arg: String) {
@@ -1269,12 +1446,25 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     /// returning the rest and whether anything after the allocation is left
     /// to throw.
     fn split_guard(&mut self, guard: &ArgGuard) -> (Vec<Stmt>, bool) {
-        let (pure, rest): (Vec<_>, Vec<_>) = self
-            .prelude
-            .split_off(guard.start)
-            .into_iter()
-            .partition(|stmt| stmt.pure);
-        self.prelude.extend(pure);
+        let mut rest = Vec::new();
+        for stmt in self.prelude.split_off(guard.start) {
+            if !stmt.pure {
+                rest.push(stmt);
+                continue;
+            }
+            if let StmtKind::Check {
+                again: Some(again), ..
+            } = &stmt.kind
+            {
+                if rest.len() >= guard.first {
+                    rest.push(Stmt {
+                        pure: false,
+                        kind: StmtKind::Raw(again.clone()),
+                    });
+                }
+            }
+            self.prelude.push(stmt);
+        }
         let guarded = rest.len() > guard.first;
         (rest, guarded)
     }
@@ -1321,9 +1511,14 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             close.push('\n');
         }
         close.push_str("throw e;\n}\n");
-        self.stmt(StmtKind::Raw(open));
+        // Neither half reads only the arguments, as a statement is taken to.
+        let raw = |text| Stmt {
+            pure: false,
+            kind: StmtKind::Raw(text),
+        };
+        self.prelude.push(raw(open));
         self.prelude.extend(rest);
-        self.stmt(StmtKind::Raw(close));
+        self.prelude.push(raw(close));
     }
 
     pub fn tmp(&mut self) -> usize {
@@ -1362,6 +1557,20 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         self.stack.push(value);
     }
 
+    /// Whether the vector Rust gives at `ptr` is freed in the `finally`: one
+    /// of handles, which are read and only then dropped, and any other
+    /// given alongside a sequence that is.
+    fn frees_in_finally(&self, kind: &VectorKind, ptr: &str, len: &str) -> bool {
+        (kind.is_handles() || self.defers_given) && self.held_by_args(ptr, Some(len))
+    }
+
+    /// Whether `ptr` and `len` are arguments of the function itself, which
+    /// its `finally` can read whatever the body got to.
+    fn held_by_args(&self, ptr: &str, len: Option<&str>) -> bool {
+        let arg = |word: &str| self.args.iter().any(|arg| arg.expr() == word);
+        arg(ptr) && len.is_none_or(arg)
+    }
+
     fn class_free(&mut self, class: &str) -> String {
         let resolved = self.cx.resolve_class_name(class).to_string();
         self.cx
@@ -1369,9 +1578,14 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     fn assert_class(&mut self, arg: &str, class: &str) {
+        let assert = self.class_assert(arg, class);
+        self.check(&assert);
+    }
+
+    fn class_assert(&mut self, arg: &str, class: &str) -> String {
         self.cx.expose_assert_class();
         let identifier = self.cx.require_class_reference(class);
-        self.prelude(&format!("_assertClass({arg}, {identifier});"));
+        format!("_assertClass({arg}, {identifier});\n")
     }
 
     /// `assert_class` for boundaries that take the receiver by value
@@ -1385,8 +1599,8 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     /// (or a user-written JS-only subclass) those agree; for a Rust
     /// descendant the per-class slot holds the upcasted ancestor pointer
     /// and differs from `__wbg_ptr`, so we throw.
-    fn assert_owned_class(&mut self, arg: &str, class: &str) {
-        self.assert_class(arg, class);
+    fn owned_class_assert(&mut self, arg: &str, class: &str) -> String {
+        let mut assert = self.class_assert(arg, class);
         let resolved = self.cx.resolve_class_name(class).to_string();
         let participates = self
             .cx
@@ -1395,13 +1609,47 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             .is_some_and(|c| c.participates_in_inheritance);
         if participates {
             let identifier = self.cx.require_class_identifier(class);
-            self.prelude(&format!(
+            writeln!(
+                assert,
                 "if ({arg}.__wbg_ptr !== {arg}.__wbg_ptr_{identifier}) {{ \
                     throw new TypeError('expected exact instance of {identifier}; \
                     a wasm-bindgen descendant cannot be consumed by-value as its ancestor'); \
                 }}"
-            ));
+            )
+            .unwrap();
         }
+        assert.push_str(&self.not_moved_assert(arg));
+        assert
+    }
+
+    /// Checks `arg`, when `some`, as an instance of `class` that Rust takes
+    /// by value.
+    fn assert_owned_class(&mut self, arg: &str, class: &str, some: Option<&str>) {
+        let assert = self.owned_class_assert(arg, class);
+        let again = self.moved_again(arg, some);
+        match some {
+            None => self.check(&assert),
+            Some(some) => {
+                let inputs_only = !self.instr.reads_local && !self.instr.binds_local;
+                self.check_of(&format!("if ({some}) {{\n{assert}}}"), inputs_only);
+            }
+        }
+        self.check_again(again);
+    }
+
+    /// The check a debug build's string encoder makes, ahead of anything
+    /// being taken.
+    fn assert_string(&mut self, arg: &str, kind: Option<OptionKind>) {
+        if !self.cx.config.debug {
+            return;
+        }
+        let some = match kind {
+            Some(kind) => format!("{} && ", self.is_some(arg, kind)),
+            None => String::new(),
+        };
+        self.check(&format!(
+            "if ({some}typeof({arg}) !== 'string') throw new Error(`expected a string argument, found ${{typeof({arg})}}`);"
+        ));
     }
 
     fn assert_number(&mut self, arg: &str) {
@@ -1409,7 +1657,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             return;
         }
         self.cx.expose_assert_num();
-        self.prelude(&format!("_assertNum({arg});"));
+        self.check(&format!("_assertNum({arg});"));
     }
 
     fn assert_bigint(&mut self, arg: &str) {
@@ -1417,7 +1665,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             return;
         }
         self.cx.expose_assert_bigint();
-        self.prelude(&format!("_assertBigInt({arg});"));
+        self.check(&format!("_assertBigInt({arg});"));
     }
 
     fn assert_bool(&mut self, arg: &str) {
@@ -1425,7 +1673,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             return;
         }
         self.cx.expose_assert_bool();
-        self.prelude(&format!("_assertBoolean({arg});"));
+        self.check(&format!("_assertBoolean({arg});"));
     }
 
     /// The test for an incoming option holding no value: only `null` for a
@@ -1499,19 +1747,18 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             return;
         }
         let some = self.is_some(arg, kind);
-        self.prelude(&format!("if ({some}) {{"));
-        self.assert_number(arg);
-        self.prelude("}");
+        self.cx.expose_assert_num();
+        self.check(&format!("if ({some}) {{\n_assertNum({arg});\n}}"));
     }
 
     fn assert_non_null(&mut self, arg: &str) {
         self.cx.expose_assert_non_null();
-        self.prelude(&format!("_assertNonNull({arg});"));
+        self.check(&format!("_assertNonNull({arg});"));
     }
 
     fn assert_char(&mut self, arg: &str) {
         self.cx.expose_assert_char();
-        self.prelude(&format!("_assertChar({arg});"));
+        self.check(&format!("_assertChar({arg});"));
     }
 
     fn assert_optional_bigint(&mut self, arg: &str, kind: OptionKind) {
@@ -1519,9 +1766,8 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             return;
         }
         let some = self.is_some(arg, kind);
-        self.prelude(&format!("if ({some}) {{"));
-        self.assert_bigint(arg);
-        self.prelude("}");
+        self.cx.expose_assert_bigint();
+        self.check(&format!("if ({some}) {{\n_assertBigInt({arg});\n}}"));
     }
 
     fn assert_optional_bool(&mut self, arg: &str, kind: OptionKind) {
@@ -1529,9 +1775,8 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             return;
         }
         let some = self.is_some(arg, kind);
-        self.prelude(&format!("if ({some}) {{"));
-        self.assert_bool(arg);
-        self.prelude("}");
+        self.cx.expose_assert_bool();
+        self.check(&format!("if ({some}) {{\n_assertBoolean({arg});\n}}"));
     }
 
     /// Values that are not objects with a numeric `length`, such as an
@@ -1541,14 +1786,19 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         if !self.cx.config.debug {
             return;
         }
+        let assert = self.array_like_assert(arg, kind);
+        self.check(&assert);
+    }
+
+    fn array_like_assert(&mut self, arg: &str, kind: &VectorKind) -> String {
         self.cx.expose_assert_array_like();
         match kind {
             VectorKind::Externref | VectorKind::NamedExternref(_) => {
-                self.prelude(&format!("_assertArrayLike({arg});"));
+                format!("_assertArrayLike({arg});")
             }
             _ => {
                 let typed_array = kind.js_ty();
-                self.prelude(&format!("_assertArrayLike({arg}, '{typed_array}');"));
+                format!("_assertArrayLike({arg}, '{typed_array}');")
             }
         }
     }
@@ -1563,9 +1813,8 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             return;
         }
         let some = self.is_some(arg, option_kind);
-        self.prelude(&format!("if ({some}) {{"));
-        self.assert_array_like(arg, kind);
-        self.prelude("}");
+        let assert = self.array_like_assert(arg, kind);
+        self.check(&format!("if ({some}) {{\n{assert}\n}}"));
     }
 
     /// Mutable slices are copied back into the buffer of the original typed
@@ -1578,32 +1827,49 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         self.cx.expose_assert_typed_array();
         let typed_array = kind.js_ty();
         let size = kind.size();
-        self.prelude(&format!(
+        self.check(&format!(
             "_assertTypedArray({arg}, '{typed_array}', {size});"
         ));
     }
 
     fn assert_not_moved(&mut self, arg: &str) {
+        let assert = self.not_moved_assert(arg);
+        self.check(&assert);
+    }
+
+    /// A debug build's check that the instance `arg` wasn't moved, when
+    /// `some`, for where it's taken once an argument ahead of it has been:
+    /// the same instance has no pointer from then. A borrowed one reaches
+    /// Rust as null.
+    fn moved_again(&self, arg: &str, some: Option<&str>) -> Option<String> {
+        if !self.cx.config.debug {
+            return None;
+        }
+        let moved = moved_assert(arg);
+        Some(match some {
+            Some(some) => lines(&format!("if ({some}) {{\n{moved}}}")),
+            None => lines(&moved),
+        })
+    }
+
+    fn not_moved_assert(&mut self, arg: &str) -> String {
+        let mut assert = String::new();
         if self.cx.generate_reinit {
             // Under reset state, we need comprehensive validation
-            self.prelude(&format!(
+            writeln!(
+                assert,
                 "\
                 if (({arg}).__wbg_inst !== undefined && ({arg}).__wbg_inst !== __wbg_instance_id) {{
                     throw new Error('Invalid stale object from previous Wasm instance');
-                }}
-                "
-            ));
+                }}"
+            )
+            .unwrap();
         }
         if self.cx.config.debug {
             // Debug mode only checks for moved values
-            self.prelude(&format!(
-                "\
-                if ({arg}.__wbg_ptr === 0) {{
-                    throw new Error('Attempt to use a moved value');
-                }}
-                ",
-            ));
+            assert.push_str(&moved_assert(arg));
         }
+        assert
     }
 
     fn string_to_memory(
@@ -1615,6 +1881,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     ) {
         let pass = self.cx.expose_pass_string_to_wasm(mem);
         let val = self.pop();
+        self.assert_string(&val, None);
         let malloc = self.cx.export_name_of(malloc);
         let i = self.tmp();
         let malloc = self.cx.wasm_export_ref(&malloc);
@@ -1640,6 +1907,19 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         ptr: &str,
         len: &str,
     ) -> String {
+        let free = self.vector_free(kind, mem, free, ptr, len);
+        format!("if ({ptr}) {{ {free} }}")
+    }
+
+    /// The calls releasing the vector at `ptr`.
+    fn vector_free(
+        &mut self,
+        kind: &VectorKind,
+        mem: walrus::MemoryId,
+        free: walrus::FunctionId,
+        ptr: &str,
+        len: &str,
+    ) -> String {
         let free = self.cx.wasm_export_of(free);
         let size = kind.size();
         let elems = match kind {
@@ -1654,21 +1934,19 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
                     }
                     _ => {
                         self.cx.expose_drop_ref();
-                        let view = self.cx.expose_dataview_memory(mem);
-                        let view = if self.cx.config.mode.emscripten() {
-                            view.name.to_string()
-                        } else {
-                            format!("{view}()")
-                        };
+                        let view = self.dataview(mem);
+                        // `ptr` may be a wasm argument as it arrived, which
+                        // is negative from 2 GiB on wasm32.
+                        let coerce = self.cx.coerce_ptr_suffix();
                         format!(
-                            "for (let i = 0; i < {len}; i++) dropObject({view}.getUint32({ptr} + 4 * i, true)); "
+                            "for (let p = {ptr}{coerce}, end = p + 4 * {len}, view = {view}; p < end; p += 4) dropObject(view.getUint32(p, true)); "
                         )
                     }
                 }
             }
             _ => String::new(),
         };
-        format!("if ({ptr}) {{ {elems}{free}({ptr}, {len} * {size}, {size}); }}")
+        format!("{elems}{free}({ptr}, {len} * {size}, {size});")
     }
 }
 
@@ -1785,7 +2063,13 @@ fn instruction(
                 // accessible in the `finally` block, so we declare variables to hold the args
                 // outside of the try-finally block and then set those to the args.
                 for i in 0..params {
-                    let arg = &js.stack[js.stack.len() - params + i];
+                    let arg = js.stack[js.stack.len() - params + i].expr().to_string();
+                    // An argument of the function is there for the
+                    // `finally` whatever the body got to.
+                    if js.defers_given && js.held_by_args(&arg, None) {
+                        args.push(arg);
+                        continue;
+                    }
                     let name = format!("deferred{tmp}_{i}");
                     writeln!(js.pre_try, "let {name};").unwrap();
                     js.prelude(&format!("{name} = {arg};"));
@@ -2003,7 +2287,10 @@ fn instruction(
             js.cx.inject_stack_pointer_shim()?;
             let sp = js.cx.wasm_export_ref("__wbindgen_add_to_stack_pointer");
             let coerce = js.cx.coerce_ptr_suffix();
-            let retptr = js.declare("const", "retptr".into(), format!("{sp}(-{size}){coerce}"));
+            // Taken before the `try` whose `finally` gives it back, so that
+            // a throw from anything in it finds the space taken.
+            writeln!(js.pre_try, "const retptr = {sp}(-{size}){coerce};").unwrap();
+            let retptr = js.local("retptr".into());
             js.finally(&format!("{sp}({size});"));
             js.push(retptr);
         }
@@ -2094,16 +2381,19 @@ fn instruction(
 
         Instruction::I32FromExternrefRustOwned { class } => {
             let val = js.pop();
-            js.assert_owned_class(&val, class);
-            js.assert_not_moved(&val);
+            js.assert_owned_class(&val, class, None);
             let i = js.tmp();
             let ptr = js.declare(
                 "var",
                 format!("ptr{i}"),
                 format!("{val}.__destroy_into_raw()"),
             );
-            let free = js.class_free(class);
-            js.release(format!("if ({ptr}) {free}({ptr}, 1);"));
+            let owner = Owner::Class {
+                class: class.clone(),
+                nullable: false,
+            };
+            let release = js.release_of(&owner, &ptr).stmt();
+            js.release(release);
             js.push(ptr);
         }
 
@@ -2141,20 +2431,24 @@ fn instruction(
             let val = js.pop();
             let i = js.tmp();
             // `Nullable::Null` is the pointer `1`, which no instance can have.
-            let (empty, owned) = if kind.nullable() {
-                (format!("{val} === null ? 1 : 0"), "> 1")
+            let nullable = kind.nullable();
+            let empty = if nullable {
+                format!("{val} === null ? 1 : 0")
             } else {
-                ("0".into(), "")
+                "0".into()
             };
-            let ptr = js.declare("let", format!("ptr{i}"), empty);
             let some = js.is_some(&val, *kind);
-            js.prelude(&format!("if ({some}) {{"));
-            js.assert_owned_class(&val, class);
-            js.assert_not_moved(&val);
-            js.prelude(&format!("{ptr} = {val}.__destroy_into_raw();"));
-            js.prelude("}");
-            let free = js.class_free(class);
-            js.release(format!("if ({ptr}{owned}) {free}({ptr}, 1);"));
+            js.assert_owned_class(&val, class, Some(&some));
+            let ptr = js.declare("let", format!("ptr{i}"), empty);
+            js.prelude(&format!(
+                "if ({some}) {{\n{ptr} = {val}.__destroy_into_raw();\n}}"
+            ));
+            let owner = Owner::Class {
+                class: class.clone(),
+                nullable,
+            };
+            let release = js.release_of(&owner, &ptr).stmt();
+            js.release(release);
             js.push(ptr);
         }
 
@@ -2225,7 +2519,7 @@ fn instruction(
                 value.push(format!("{val} !== {U32_NULL_SENTINEL}"));
             }
             let value = value.join(" && ");
-            js.prelude(&format!("if ({value}) {{ _assertChar({val}); }}"));
+            js.check(&format!("if ({value}) {{ _assertChar({val}); }}"));
             js.push(val);
         }
 
@@ -2416,6 +2710,7 @@ fn instruction(
             let i = js.tmp();
             let malloc = js.cx.wasm_export_of(*malloc);
             let val = js.pop();
+            js.assert_string(&val, Some(*kind));
             let realloc = js.cx.optional_func_arg(*realloc);
             let none = js.is_none(&val, *kind);
             let ptr = js.declare(
@@ -2496,7 +2791,7 @@ fn instruction(
                 "takeObject".to_string()
             };
             let val = js.pop();
-            js.push(format!("{take_object}({val})"));
+            js.push_taken(format!("{take_object}({val})"), &val, &Owner::Handle);
         }
 
         Instruction::StringFromChar => {
@@ -2606,7 +2901,11 @@ fn instruction(
                 }
                 Some(_) | None => {
                     let identifier = js.cx.require_class_wrap(class);
-                    js.push(format!("{identifier}.__wrap({val})"));
+                    let owner = Owner::Class {
+                        class: class.clone(),
+                        nullable: false,
+                    };
+                    js.push_taken(format!("{identifier}.__wrap({val})"), &val, &owner);
                 }
             }
         }
@@ -2615,13 +2914,18 @@ fn instruction(
             assert!(constructor.is_none());
             let val = js.pop();
             let identifier = js.cx.require_class_wrap(class);
-            js.push(abi_option(
+            let wrap = abi_option(
                 &val,
                 *kind,
                 "0",
                 "1",
                 &format!("{identifier}.__wrap({val})"),
-            ));
+            );
+            let owner = Owner::Class {
+                class: class.clone(),
+                nullable: kind.nullable(),
+            };
+            js.push_taken(wrap, &val, &owner);
         }
 
         Instruction::CachedStringLoad {
@@ -2640,7 +2944,12 @@ fn instruction(
 
             if *owned {
                 let free = js.cx.wasm_export_of(*free);
-                js.prelude(&format!("if ({ptr} !== 0) {{ {free}({ptr}, {len}, 1); }}",));
+                let free = format!("if ({ptr} !== 0) {{ {free}({ptr}, {len}, 1); }}");
+                if js.defers_given && js.held_by_args(&ptr, Some(&len)) {
+                    js.finally(&free);
+                } else {
+                    js.prelude(&free);
+                }
             }
 
             let v = js.local(format!("v{tmp}"));
@@ -2696,7 +3005,14 @@ fn instruction(
                 // Borrowed closure without destructor
                 let i = js.tmp();
                 js.local(format!("state{i}"));
-                js.prelude(&format!("var state{i} = {{a: {a}, b: {b}}};"));
+                let state = format!("var state{i} = {{a: {a}, b: {b}}};");
+                if js.defers_given && js.held_by_args(&a, Some(&b)) {
+                    // Ahead of the `try` whose `finally` clears it.
+                    js.pre_try.push_str(&state);
+                    js.pre_try.push('\n');
+                } else {
+                    js.prelude(&state);
+                }
                 let args = (0..*nargs)
                     .map(|i| format!("arg{i}"))
                     .collect::<Vec<_>>()
@@ -2753,24 +3069,40 @@ fn instruction(
         } => {
             let len = js.pop();
             let ptr = js.pop();
+            // The data is freed once it's read, so it can never be left as
+            // a view.
+            let copy = match mode {
+                SeqValue::View => SeqValue::Copy,
+                mode => *mode,
+            };
+            let i = js.tmp();
+            if js.frees_in_finally(kind, &ptr, &len) {
+                let f = view_from_wasm(js, kind, *mem);
+                let load = seq_value_expr(format!("{f}({ptr}, {len})"), kind, copy);
+                let release = js.vector_release(kind, *mem, *free, &ptr, &len);
+                let v = js.declare("var", format!("v{i}"), load);
+                js.finally(&release);
+                js.push(v);
+                return Ok(());
+            }
             let f = js.cx.expose_get_vector_from_wasm(kind.clone(), *mem);
-            // The data is freed below, so it can never be left as a view.
             // TODO(next major): default to `slice = transfer` here and in
             // `OptionVectorLoad`, once supported. It needs a view no other view
             // can be derived from, so that a finalizer can free the data:
             // https://github.com/tc39/proposal-limited-arraybuffer/issues/19.
-            let mode = match mode {
-                SeqValue::View => SeqValue::Copy,
-                mode => *mode,
-            };
-            let load = seq_value_expr(format!("{f}({ptr}, {len})"), kind, mode);
-            let i = js.tmp();
+            let load = seq_value_expr(format!("{f}({ptr}, {len})"), kind, copy);
             let free = js.cx.wasm_export_of(*free);
-            js.prelude(&format!("var v{i} = {load};"));
-            js.prelude(&format!(
-                "{free}({ptr}, {len} * {size}, {size});",
-                size = kind.size()
-            ));
+            let free = format!("{free}({ptr}, {len} * {size}, {size});", size = kind.size());
+            if kind.is_handles() {
+                // Reading a handle goes through the table, however that
+                // ends.
+                js.prelude(&format!(
+                    "var v{i};\ntry {{\nv{i} = {load};\n}} finally {{\n{free}\n}}"
+                ));
+            } else {
+                js.prelude(&format!("var v{i} = {load};"));
+                js.prelude(&free);
+            }
             let v = js.local(format!("v{i}"));
             js.push(v)
         }
@@ -2784,22 +3116,37 @@ fn instruction(
         } => {
             let len = js.pop();
             let ptr = js.pop();
-            let f = js.cx.expose_get_vector_from_wasm(kind.clone(), *mem);
             let mode = match mode {
                 SeqValue::View => SeqValue::Copy,
                 mode => *mode,
             };
+            let deferred = js.frees_in_finally(kind, &ptr, &len);
+            let f = if deferred {
+                view_from_wasm(js, kind, *mem)
+            } else {
+                js.cx.expose_get_vector_from_wasm(kind.clone(), *mem)
+            };
             let load = seq_value_expr(format!("{f}({ptr}, {len})"), kind, mode);
             let i = js.tmp();
-            let free = js.cx.wasm_export_of(*free);
             let init = empty_vector_init(&len, *option_kind);
             js.prelude(&format!("let v{i}{init};"));
             js.prelude(&format!("if ({ptr} !== 0) {{"));
-            js.prelude(&format!("v{i} = {load};"));
-            js.prelude(&format!(
-                "{free}({ptr}, {len} * {size}, {size});",
-                size = kind.size()
-            ));
+            if deferred {
+                let release = js.vector_release(kind, *mem, *free, &ptr, &len);
+                js.prelude(&format!("v{i} = {load};"));
+                js.finally(&release);
+            } else {
+                let free = js.cx.wasm_export_of(*free);
+                let free = format!("{free}({ptr}, {len} * {size}, {size});", size = kind.size());
+                if kind.is_handles() {
+                    js.prelude(&format!(
+                        "try {{\nv{i} = {load};\n}} finally {{\n{free}\n}}"
+                    ));
+                } else {
+                    js.prelude(&format!("v{i} = {load};"));
+                    js.prelude(&free);
+                }
+            }
             js.prelude("}");
             let v = js.local(format!("v{i}"));
             js.push(v);

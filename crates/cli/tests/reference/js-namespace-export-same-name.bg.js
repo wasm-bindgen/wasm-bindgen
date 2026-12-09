@@ -21,8 +21,12 @@ export class NamespaceConsumer {
      */
     get bar_points() {
         const ret = wasm.namespaceconsumer_bar_points(this.__wbg_ptr);
-        var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        var v1;
+        try {
+            v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        }
         return v1;
     }
     /**
@@ -40,8 +44,12 @@ export class NamespaceConsumer {
         const ptr0 = passArrayJsValueToWasm0(points, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.namespaceconsumer_duplicate_bar_points(this.__wbg_ptr, ptr0, len0);
-        var v2 = getArrayJsValueFromWasm0(ret[0], ret[1]);
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        var v2;
+        try {
+            v2 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        }
         return v2;
     }
     /**
@@ -52,8 +60,12 @@ export class NamespaceConsumer {
         const ptr0 = passArrayJsValueToWasm0(points, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.namespaceconsumer_duplicate_foo_points(this.__wbg_ptr, ptr0, len0);
-        var v2 = getArrayJsValueFromWasm0(ret[0], ret[1]);
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        var v2;
+        try {
+            v2 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        }
         return v2;
     }
     /**
@@ -68,8 +80,12 @@ export class NamespaceConsumer {
      */
     get foo_points() {
         const ret = wasm.namespaceconsumer_foo_points(this.__wbg_ptr);
-        var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        var v1;
+        try {
+            v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        }
         return v1;
     }
     /**
@@ -86,13 +102,13 @@ export class NamespaceConsumer {
      * @param {bar__Status} bar_status
      */
     constructor(foo_point, bar_point, foo_status, bar_status) {
+        _assertClass(foo_point, foo__Point);
+        _assertClass(bar_point, bar__Point);
         const val3 = +foo_status;
         const val4 = +bar_status;
         let ptr0, ptr1;
         try {
-            _assertClass(foo_point, foo__Point);
             ptr0 = foo_point.__destroy_into_raw();
-            _assertClass(bar_point, bar__Point);
             ptr1 = bar_point.__destroy_into_raw();
         } catch (e) {
             if (ptr1) wasm.__wbg_bar__point_free(ptr1, 1);
@@ -327,8 +343,8 @@ class bar__RefToFoo {
      * @param {foo__Status} foo_status
      */
     constructor(foo_point, foo_status) {
-        const val2 = +foo_status;
         _assertClass(foo_point, foo__Point);
+        const val2 = +foo_status;
         var ptr0 = foo_point.__destroy_into_raw();
         const ret = wasm.bar__reftofoo_new(ptr0, val2);
         this.__wbg_ptr = ret;
@@ -520,8 +536,8 @@ class foo__RefToBar {
      * @param {bar__Status} bar_status
      */
     constructor(bar_point, bar_status) {
-        const val2 = +bar_status;
         _assertClass(bar_point, bar__Point);
+        const val2 = +bar_status;
         var ptr0 = bar_point.__destroy_into_raw();
         const ret = wasm.foo__reftobar_new(ptr0, val2);
         this.__wbg_ptr = ret;
@@ -766,10 +782,13 @@ function getArrayJsValueFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     const mem = getDataViewMemory0();
     const result = [];
-    for (let i = ptr; i < ptr + 4 * len; i += 4) {
-        result.push(wasm.__wbindgen_externrefs.get(mem.getUint32(i, true)));
+    try {
+        for (let i = ptr; i < ptr + 4 * len; i += 4) {
+            result.push(wasm.__wbindgen_externrefs.get(mem.getUint32(i, true)));
+        }
+    } finally {
+        wasm.__externref_drop_slice(ptr, len);
     }
-    wasm.__externref_drop_slice(ptr, len);
     return result;
 }
 

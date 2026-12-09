@@ -70,8 +70,12 @@ export function strings(input) {
     const ptr0 = passArrayJsValueToWasm0(input, wasm.__wbindgen_malloc);
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.strings(ptr0, len0);
-    var v2 = getArrayJsValueFromWasm0(ret[0], ret[1]);
-    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    var v2;
+    try {
+        v2 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    }
     return v2;
 }
 export function __wbg___wbindgen_debug_string_f249a2a76caa9a55(arg0, arg1) {
@@ -296,10 +300,13 @@ function getArrayJsValueFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     const mem = getDataViewMemory0();
     const result = [];
-    for (let i = ptr; i < ptr + 4 * len; i += 4) {
-        result.push(wasm.__wbindgen_externrefs.get(mem.getUint32(i, true)));
+    try {
+        for (let i = ptr; i < ptr + 4 * len; i += 4) {
+            result.push(wasm.__wbindgen_externrefs.get(mem.getUint32(i, true)));
+        }
+    } finally {
+        wasm.__externref_drop_slice(ptr, len);
     }
-    wasm.__externref_drop_slice(ptr, len);
     return result;
 }
 
