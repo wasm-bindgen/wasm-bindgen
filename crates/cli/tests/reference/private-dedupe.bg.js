@@ -147,8 +147,12 @@ export function b_levels() {
  */
 export function b_statuses() {
     const ret = wasm.b_statuses();
-    var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
-    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    var v1;
+    try {
+        v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    }
     return v1;
 }
 
@@ -157,8 +161,12 @@ export function b_statuses() {
  */
 export function statuses() {
     const ret = wasm.statuses();
-    var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
-    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    var v1;
+    try {
+        v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    }
     return v1;
 }
 export function __wbg___wbindgen_throw_4c88d8bf264fd984(arg0, arg1) {
@@ -191,10 +199,13 @@ function getArrayJsValueFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     const mem = getDataViewMemory0();
     const result = [];
-    for (let i = ptr; i < ptr + 4 * len; i += 4) {
-        result.push(wasm.__wbindgen_externrefs.get(mem.getUint32(i, true)));
+    try {
+        for (let i = ptr; i < ptr + 4 * len; i += 4) {
+            result.push(wasm.__wbindgen_externrefs.get(mem.getUint32(i, true)));
+        }
+    } finally {
+        wasm.__externref_drop_slice(ptr, len);
     }
-    wasm.__externref_drop_slice(ptr, len);
     return result;
 }
 
