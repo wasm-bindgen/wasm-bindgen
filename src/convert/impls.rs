@@ -1076,6 +1076,15 @@ impl FromWasmAbi for JsError {
     }
 }
 
+impl IntoWasmAbi for &JsError {
+    type Abi = <&'static JsValue as IntoWasmAbi>::Abi;
+
+    #[inline]
+    fn into_abi(self) -> Self::Abi {
+        (&self.value).into_abi()
+    }
+}
+
 impl Promising for JsError {
     type Resolution = JsError;
 }

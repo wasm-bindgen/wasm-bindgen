@@ -456,6 +456,20 @@ impl Descriptor {
             Descriptor::Option(inner) => inner,
             d => d,
         };
+        // A slice behind a second reference reaches JS by copy, under `vec`.
+        let d = match d {
+            Descriptor::Ref(first) if matches!(**first, Descriptor::Ref(_)) => {
+                let mut referent = &**first;
+                while let Descriptor::Ref(next) = referent {
+                    referent = next;
+                }
+                match referent {
+                    Descriptor::Slice(_) => referent,
+                    _ => d,
+                }
+            }
+            d => d,
+        };
         let (borrowed, mutable) = match d {
             Descriptor::Ref(s) => (matches!(**s, Descriptor::Slice(_)), false),
             Descriptor::RefMut(s) => (matches!(**s, Descriptor::Slice(_)), true),
@@ -467,11 +481,11 @@ impl Descriptor {
                 VectorKind::String | VectorKind::Externref | VectorKind::NamedExternref(_)
             )
         });
-        let owned = matches!(d, Descriptor::Vector(_));
+        let owned = matches!(d, Descriptor::Vector(_) | Descriptor::Slice(_));
         let misfit = if mode.vec && borrowed {
             "`vec` applies to owned vectors; for a borrowed `&[T]` use `slice = view | copy | array`"
         } else if mode.vec && !owned {
-            "`vec` applies to owned vector arguments (`Vec<T>`, `Box<[T]>`)"
+            "`vec` applies to owned vector arguments (`Vec<T>`, `Box<[T]>`, `&&[T]`)"
         } else if !mode.vec && owned {
             "`slice` applies to borrowed slices; for an owned `Vec<T>` use `vec = copy | array`"
         } else if !mode.vec && !borrowed {
@@ -620,6 +634,14 @@ fn seq_modes_apply_by_shape() {
     assert_eq!(fit(array, &[OPTIONAL, REF, SLICE, F64]), Ok(true));
     assert_eq!(fit(array, &[CLAMPED, REF, SLICE, U8]), Ok(true));
     assert_eq!(fit(vec_array, &[OPTIONAL, VECTOR, U8]), Ok(true));
+    // A slice behind a second reference is copied under `vec`.
+    assert_eq!(fit(vec_array, &[REF, REF, SLICE, U8]), Ok(true));
+    assert_eq!(
+        fit(vec_array, &[NULLABLE, REF, REF, REF, SLICE, F64]),
+        Ok(true)
+    );
+    assert_eq!(fit(copy, &[REF, REF, SLICE, U8]), Ok(false));
+    assert!(fit(explicit | copy, &[REF, REF, SLICE, U8]).is_err());
     assert_eq!(fit(explicit, &[REFMUT, SLICE, U8]), Ok(true));
     // Inherited, it has nothing to do elsewhere, and is dropped.
     assert_eq!(fit(array, &[VECTOR, U8]), Ok(false));

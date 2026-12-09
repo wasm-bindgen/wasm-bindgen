@@ -3,6 +3,7 @@ use crate::wasm_conventions::get_function_table_entry;
 use crate::wit::{AdapterType, ClosureDtor, Instruction, InstructionBuilder, OptionKind};
 use crate::wit::{InstructionData, StackChange};
 use anyhow::{bail, Error};
+use std::borrow::Cow;
 use walrus::{ExportId, ValType};
 use wasm_bindgen_shared::identifier::to_valid_ident;
 
@@ -264,19 +265,23 @@ impl InstructionBuilder<'_, '_> {
                     &[AdapterType::String],
                 );
             }
-            Descriptor::Slice(cell) => {
+            Descriptor::Slice(cell) | Descriptor::Vector(cell) => {
                 let kind = match cell.sequence_cell() {
                     SequenceCell::InPlace(kind) => kind,
                     SequenceCell::Encoded(elem) => return self.outgoing_encoded_slice(elem, None),
                 };
                 let mem = self.cx.memory()?;
                 let ptr_ty = self.outgoing_internal_word_ty();
+                let mode = match arg {
+                    Descriptor::Vector(_) => self.borrowed_vector_mode(),
+                    _ => self.seq_value,
+                };
                 self.instruction(
                     &[ptr_ty.clone(), ptr_ty],
                     Instruction::View {
                         kind: kind.clone(),
                         mem,
-                        mode: self.seq_value,
+                        mode,
                     },
                     &[AdapterType::Vector(kind)],
                 );
@@ -287,7 +292,7 @@ impl InstructionBuilder<'_, '_> {
             }
 
             // A borrowed borrow or scalar crosses as the value itself, by copy.
-            Descriptor::Ref(d) => self.outgoing_ref(mutable, d)?,
+            Descriptor::Ref(d) => self.outgoing_ref(mutable, &Self::behind_second_ref(d))?,
             Descriptor::I8
             | Descriptor::U8
             | Descriptor::I16
@@ -303,7 +308,9 @@ impl InstructionBuilder<'_, '_> {
             | Descriptor::F32
             | Descriptor::F64
             | Descriptor::Boolean
-            | Descriptor::Char => self._outgoing(arg)?,
+            | Descriptor::Char
+            | Descriptor::Enum { .. }
+            | Descriptor::StringEnum { .. } => self._outgoing(arg)?,
 
             Descriptor::Option(inner) => {
                 self.outgoing_option_ref(mutable, inner, OptionKind::Option)?
@@ -741,30 +748,38 @@ impl InstructionBuilder<'_, '_> {
                 );
             }
             Descriptor::CachedString => self.cached_string(false)?,
-            Descriptor::String | Descriptor::Slice(_) => {
+            Descriptor::String | Descriptor::Slice(_) | Descriptor::Vector(_) => {
                 let kind = match arg {
-                    Descriptor::Slice(cell) => match cell.sequence_cell() {
-                        SequenceCell::InPlace(kind) => kind,
-                        SequenceCell::Encoded(elem) => {
-                            return self.outgoing_encoded_slice(elem, Some(option_kind))
+                    Descriptor::Slice(cell) | Descriptor::Vector(cell) => {
+                        match cell.sequence_cell() {
+                            SequenceCell::InPlace(kind) => kind,
+                            SequenceCell::Encoded(elem) => {
+                                return self.outgoing_encoded_slice(elem, Some(option_kind))
+                            }
                         }
-                    },
+                    }
                     _ => VectorKind::String,
                 };
                 let mem = self.cx.memory()?;
                 let ptr_ty = self.outgoing_internal_word_ty();
+                let mode = match arg {
+                    Descriptor::Vector(_) => self.borrowed_vector_mode(),
+                    _ => self.seq_value,
+                };
                 self.instruction(
                     &[ptr_ty.clone(), ptr_ty],
                     Instruction::OptionView {
                         kind: kind.clone(),
                         mem,
-                        mode: self.seq_value,
+                        mode,
                         option_kind,
                     },
                     &[AdapterType::Vector(kind).option_kind(option_kind)],
                 );
             }
-            Descriptor::Ref(d) => self.outgoing_option_ref(_mutable, d, option_kind)?,
+            Descriptor::Ref(d) => {
+                self.outgoing_option_ref(_mutable, &Self::behind_second_ref(d), option_kind)?
+            }
             Descriptor::Option(d) => {
                 if option_kind != OptionKind::Nullable {
                     bail!("unsupported nested optional type for calling JS function from Rust: {arg:?}");
@@ -786,7 +801,9 @@ impl InstructionBuilder<'_, '_> {
             | Descriptor::F32
             | Descriptor::F64
             | Descriptor::Boolean
-            | Descriptor::Char => self.outgoing_option(arg, option_kind)?,
+            | Descriptor::Char
+            | Descriptor::Enum { .. }
+            | Descriptor::StringEnum { .. } => self.outgoing_option(arg, option_kind)?,
             _ => bail!(
                 "unsupported optional ref argument type for calling JS function from Rust: {arg:?}"
             ),
@@ -946,6 +963,23 @@ impl InstructionBuilder<'_, '_> {
             Instruction::OptionF64Sentinel { kind },
             &[ty.option_kind(kind)],
         );
+    }
+
+    /// What a reference behind another reference lends. A slice there is no
+    /// longer the argument itself: the reference to it is a sized type, so
+    /// it's read by copy like a vector, with nothing freed.
+    fn behind_second_ref(arg: &Descriptor) -> Cow<'_, Descriptor> {
+        match arg {
+            Descriptor::Slice(elem) => Cow::Owned(Descriptor::Vector(elem.clone())),
+            arg => Cow::Borrowed(arg),
+        }
+    }
+
+    fn borrowed_vector_mode(&self) -> SeqValue {
+        match self.seq_value {
+            SeqValue::View => SeqValue::Copy,
+            mode => mode,
+        }
     }
 
     fn outgoing_internal_word_ty(&self) -> AdapterType {
