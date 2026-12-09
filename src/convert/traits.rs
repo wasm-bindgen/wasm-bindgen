@@ -47,7 +47,7 @@ pub trait IntoWasmAbi: WasmDescribe {
         note = "`&{Self}` does not implement `IntoWasmAbi`, which is how a reference is lent"
     )
 )]
-pub trait RefIntoWasmAbi: WasmDescribe + ref_into_wasm_abi::Sealed {
+pub trait RefIntoWasmAbi: ref_into_wasm_abi::Sealed {
     /// The Wasm ABI type that `&Self` converts into.
     type Abi: WasmAbi;
 
@@ -68,7 +68,7 @@ mod ref_into_wasm_abi {
 
 // Reports a missing `T: RefIntoWasmAbi` as that bound, not as this impl's.
 #[cfg_attr(wbg_do_not_recommend, diagnostic::do_not_recommend)]
-impl<T: WasmDescribe + ?Sized, A: WasmAbi> RefIntoWasmAbi for T
+impl<T: ?Sized, A: WasmAbi> RefIntoWasmAbi for T
 where
     for<'a> &'a T: IntoWasmAbi<Abi = A>,
 {
