@@ -69,3 +69,14 @@ test("Option<DynamicUnion> typechecks and round-trips", () => {
   expect(fn("plain")).toStrictEqual("plain");
   expect(fn("success")).toStrictEqual("success");
 });
+
+test("boolean and number literal variants", () => {
+  const widths: ("auto" | false | 0 | number)[] = ["auto", false, 0, 2.5];
+  for (const width of widths) {
+    const w: wbg.Width = width;
+    expect(wbg.echo_width(w)).toStrictEqual(width);
+  }
+  // @ts-expect-error
+  const no_width: wbg.Width = true;
+  expect(() => wbg.echo_width(no_width)).toThrow();
+});

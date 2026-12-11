@@ -284,7 +284,7 @@ pub struct AuxStringEnum {
     pub name: String,
     /// The copied Rust comments to forward to JS
     pub comments: String,
-    /// A list of variants values
+    /// The variants' values, each the JS literal it is written as
     pub variant_values: Vec<String>,
     /// Whether typescript bindings should be generated for this enum.
     pub generate_typescript: bool,
@@ -304,8 +304,8 @@ pub struct AuxDynamicUnion {
     pub name: String,
     /// The copied Rust comments to forward to JS
     pub comments: String,
-    /// The list of variants. Each variant is either a quoted string literal
-    /// (already wrapped in `"..."`) or an [`AdapterType`] whose TypeScript
+    /// The list of variants. Each variant is either a literal as it is
+    /// written in JS (a string wrapped in `"..."`) or an [`AdapterType`] whose TypeScript
     /// rendering depends on the JS-context name map.
     pub variants: Vec<AuxDynamicUnionVariant>,
     /// Whether typescript bindings should be generated for this enum.
@@ -323,8 +323,8 @@ pub struct AuxDynamicUnion {
 
 #[derive(Debug)]
 pub enum AuxDynamicUnionVariant {
-    /// A pre-rendered TypeScript fragment, used for string literal variants
-    /// like `"loading"` whose form does not depend on later name resolution.
+    /// A pre-rendered TypeScript fragment, used for literal variants like
+    /// `"loading"` or `false` whose form does not depend on later name resolution.
     Literal(String),
     /// A variant whose TypeScript rendering must be deferred until JS
     /// generation, when the name map for renamed types is available.

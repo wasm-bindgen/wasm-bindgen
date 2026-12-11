@@ -127,7 +127,7 @@ macro_rules! shared_api {
 
         struct StringEnum<'a> {
             name: &'a str,
-            variant_values: Vec<&'a str>,
+            variant_values: Vec<EnumLiteral<'a>>,
             comments: Vec<&'a str>,
             generate_typescript: bool,
             private: bool,
@@ -140,9 +140,16 @@ macro_rules! shared_api {
             Private,
         }
 
+        // The JS literal of a unit variant; a number is its JS source text.
+        enum EnumLiteral<'a> {
+            String(&'a str),
+            Boolean(bool),
+            Number(&'a str),
+        }
+
         struct DynamicUnion<'a> {
             name: &'a str,
-            variant_strings: Vec<&'a str>,
+            variant_literals: Vec<EnumLiteral<'a>>,
             variant_type_cnt: u32,
             comments: Vec<&'a str>,
             generate_typescript: bool,

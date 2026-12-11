@@ -393,6 +393,19 @@ pub struct ImportType {
     pub generics: syn::Generics,
 }
 
+/// The JS literal a unit variant of a string enum or dynamic union stands for
+#[cfg_attr(feature = "extra-traits", derive(Debug))]
+#[derive(Clone, PartialEq, Eq)]
+pub enum EnumLiteral {
+    /// A string
+    String(String),
+    /// `true` or `false`
+    Boolean(bool),
+    /// A finite number as its JS source text, which is the same for equal
+    /// numbers
+    Number(String),
+}
+
 /// The metadata for a String Enum
 #[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
 #[derive(Clone)]
@@ -405,8 +418,8 @@ pub struct StringEnum {
     pub export_name: String,
     /// The Rust identifiers for the variants
     pub variants: Vec<Ident>,
-    /// The JS string values of the variants
-    pub variant_values: Vec<String>,
+    /// The JS literals of the variants
+    pub variant_values: Vec<EnumLiteral>,
     /// The doc comments on this enum, if any
     pub comments: Vec<String>,
     /// Attributes to apply to the Rust enum
@@ -435,8 +448,9 @@ pub struct DynamicUnion {
     pub js_name: String,
     /// The Rust identifiers for the variants
     pub variants: Vec<Ident>,
-    /// The JS string values of the known string variants
-    pub variant_values: Vec<String>,
+    /// The JS literals of the unit variants, with a placeholder for each
+    /// tuple variant
+    pub variant_values: Vec<EnumLiteral>,
     /// The field types for each variant (empty for known string variants, one element for fallback variant)
     pub variant_fields: Vec<Vec<syn::Type>>,
     /// The doc comments on this enum, if any
