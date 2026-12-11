@@ -233,6 +233,15 @@ fn set_date() {
 }
 
 #[wasm_bindgen_test]
+fn set_date_negative() {
+    let date = Date::new_with_year_month_day(1962, 6, 7);
+    let expected = Date::new_with_year_month_day(1962, 4, 11);
+
+    assert_eq!(date.set_date_signed(-50), expected.get_time());
+    assert_eq!(date.get_time(), expected.get_time());
+}
+
+#[wasm_bindgen_test]
 fn set_full_year() {
     let event1 = Date::new(&"August 19, 1975 23:15:30".into());
     let event2 = Date::new(&"August 19, 1976 23:15:30".into());

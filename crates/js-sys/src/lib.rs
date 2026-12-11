@@ -7083,9 +7083,19 @@ extern "C" {
 
     /// The `setDate()` method sets the day of the Date object relative to the beginning of the currently set month.
     ///
+    /// Use [`Date::set_date_signed`] to pass a negative day.
+    ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setDate)
     #[wasm_bindgen(method, js_name = setDate)]
     pub fn set_date(this: &Date, day: u32) -> f64;
+
+    /// Sets the local day of the month and returns the updated timestamp.
+    /// Zero selects the last day of the previous month, and negative values
+    /// select days before it.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setDate)
+    #[wasm_bindgen(method, js_name = setDate)]
+    pub fn set_date_signed(this: &Date, day: i32) -> f64;
 
     /// The `setFullYear()` method sets the full year for a specified date according to local time.
     /// Returns new timestamp.
