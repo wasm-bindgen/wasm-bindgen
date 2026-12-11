@@ -2588,29 +2588,23 @@ fn string_enum(
     js_namespace: Option<Vec<String>>,
 ) -> Result<(), Diagnostic> {
     let mut variants = vec![];
-    let mut variant_values = vec![];
+    let mut literals = EnumLiterals::default();
 
     for v in enum_.variants.iter() {
         let (_, expr) = match &v.discriminant {
             Some(pair) => pair,
             None => {
-                bail_span!(v, "all variants of a string enum must have a string value");
+                bail_span!(
+                    v,
+                    "all variants of a string enum must have a string, boolean or number \
+                     literal value"
+                );
             }
         };
-        match get_expr(expr) {
-            syn::Expr::Lit(syn::ExprLit {
-                attrs: _,
-                lit: syn::Lit::Str(str_lit),
-            }) => {
-                variants.push(v.ident.clone());
-                variant_values.push(str_lit.value());
-            }
-            expr => bail_span!(
-                expr,
-                "enums with #[wasm_bindgen] cannot mix string and non-string values",
-            ),
-        }
+        literals.push(v, expr)?;
+        variants.push(v.ident.clone());
     }
+    let variant_values = literals.finish()?;
 
     program.imports.push(ast::Import {
         module: None,
@@ -2644,43 +2638,29 @@ fn dynamic_union(
     comments: Vec<String>,
 ) -> Result<(), Diagnostic> {
     let mut variants = vec![];
-    let mut variant_values = vec![];
+    let mut literals = EnumLiterals::default();
     let mut variant_fields = vec![];
 
     for v in enum_.variants.iter() {
-        // Check if this is a fallback variant (has fields)
         match &v.fields {
             syn::Fields::Unit => {
-                // Regular string enum variant - must have a discriminant
                 let (_, expr) = match &v.discriminant {
                     Some(pair) => pair,
                     None => {
                         bail_span!(
                             v,
-                            "all unit variants of a string enum must have a string value"
+                            "all unit variants of a string enum must have a string, boolean \
+                             or number literal value"
                         );
                     }
                 };
-                match get_expr(expr) {
-                    syn::Expr::Lit(syn::ExprLit {
-                        attrs: _,
-                        lit: syn::Lit::Str(str_lit),
-                    }) => {
-                        variants.push(v.ident.clone());
-                        variant_values.push(str_lit.value());
-                        variant_fields.push(Vec::new());
-                    }
-                    expr => bail_span!(
-                        expr,
-                        "enums with #[wasm_bindgen] cannot mix string and non-string values",
-                    ),
-                }
+                literals.push(v, expr)?;
+                variants.push(v.ident.clone());
+                variant_fields.push(Vec::new());
             }
             syn::Fields::Unnamed(fields) if fields.unnamed.len() == 1 => {
-                // Fallback variant - add it with an empty string value and the field type
-                // (we'll handle this specially in codegen)
                 variants.push(v.ident.clone());
-                variant_values.push(String::new());
+                literals.push_placeholder();
                 variant_fields.push(vec![fields.unnamed.first().unwrap().ty.clone()]);
             }
             _ => {
@@ -2691,6 +2671,7 @@ fn dynamic_union(
             }
         }
     }
+    let variant_values = literals.finish()?;
 
     program.imports.push(ast::Import {
         module: None,
@@ -2714,6 +2695,108 @@ fn dynamic_union(
 
     Ok(())
 }
+
+/// The literals of an enum's unit variants, in the order of its variants.
+#[derive(Default)]
+struct EnumLiterals<'a> {
+    values: Vec<ast::EnumLiteral>,
+    variants: Vec<Option<&'a syn::Variant>>,
+}
+
+impl<'a> EnumLiterals<'a> {
+    fn push(&mut self, variant: &'a syn::Variant, expr: &syn::Expr) -> Result<(), Diagnostic> {
+        self.values.push(enum_literal(expr)?);
+        self.variants.push(Some(variant));
+        Ok(())
+    }
+
+    /// A tuple variant of a dynamic union, which has no literal.
+    fn push_placeholder(&mut self) {
+        self.values.push(ast::EnumLiteral::String(String::new()));
+        self.variants.push(None);
+    }
+
+    /// Two variants of one literal are an error wherever a variant has a
+    /// boolean or number literal. Enums of strings alone are left as they
+    /// were before those were accepted.
+    fn finish(self) -> Result<Vec<ast::EnumLiteral>, Diagnostic> {
+        let literals = || {
+            self.values
+                .iter()
+                .zip(&self.variants)
+                .filter_map(|(value, variant)| Some((value, (*variant)?)))
+        };
+        if literals().any(|(value, _)| !matches!(value, ast::EnumLiteral::String(_))) {
+            for (idx, (value, variant)) in literals().enumerate() {
+                if let Some((_, first)) = literals().take(idx).find(|(other, _)| *other == value) {
+                    let text = match value {
+                        ast::EnumLiteral::String(s) => format!("{s:?}"),
+                        ast::EnumLiteral::Boolean(b) => b.to_string(),
+                        ast::EnumLiteral::Number(n) => n.clone(),
+                    };
+                    bail_span!(
+                        variant,
+                        "discriminant value `{}` is already used by {} in this enum",
+                        text,
+                        first.ident
+                    );
+                }
+            }
+        }
+        Ok(self.values)
+    }
+}
+
+/// The literal of a unit variant of a string enum or a dynamic union.
+fn enum_literal(expr: &syn::Expr) -> Result<ast::EnumLiteral, Diagnostic> {
+    let (negative, lit) = match get_expr(expr) {
+        syn::Expr::Lit(syn::ExprLit { lit, .. }) => (false, lit),
+        syn::Expr::Unary(syn::ExprUnary {
+            op: syn::UnOp::Neg(_),
+            expr: inner,
+            ..
+        }) => match get_expr(inner) {
+            syn::Expr::Lit(syn::ExprLit {
+                lit: lit @ (syn::Lit::Int(_) | syn::Lit::Float(_)),
+                ..
+            }) => (true, lit),
+            _ => bail_span!(expr, "{}", NOT_AN_ENUM_LITERAL),
+        },
+        _ => bail_span!(expr, "{}", NOT_AN_ENUM_LITERAL),
+    };
+    let number = match lit {
+        syn::Lit::Str(s) => return Ok(ast::EnumLiteral::String(s.value())),
+        syn::Lit::Bool(b) => return Ok(ast::EnumLiteral::Boolean(b.value)),
+        syn::Lit::Int(int) => match int.base10_parse::<u64>() {
+            // The integers a JS number holds exactly.
+            Ok(value) if value < 1 << 53 => value as f64,
+            _ => bail_span!(
+                expr,
+                "integer discriminant `{}` is outside of a JS number's safe integer range",
+                expr.to_token_stream()
+            ),
+        },
+        syn::Lit::Float(float) => match float.base10_parse::<f64>() {
+            Ok(value) if value.is_finite() => value,
+            _ => bail_span!(
+                expr,
+                "float discriminant `{}` is not a finite number",
+                expr.to_token_stream()
+            ),
+        },
+        _ => bail_span!(expr, "{}", NOT_AN_ENUM_LITERAL),
+    };
+    // Zero has no sign under JS's strict equality, which tells the variants.
+    let number = if negative && number != 0.0 {
+        -number
+    } else {
+        number
+    };
+    Ok(ast::EnumLiteral::Number(number.to_string()))
+}
+
+const NOT_AN_ENUM_LITERAL: &str =
+    "string enums with #[wasm_bindgen] may only have string, boolean or number literal values";
 
 /// Represents a possibly negative numeric value as base 10 digits.
 struct NumericValue<'a> {
@@ -2821,18 +2904,16 @@ impl<'a> MacroParse<(&'a mut TokenStream, BindgenAttrs)> for syn::ItemEnum {
             );
         }
 
-        // Check if the enum is a string enum, by checking whether any variant has a string discriminant.
+        // An enum is a string enum when a variant has a string or boolean
+        // discriminant. One of numbers alone is a C-style enum.
         let is_string_enum = self.variants.iter().any(|v| {
-            if let Some((_, expr)) = &v.discriminant {
-                if let syn::Expr::Lit(syn::ExprLit {
-                    lit: syn::Lit::Str(_),
+            matches!(
+                v.discriminant.as_ref().map(|(_, expr)| get_expr(expr)),
+                Some(syn::Expr::Lit(syn::ExprLit {
+                    lit: syn::Lit::Str(_) | syn::Lit::Bool(_),
                     ..
-                }) = get_expr(expr)
-                {
-                    return true;
-                }
-            }
-            false
+                }))
+            )
         });
         if is_string_enum {
             return string_enum(

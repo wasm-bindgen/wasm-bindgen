@@ -429,7 +429,7 @@ fn shared_import_enum<'a>(i: &'a ast::StringEnum, _intern: &'a Interner) -> Stri
         name: &i.export_name,
         generate_typescript: i.generate_typescript,
         private: i.private,
-        variant_values: i.variant_values.iter().map(|x| &**x).collect(),
+        variant_values: i.variant_values.iter().map(shared_enum_literal).collect(),
         comments: i.comments.iter().map(|s| &**s).collect(),
         js_namespace: i
             .js_namespace
@@ -438,16 +438,24 @@ fn shared_import_enum<'a>(i: &'a ast::StringEnum, _intern: &'a Interner) -> Stri
     }
 }
 
+fn shared_enum_literal(literal: &ast::EnumLiteral) -> EnumLiteral<'_> {
+    match literal {
+        ast::EnumLiteral::String(s) => EnumLiteral::String(s),
+        ast::EnumLiteral::Boolean(b) => EnumLiteral::Boolean(*b),
+        ast::EnumLiteral::Number(n) => EnumLiteral::Number(n),
+    }
+}
+
 fn shared_import_dynamic_union<'a>(
     i: &'a ast::DynamicUnion,
     _intern: &'a Interner,
 ) -> DynamicUnion<'a> {
-    let mut variant_strings = Vec::new();
+    let mut variant_literals = Vec::new();
     let mut variant_type_cnt = 0;
 
     for (idx, fields) in i.variant_fields.iter().enumerate() {
         if fields.is_empty() {
-            variant_strings.push(&*i.variant_values[idx]);
+            variant_literals.push(shared_enum_literal(&i.variant_values[idx]));
         } else {
             variant_type_cnt += 1;
         }
@@ -458,7 +466,7 @@ fn shared_import_dynamic_union<'a>(
         generate_typescript: i.generate_typescript,
         private: i.private,
         fallback: i.fallback,
-        variant_strings,
+        variant_literals,
         variant_type_cnt,
         comments: i.comments.iter().map(|s| &**s).collect(),
     }

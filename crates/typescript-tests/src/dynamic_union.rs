@@ -76,3 +76,17 @@ pub fn echo_wrapped(w: Wrapped) -> Wrapped {
 pub fn echo_optional_wrapped(w: Option<Wrapped>) -> Option<Wrapped> {
     w
 }
+
+/// A union with boolean and number literal variants.
+#[wasm_bindgen]
+pub enum Width {
+    Auto = "auto",
+    False = false,
+    Zero = 0,
+    Px(f64),
+}
+
+#[wasm_bindgen]
+pub fn echo_width(w: Width) -> Width {
+    w
+}

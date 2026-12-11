@@ -2338,6 +2338,84 @@ impl TryToTokens for ast::ImportType {
     }
 }
 
+/// The JS value of an enum variant's literal.
+fn enum_literal_into_js_value(wasm_bindgen: &syn::Path, literal: &ast::EnumLiteral) -> TokenStream {
+    match literal {
+        ast::EnumLiteral::String(s) => quote!(#wasm_bindgen::JsValue::from_str(#s)),
+        ast::EnumLiteral::Boolean(b) => quote!(#wasm_bindgen::JsValue::from_bool(#b)),
+        ast::EnumLiteral::Number(n) => {
+            let n = enum_literal_number(n);
+            quote!(#wasm_bindgen::JsValue::from_f64(#n))
+        }
+    }
+}
+
+fn enum_literal_number(text: &str) -> TokenStream {
+    let value: f64 = text.parse().expect("an enum's number literal is a number");
+    let abs = proc_macro2::Literal::f64_suffixed(value.abs());
+    if value < 0.0 {
+        quote!(-#abs)
+    } else {
+        quote!(#abs)
+    }
+}
+
+/// Statements that run the tokens of the literal the JS value `value` is
+/// strictly equal to, reading it once per kind of literal.
+fn enum_literals_from_js_value<'a>(
+    wasm_bindgen: &syn::Path,
+    value: &TokenStream,
+    literals: impl Iterator<Item = (&'a ast::EnumLiteral, TokenStream)>,
+) -> TokenStream {
+    let mut strings = Vec::new();
+    let mut booleans = Vec::new();
+    let mut numbers = Vec::new();
+    for (literal, then) in literals {
+        match literal {
+            ast::EnumLiteral::String(s) => strings.push(quote!(#s => #then,)),
+            ast::EnumLiteral::Boolean(b) => booleans.push(quote!(#b => #then,)),
+            ast::EnumLiteral::Number(n) => {
+                let n = enum_literal_number(n);
+                numbers.push(quote!(if n == #n { #then; }));
+            }
+        }
+    }
+    let option = quote!(#wasm_bindgen::__rt::core::option::Option);
+    let mut tokens = TokenStream::new();
+    if !strings.is_empty() {
+        tokens.extend(quote! {
+            if let #option::Some(s) = #value.as_string() {
+                match s.as_str() {
+                    #(#strings)*
+                    _ => {}
+                }
+            }
+        });
+    }
+    if !booleans.is_empty() {
+        tokens.extend(quote! {
+            if let #option::Some(b) = #value.as_bool() {
+                match b {
+                    #(#booleans)*
+                    #[allow(unreachable_patterns)]
+                    _ => {}
+                }
+            }
+        });
+    }
+    if !numbers.is_empty() {
+        tokens.extend(quote! {
+            #[allow(clippy::float_cmp)]
+            {
+                if let #option::Some(n) = #value.as_f64() {
+                    #(#numbers)*
+                }
+            }
+        });
+    }
+    tokens
+}
+
 // Next major: generate string enums with the dynamic-union codegen, since a
 // string enum is a dynamic union with only string-literal variants:
 //
@@ -2357,7 +2435,6 @@ impl ToTokens for ast::StringEnum {
         let name_chars = name_str.chars().map(u32::from);
         let variants = &self.variants;
         let variant_count = self.variant_values.len() as u32;
-        let variant_values = &self.variant_values;
         let variant_indices = (0..variant_count).collect::<Vec<_>>();
         let invalid = variant_count;
         let hole = variant_count + 1;
@@ -2381,6 +2458,53 @@ impl ToTokens for ast::StringEnum {
 
         let wasm_bindgen = &self.wasm_bindgen;
 
+        let from_js_value = enum_literals_from_js_value(
+            wasm_bindgen,
+            &quote!(obj),
+            self.variant_values
+                .iter()
+                .zip(variant_paths_ref)
+                .map(|(literal, path)| {
+                    (
+                        literal,
+                        quote!(return #wasm_bindgen::__rt::core::option::Option::Some(#path)),
+                    )
+                }),
+        );
+        let variant_js_values = self
+            .variant_values
+            .iter()
+            .map(|literal| enum_literal_into_js_value(wasm_bindgen, literal));
+
+        // An enum of strings alone converts to and from `str` as well.
+        let strings: Option<Vec<&String>> = self
+            .variant_values
+            .iter()
+            .map(|literal| match literal {
+                ast::EnumLiteral::String(s) => Some(s),
+                _ => None,
+            })
+            .collect();
+        let str_conversions = strings.map(|variant_values| {
+            quote! {
+                #[allow(dead_code)]
+                fn from_str(s: &str) -> Option<#enum_name> {
+                    match s {
+                        #(#variant_values => Some(#variant_paths_ref),)*
+                        _ => None,
+                    }
+                }
+
+                #[allow(dead_code)]
+                fn to_str(&self) -> &'static str {
+                    match self {
+                        #(#variant_paths_ref => #variant_values,)*
+                        #enum_name::__Invalid => panic!(#invalid_to_str_msg),
+                    }
+                }
+            }
+        });
+
         (quote! {
             #(#attrs)*
             #[non_exhaustive]
@@ -2394,22 +2518,11 @@ impl ToTokens for ast::StringEnum {
 
             #[automatically_derived]
             impl #enum_name {
-                fn from_str(s: &str) -> Option<#enum_name> {
-                    match s {
-                        #(#variant_values => Some(#variant_paths_ref),)*
-                        _ => None,
-                    }
-                }
-
-                fn to_str(&self) -> &'static str {
-                    match self {
-                        #(#variant_paths_ref => #variant_values,)*
-                        #enum_name::__Invalid => panic!(#invalid_to_str_msg),
-                    }
-                }
+                #str_conversions
 
                 #vis fn from_js_value(obj: &#wasm_bindgen::JsValue) -> Option<#enum_name> {
-                    obj.as_string().and_then(|obj_str| Self::from_str(obj_str.as_str()))
+                    #from_js_value
+                    #wasm_bindgen::__rt::core::option::Option::None
                 }
             }
 
@@ -2486,11 +2599,14 @@ impl ToTokens for ast::StringEnum {
                 #wasm_bindgen::JsValue
             {
                 fn from(val: #enum_name) -> Self {
-                    #wasm_bindgen::JsValue::from_str(val.to_str())
+                    match val {
+                        #(#variant_paths_ref => #variant_js_values,)*
+                        #enum_name::__Invalid => panic!(#invalid_to_str_msg),
+                    }
                 }
             }
 
-            // Unknown strings are rejected rather than mapped to `__Invalid`,
+            // Unknown values are rejected rather than mapped to `__Invalid`,
             // so a dynamic union falls through to its later variants.
             #[automatically_derived]
             impl #wasm_bindgen::convert::TryFromJsValue for #enum_name {
@@ -2513,7 +2629,7 @@ impl ToTokens for ast::DynamicUnion {
         let wasm_bindgen = &self.wasm_bindgen;
         let attrs = &self.rust_attrs;
 
-        // Separate string-literal variants from tuple (typed payload) variants
+        // Separate literal variants from tuple (typed payload) variants
         let (known_variants, fallback_variants): (Vec<_>, Vec<_>) = self
             .variants
             .iter()
@@ -2545,8 +2661,9 @@ impl ToTokens for ast::DynamicUnion {
             .iter()
             .zip(&known_variant_values)
             .map(|(vname, value)| {
+                let value = enum_literal_into_js_value(wasm_bindgen, value);
                 quote! {
-                    #enum_name::#vname => #wasm_bindgen::JsValue::from_str(#value)
+                    #enum_name::#vname => #value
                 }
             })
             .collect();
@@ -2560,29 +2677,25 @@ impl ToTokens for ast::DynamicUnion {
             })
             .collect();
 
-        // FromWasmAbi - try to match JsValue to each variant. All string
-        // literal variants share a single `as_string` call coalesced into one
-        // `match`, so the worst-case dispatch cost is a single string read
-        // regardless of how many literal variants exist.
-        let known_from_block = if known_variant_names.is_empty() {
-            quote! {}
-        } else {
-            let arms =
+        // The literal variants are told before any tuple variant, by one
+        // read of the value per kind of literal however many there are.
+        let known_from = |value: TokenStream| {
+            enum_literals_from_js_value(
+                wasm_bindgen,
+                &value,
                 known_variant_names
                     .iter()
                     .zip(&known_variant_values)
-                    .map(|(vname, value)| {
-                        quote! { #value => return #wasm_bindgen::__rt::core::result::Result::Ok(#enum_name::#vname), }
-                    });
-            quote! {
-                if let Some(s) = js_value.as_string() {
-                    match s.as_str() {
-                        #(#arms)*
-                        _ => {}
-                    }
-                }
-            }
+                    .map(|(vname, literal)| {
+                        (
+                            *literal,
+                            quote!(return #wasm_bindgen::__rt::core::result::Result::Ok(#enum_name::#vname)),
+                        )
+                    }),
+            )
         };
+        let known_from_block = known_from(quote!(js_value));
+        let known_try_from_block = known_from(quote!(value));
 
         // When `#[wasm_bindgen(fallback)]` is set on the enum and there is
         // at least one tuple variant, the *last* tuple variant becomes an
@@ -2662,15 +2775,11 @@ impl ToTokens for ast::DynamicUnion {
         let name_len = name_str.chars().count() as u32;
         let name_chars = name_str.chars().map(u32::from);
 
-        let mut string_variants = Vec::new();
-        let mut type_variants = Vec::new();
-        for (idx, fields) in self.variant_fields.iter().enumerate() {
-            if fields.is_empty() {
-                string_variants.push(&self.variant_values[idx]);
-            } else {
-                type_variants.push(&fields[0]);
-            }
-        }
+        let type_variants: Vec<_> = self
+            .variant_fields
+            .iter()
+            .filter_map(|fields| fields.first())
+            .collect();
         let type_count = type_variants.len() as u32;
         let item_origin = describe_item_origin(wasm_bindgen);
 
@@ -2778,15 +2887,7 @@ impl ToTokens for ast::DynamicUnion {
                 fn try_from_js_value(
                     value: #wasm_bindgen::JsValue,
                 ) -> #wasm_bindgen::__rt::core::result::Result<Self, #wasm_bindgen::JsValue> {
-                    if let Some(s) = value.as_string() {
-                        #(
-                            if s == #known_variant_values {
-                                return #wasm_bindgen::__rt::core::result::Result::Ok(
-                                    #enum_name::#known_variant_names
-                                );
-                            }
-                        )*
-                    }
+                    #known_try_from_block
                     #(#fallback_try_from_arms)*
                     #try_from_tail
                 }

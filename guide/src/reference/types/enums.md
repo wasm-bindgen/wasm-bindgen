@@ -86,11 +86,58 @@ console.log(Theme.Auto);  // "auto"
 String enums implement `TryFromJsValue`, accepting only their listed values,
 so they can be converted from a `JsValue` and used as dynamic-union payloads.
 
+### Boolean and Number Literals
+
+A variant of a string enum may also stand for a boolean or a number literal,
+so that the enum is a closed set of JS literals of any of the three kinds:
+
+```rust
+#[wasm_bindgen]
+pub enum Mode {
+    True = true,
+    X = "x",
+    Y = "y",
+}
+
+#[wasm_bindgen]
+pub enum Digits {
+    Auto = "auto",
+    Zero = 0,
+    One = 1,
+    NegOne = -1,
+    Half = 0.5,
+}
+```
+
+produces the TypeScript types
+
+```typescript
+export type Mode = true | "x" | "y";
+export type Digits = "auto" | 0 | 1 | -1 | 0.5;
+```
+
+A variant crosses to JS as its literal, and a JS value is the variant whose
+literal it is strictly equal to, exactly as for strings: `false`, `"true"`
+and `1` are no `Mode`.
+
+An enum takes this form when at least one of its variants has a string or a
+boolean value. An enum whose values are all integers remains a
+[numeric enum](#numeric-enums), which is why a number can only be written
+beside a string or a boolean, or beside a tuple variant in a
+[dynamic union](#dynamic-unions). A number is an integer in JS's safe integer
+range or a finite float, and no two variants may share a literal (`1` and
+`1.0` are the same number, and so are `0` and `-0`).
+
+`from_js_value` and `From<Enum> for JsValue` convert every such enum; the
+private `from_str` and `to_str` helpers are only generated for enums whose
+values are all strings.
+
 
 ## Dynamic Unions
 
-A `#[wasm_bindgen]` enum that mixes string-literal variants with single-field
-tuple variants is exported as an untagged TypeScript union. Discrimination is
+A `#[wasm_bindgen]` enum that mixes literal variants (strings, booleans and
+numbers) with single-field tuple variants is exported as an untagged
+TypeScript union. Discrimination is
 *dynamic* — performed at the JS↔Rust boundary by inspecting the runtime value
 of each candidate variant in declaration order.
 
@@ -115,10 +162,11 @@ produces the TypeScript type
 export type ApiResult = "success" | "failure" | string | Foo;
 ```
 
-When a value crosses from JS into Rust, all string-literal variants share a
-single coalesced `as_string` check that runs before any tuple-variant
-dispatch, so a value like `"success"` always wins against a generic
-`Data(String)` regardless of declaration order. Tuple variants are then
+When a value crosses from JS into Rust, the literal variants are checked
+first, with one read of the value per kind of literal, before any
+tuple-variant dispatch. A value like `"success"` therefore always wins
+against a generic `Data(String)` regardless of declaration order, and
+likewise `True = true` against `Flag(bool)`, which is left with `false`. Tuple variants are then
 tested in source order via the same machinery as `JsCast::dyn_into`, with
 the first successful conversion taking the value.
 
@@ -185,7 +233,7 @@ pub fn echo(r: ApiResult) -> ApiResult { r }
 export type ApiResult = "loading" | "empty" | Shape;
 ```
 
-Dispatch still runs the literal-string match first, so `"loading"` and
+Dispatch still runs the literal match first, so `"loading"` and
 `"empty"` route to their named variants. Anything else — any object,
 number, or other value — is unconditionally accepted as `Anything(_)`.
 
