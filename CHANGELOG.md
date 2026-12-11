@@ -5,6 +5,12 @@
 
 ### Added
 
+* A unit variant of a string enum or a dynamic union may have a boolean or
+  number literal as its value as well as a string, as in
+  `enum Mode { True = true, X = "x", Zero = 0 }`, which is `true | "x" | 0`
+  in TypeScript. An enum of integers alone is still a C-style enum.
+  [#5514](https://github.com/wasm-bindgen/wasm-bindgen/pull/5514)
+
 * Under `js_sys_unstable_apis`, `Date::new_with_value` creates a `Date`
   from a time value or a date string (`impl JsNumberOrStringLike`), and
   `ArrayBuffer` converts to and from bytes: `ArrayBuffer::to_vec`,

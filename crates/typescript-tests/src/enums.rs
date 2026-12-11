@@ -29,3 +29,22 @@ pub fn fn_expects_enum_vec(_: Vec<Foo>) {}
 pub fn fn_returns_enum_vec() -> Vec<Foo> {
     vec![Foo::A]
 }
+
+#[wasm_bindgen]
+#[derive(Clone, Copy)]
+pub enum Literal {
+    True = true,
+    X = "x",
+    Zero = 0,
+    NegOne = -1,
+}
+
+#[wasm_bindgen]
+pub fn fn_echoes_literal(literal: Literal) -> Literal {
+    literal
+}
+
+#[wasm_bindgen]
+pub fn fn_echoes_option_literal(literal: Option<Literal>) -> Option<Literal> {
+    literal
+}
