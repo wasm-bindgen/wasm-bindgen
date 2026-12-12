@@ -161,6 +161,11 @@
 
 ### Fixed
 
+* Added `js_sys::Date::set_date_signed` so negative day offsets can be
+  passed to JavaScript's `Date.prototype.setDate` without changing the
+  existing unsigned binding.
+  [#4500](https://github.com/wasm-bindgen/wasm-bindgen/issues/4500)
+
 * Dropping a pending `JsFuture` now releases the waker it was last polled
   with. The promise's callbacks keep the future's state alive until the
   promise settles, so a promise that never settles used to keep that waker,
