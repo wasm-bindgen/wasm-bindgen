@@ -5,6 +5,13 @@
 
 ### Added
 
+* A sync `&self` or `&mut self` method of an exported Rust type can return a
+  `&[T]` or `&str` borrowed from `self`. JS gets a copy of the data, and Rust
+  no longer has to clone it into a `Vec<T>` or `String` first. `async` and
+  `jspi` methods can't, as their JS reads the return value after other code
+  could change or free the object.
+  [#5513](https://github.com/wasm-bindgen/wasm-bindgen/pull/5513)
+
 * `wasm_bindgen::handler::set_on_abort` now fires on Emscripten: the generated
   glue hooks `Module.onAbort` at startup (wrapping an embedder-provided one,
   which still runs afterwards) and calls the registered handler from it on

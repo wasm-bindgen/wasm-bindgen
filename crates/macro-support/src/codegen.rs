@@ -1093,13 +1093,6 @@ impl TryToTokens for ast::Export {
             argtys.push(&*arg.pat_type.ty);
             let i = i + offset;
             let ident = Ident::new(&format!("arg{i}"), Span::call_site());
-            fn unwrap_nested_types(ty: &syn::Type) -> &syn::Type {
-                match &ty {
-                    syn::Type::Group(syn::TypeGroup { ref elem, .. }) => unwrap_nested_types(elem),
-                    syn::Type::Paren(syn::TypeParen { ref elem, .. }) => unwrap_nested_types(elem),
-                    _ => ty,
-                }
-            }
             let ty = unwrap_nested_types(&arg.pat_type.ty);
 
             match &ty {
@@ -1204,9 +1197,31 @@ impl TryToTokens for ast::Export {
             .as_ref()
             .map(|ret| &ret.r#type)
             .unwrap_or(&syn_unit);
-        if let syn::Type::Reference(_) = syn_ret {
-            bail_span!(syn_ret, "cannot return a borrowed ref with #[wasm_bindgen]",)
-        }
+        // A sync `&self` or `&mut self` method may return `&[T]` or `&str` borrowed from `self`.
+        // Its ABI is taken while `self` is still borrowed, and the generated JS copies the data
+        // out of Wasm memory before it returns, so no other Rust code runs in between. This is
+        // the static-lifetime spelling of the return type, for the ABI and the descriptor.
+        // A `jspi` export's JS awaits the call before it reads the return, so other JS may
+        // change or free `self` first: it is deferred, as an `async` export is.
+        let deferred = self.function.r#async || self.function.jspi || self.start.is_start();
+        let borrowed_ret = match syn_ret {
+            syn::Type::Reference(reference) => Some(borrowed_return_type(
+                syn_ret,
+                reference,
+                self.method_self.as_ref(),
+                deferred,
+            )?),
+            // Unwrap `Type::Group` (e.g. a `macro_rules!` `$ty:ty`) and `Type::Paren`
+            // only when the inner reference is a valid borrowed return, so existing
+            // wrapped `&'static` returns keep compiling.
+            _ => match unwrap_nested_types(syn_ret) {
+                syn::Type::Reference(reference) => {
+                    borrowed_return_type(syn_ret, reference, self.method_self.as_ref(), deferred)
+                        .ok()
+                }
+                _ => None,
+            },
+        };
 
         // `#[wasm_bindgen(jspi, experimental_tokio)]`: the export is a
         // promising activation that runs the future to completion with
@@ -1251,6 +1266,12 @@ impl TryToTokens for ast::Export {
                 quote! { () },
                 quote! { <#syn_ret as #wasm_bindgen::__rt::Start>::start(#ret) },
             )
+        } else if let Some(static_ret) = &borrowed_ret {
+            (
+                quote! { #static_ret },
+                quote! { #static_ret },
+                quote! { <#syn_ret as #wasm_bindgen::convert::ReturnWasmAbi>::return_abi(#ret) },
+            )
         } else {
             (quote! { #syn_ret }, quote! { #syn_ret }, quote! { #ret })
         };
@@ -1259,8 +1280,15 @@ impl TryToTokens for ast::Export {
         // so a borrow is taken when JS calls it, and the future rejects its
         // promise with a rejected argument.
         let rejects = self.function.r#async && !parked && !self.start.is_start();
+        let arg_scope = if rejects {
+            ArgScope::Async
+        } else if borrowed_ret.is_some() {
+            ArgScope::BorrowedSelf
+        } else {
+            ArgScope::Sync
+        };
         let (conversions, bindings) =
-            convert_args(wasm_bindgen, &arg_conversions, rejects, |msg| {
+            convert_args(wasm_bindgen, &arg_conversions, arg_scope, |msg| {
                 if rejects {
                     quote! {
                         return #wasm_bindgen::__rt::core::result::Result::Err(
@@ -1276,12 +1304,47 @@ impl TryToTokens for ast::Export {
         } else {
             conversions.clone()
         };
-        let mut call = quote! {
-            {
-                #local_conversions
-                #bindings
-                let #ret = #receiver(#(#converted_arguments),*);
-                #ret_expr
+        let mut call = if borrowed_ret.is_some() {
+            let split_me = match self.method_self {
+                Some(ast::MethodSelf::RefShared) => {
+                    quote! { #wasm_bindgen::__rt::RcRef::split_borrowed(&__wbg_me) }
+                }
+                Some(ast::MethodSelf::RefMutable) => {
+                    quote! { #wasm_bindgen::__rt::RcRefMut::split_borrowed_mut(&mut __wbg_me) }
+                }
+                _ => unreachable!(),
+            };
+            // Drop all non-`self` argument anchors (e.g. `MutSlice`, whose `Drop`
+            // writes back into JS, or another borrow of `self`) while `__wbg_me`
+            // still holds the `WasmRefCell` guard. Then check that another strong
+            // `Rc` owner (JS's handle or an enclosing call) still keeps `self`
+            // alive after `__wbg_me` drops: if JS freed or consumed `self` during
+            // the call or an argument destructor, dropping `__wbg_me` would free
+            // the memory `#ret` points into before JS copies it.
+            quote! {
+                {
+                    #local_conversions
+                    let (me, __wbg_rc) = #split_me;
+                    let #ret = {
+                        #bindings
+                        #receiver(#(#converted_arguments),*)
+                    };
+                    if #wasm_bindgen::__rt::alloc::rc::Rc::strong_count(__wbg_rc) > 1 {
+                        #ret_expr
+                    } else {
+                        #wasm_bindgen::__rt::core::mem::drop(__wbg_me);
+                        #wasm_bindgen::throw_str(#wasm_bindgen::__rt::OWNERSHIP_ERROR)
+                    }
+                }
+            }
+        } else {
+            quote! {
+                {
+                    #local_conversions
+                    #bindings
+                    let #ret = #receiver(#(#converted_arguments),*);
+                    #ret_expr
+                }
             }
         };
 
@@ -1382,10 +1445,27 @@ impl TryToTokens for ast::Export {
         }
 
         let projection = quote! { <#ret_ty as #wasm_bindgen::convert::ReturnWasmAbi> };
-        let convert_ret = quote! { #projection::return_abi(#ret).into() };
-        let describe_ret = quote! {
-            <#ret_ty as WasmDescribe>::describe();
-            <#inner_ret_ty as WasmDescribe>::describe();
+        let convert_ret = if borrowed_ret.is_some() {
+            // The call already converted the borrow, inside the scope that holds `self`.
+            quote! { #ret.into() }
+        } else {
+            quote! { #projection::return_abi(#ret).into() }
+        };
+        let describe_ret = if borrowed_ret.is_some() {
+            // A borrowed return points into `self`, which Rust may change or free on its next
+            // call, so mark it `slice = copy`. Non-explicit `SEQ_MODE_COPY` applies only to
+            // typed slices; `&str`, handle slices and encoded slices ignore it and already build
+            // a fresh JS value.
+            let copy = shared::tys::SEQ_MODE_COPY;
+            quote! {
+                <#wasm_bindgen::describe::WasmDescribeSeqMode<#ret_ty, #copy> as WasmDescribe>::describe();
+                <#wasm_bindgen::describe::WasmDescribeSeqMode<#inner_ret_ty, #copy> as WasmDescribe>::describe();
+            }
+        } else {
+            quote! {
+                <#ret_ty as WasmDescribe>::describe();
+                <#inner_ret_ty as WasmDescribe>::describe();
+            }
         };
         let nargs = self.function.arguments.len() as u32;
         let attrs = self
@@ -1542,18 +1622,86 @@ enum ArgDeref {
     Mut(TokenStream),
 }
 
+fn unwrap_nested_types(ty: &syn::Type) -> &syn::Type {
+    match ty {
+        syn::Type::Group(syn::TypeGroup { elem, .. })
+        | syn::Type::Paren(syn::TypeParen { elem, .. }) => unwrap_nested_types(elem),
+        _ => ty,
+    }
+}
+
+/// The `'static` spelling of a borrowed export return, or an error when the borrow could
+/// outlive the call: only a sync, non-`jspi` `&self` or `&mut self` method may return a shared
+/// `&[T]` or `&str`, and its lifetime must be elided, so it borrows from `self` and never from
+/// an argument the export frees before JS reads the data.
+fn borrowed_return_type(
+    ty: &syn::Type,
+    reference: &syn::TypeReference,
+    method_self: Option<&ast::MethodSelf>,
+    deferred: bool,
+) -> Result<syn::Type, Diagnostic> {
+    let by_ref_self = matches!(
+        method_self,
+        Some(ast::MethodSelf::RefShared | ast::MethodSelf::RefMutable)
+    );
+    let elided = match &reference.lifetime {
+        Some(lifetime) => lifetime.ident == "_",
+        None => true,
+    };
+    let elem = unwrap_nested_types(&reference.elem);
+    let shape = match elem {
+        syn::Type::Slice(_) => true,
+        syn::Type::Path(path) => path.qself.is_none() && path.path.is_ident("str"),
+        _ => false,
+    };
+    if !by_ref_self || deferred || !elided || reference.mutability.is_some() || !shape {
+        bail_span!(
+            ty,
+            "cannot return a borrowed ref with #[wasm_bindgen]; only a sync, non-`jspi` \
+             `&self` or `&mut self` method may return `&[T]` or `&str`, with an elided lifetime",
+        )
+    }
+    // Elided lifetimes inside the element, as in `&[&str]`, also borrow from `self`.
+    struct StaticizeElided;
+    impl VisitMut for StaticizeElided {
+        fn visit_type_reference_mut(&mut self, reference: &mut syn::TypeReference) {
+            if reference.lifetime.is_none() {
+                reference.lifetime = Some(syn::Lifetime::new("'static", Span::call_site()));
+            }
+            visit_mut::visit_type_reference_mut(self, reference);
+        }
+        fn visit_lifetime_mut(&mut self, lifetime: &mut syn::Lifetime) {
+            if lifetime.ident == "_" {
+                *lifetime = syn::Lifetime::new("'static", lifetime.span());
+            }
+        }
+    }
+    let mut ty: syn::Type = parse_quote! { &'static #elem };
+    StaticizeElided.visit_type_mut(&mut ty);
+    Ok(ty)
+}
+
+enum ArgScope {
+    Sync,
+    Async,
+    BorrowedSelf,
+}
+
 /// A throw runs no destructors, so no argument may throw while an earlier one
 /// is held. Every argument is converted with its fallible form first, then on
 /// any error the converted ones are dropped in reverse order and `on_error`
 /// raises the first error's message.
 ///
 /// Returns the conversions, and separately the bindings of the converted
-/// arguments that the call itself takes. When `deferred`, the bindings raise
-/// the error instead, so an `async` export's future can reject with it.
+/// arguments that the call itself takes. Under `ArgScope::Async`, the bindings
+/// raise the error instead so an `async` export's future can reject with it.
+/// Under `ArgScope::BorrowedSelf`, `self` is bound as `__wbg_me` in the outer
+/// scope and the remaining anchors are packed into `__wbg_rest` for the call's
+/// inner block to unpack and drop before taking the return ABI.
 fn convert_args(
     wasm_bindgen: &syn::Path,
     args: &[ArgConversion],
-    deferred: bool,
+    scope: ArgScope,
     on_error: impl FnOnce(TokenStream) -> TokenStream,
 ) -> (TokenStream, TokenStream) {
     if args.is_empty() {
@@ -1587,39 +1735,89 @@ fn convert_args(
         #(#checks)*
         #(let #idents = unsafe { #try_froms };)*
     };
-    if deferred {
-        let raise = on_error(quote! { msg });
-        let conversions = quote! {
-            #converted
-            let __wbg_args = match (#(#idents,)*) {
-                (#(#result::Ok(#idents),)*) => #result::Ok((#(#idents,)*)),
-                (#(#idents,)*) => {
-                    #(let #rev = #rev.err();)*
-                    #result::Err(#msg)
+    match scope {
+        ArgScope::Async => {
+            let raise = on_error(quote! { msg });
+            let conversions = quote! {
+                #converted
+                let __wbg_args = match (#(#idents,)*) {
+                    (#(#result::Ok(#idents),)*) => #result::Ok((#(#idents,)*)),
+                    (#(#idents,)*) => {
+                        #(let #rev = #rev.err();)*
+                        #result::Err(#msg)
+                    }
+                };
+            };
+            let bindings = quote! {
+                let (#(#pats,)*) = match __wbg_args {
+                    #result::Ok(args) => args,
+                    #result::Err(msg) => #raise,
+                };
+                #(#derefs)*
+            };
+            (conversions, bindings)
+        }
+        ArgScope::BorrowedSelf => {
+            let raise = on_error(msg);
+            let rest_pats = args[1..].iter().map(|arg| {
+                let ident = &arg.ident;
+                match arg.deref {
+                    Some(ArgDeref::Mut(_)) => quote! { mut #ident },
+                    _ => quote! { #ident },
                 }
-            };
-        };
-        let bindings = quote! {
-            let (#(#pats,)*) = match __wbg_args {
-                #result::Ok(args) => args,
-                #result::Err(msg) => #raise,
-            };
-            #(#derefs)*
-        };
-        (conversions, bindings)
-    } else {
-        let raise = on_error(msg);
-        let conversions = quote! {
-            #converted
-            let (#(#pats,)*) = match (#(#idents,)*) {
-                (#(#result::Ok(#idents),)*) => (#(#idents,)*),
-                (#(#idents,)*) => {
-                    #(let #rev = #rev.err();)*
-                    #raise
+            });
+            let rest_derefs = args[1..].iter().filter_map(|arg| {
+                let ident = &arg.ident;
+                match &arg.deref {
+                    Some(ArgDeref::Shared(expr) | ArgDeref::Mut(expr)) => {
+                        Some(quote! { let #ident = #expr; })
+                    }
+                    None => None,
                 }
+            });
+            let me_pat = match args[0].deref {
+                Some(ArgDeref::Mut(_)) => quote! { mut __wbg_me },
+                _ => quote! { __wbg_me },
             };
-        };
-        (conversions, quote! { #(#derefs)* })
+            let (ok_pat, ok_val, unpack) = if rest.is_empty() {
+                (quote! { #me_pat }, quote! { #first }, TokenStream::new())
+            } else {
+                (
+                    quote! { (#me_pat, __wbg_rest) },
+                    quote! { (#first, (#(#rest,)*)) },
+                    quote! { let (#(#rest_pats,)*) = __wbg_rest; },
+                )
+            };
+            let conversions = quote! {
+                #converted
+                let #ok_pat = match (#(#idents,)*) {
+                    (#(#result::Ok(#idents),)*) => #ok_val,
+                    (#(#idents,)*) => {
+                        #(let #rev = #rev.err();)*
+                        #raise
+                    }
+                };
+            };
+            let bindings = quote! {
+                #unpack
+                #(#rest_derefs)*
+            };
+            (conversions, bindings)
+        }
+        ArgScope::Sync => {
+            let raise = on_error(msg);
+            let conversions = quote! {
+                #converted
+                let (#(#pats,)*) = match (#(#idents,)*) {
+                    (#(#result::Ok(#idents),)*) => (#(#idents,)*),
+                    (#(#idents,)*) => {
+                        #(let #rev = #rev.err();)*
+                        #raise
+                    }
+                };
+            };
+            (conversions, quote! { #(#derefs)* })
+        }
     }
 }
 

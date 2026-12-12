@@ -10,6 +10,10 @@
 > parameter of an exported function only accepts a `TypedArray`, since the
 > results are copied back into its buffer.
 
+> **Note:** A `&self` or `&mut self` method of an exported Rust type can
+> [return a `&T` borrowed from `self`](./exported-rust-types.md#returning-borrowed-data).
+> JavaScript gets a copy, not a view.
+
 > **Note:** Numeric `MaybeUninit<T>` can always be assumed to be initialized
 > upon transmission from Rust to JS and vice-versa. However, uninitialized
 > values coming from Rust might contain unspecified values.

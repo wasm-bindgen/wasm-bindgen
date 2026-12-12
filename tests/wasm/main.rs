@@ -27,6 +27,7 @@ pub mod async_abi_returns;
 pub mod async_import;
 pub mod async_vecs;
 pub mod bigint;
+pub mod borrowed_returns;
 pub mod char;
 pub mod classes;
 pub mod closures;
