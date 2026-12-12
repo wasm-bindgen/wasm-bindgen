@@ -2052,7 +2052,7 @@ impl<'a> Context<'a> {
             variant_values: string_enum
                 .variant_values
                 .iter()
-                .map(|v| v.to_string())
+                .map(enum_literal_js)
                 .collect(),
             generate_typescript: string_enum.generate_typescript,
             private: string_enum.private,
@@ -2083,11 +2083,9 @@ impl<'a> Context<'a> {
 
         let mut variants = Vec::new();
 
-        // Add all string variants as pre-rendered literals.
-        for string_variant in dynamic_union.variant_strings.iter() {
-            variants.push(AuxDynamicUnionVariant::Literal(format!(
-                "\"{string_variant}\""
-            )));
+        // Add all literal variants pre-rendered.
+        for literal in dynamic_union.variant_literals.iter() {
+            variants.push(AuxDynamicUnionVariant::Literal(enum_literal_js(literal)));
         }
 
         // Add all type variants by looking up their descriptors. Defer the
@@ -3125,6 +3123,16 @@ fn verify_schema_matches(data: &[u8]) -> Result<Option<&str>, Error> {
         None => bad!(),
     };
     Ok(Some(their_version))
+}
+
+/// The literal of an enum's unit variant as it is written in JS and
+/// TypeScript.
+fn enum_literal_js(literal: &decode::EnumLiteral<'_>) -> String {
+    match literal {
+        decode::EnumLiteral::String(s) => format!("\"{s}\""),
+        decode::EnumLiteral::Boolean(b) => b.to_string(),
+        decode::EnumLiteral::Number(n) => n.to_string(),
+    }
 }
 
 fn concatenate_comments(comments: &[&str]) -> String {

@@ -7025,11 +7025,7 @@ if (require('worker_threads').isMainThread) {{
     }
 
     fn generate_string_enum(&mut self, string_enum: &AuxStringEnum) -> Result<(), Error> {
-        let variants: Vec<_> = string_enum
-            .variant_values
-            .iter()
-            .map(|v| format!("\"{v}\""))
-            .collect();
+        let variants = &string_enum.variant_values;
 
         if string_enum.generate_typescript
             && self

@@ -30,3 +30,20 @@ test("function calls", () => {
   fn_expects_enum_vec([wbg.Foo.B]);
   expect(fn_returns_enum_vec()).toStrictEqual([wbg.Foo.A]);
 });
+
+test("boolean and number literals", () => {
+  const literals: (true | "x" | 0 | -1)[] = [true, "x", 0, -1];
+  const fn_echoes_literal: (_: wbg.Literal) => wbg.Literal = wbg.fn_echoes_literal;
+  const fn_echoes_option_literal: (_?: wbg.Literal | null) => wbg.Literal | undefined =
+    wbg.fn_echoes_option_literal;
+
+  for (const literal of literals) {
+    expect(fn_echoes_literal(literal)).toStrictEqual(literal);
+    expect(fn_echoes_option_literal(literal)).toStrictEqual(literal);
+  }
+  expect(fn_echoes_option_literal(undefined)).toBeUndefined();
+
+  // @ts-expect-error
+  const no_literal: wbg.Literal = false;
+  expect(fn_echoes_literal(no_literal)).toBeUndefined();
+});

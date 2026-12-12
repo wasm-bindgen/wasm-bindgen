@@ -20,14 +20,14 @@ pub enum D {
 
 #[wasm_bindgen]
 pub enum E {
-    A = 1,
-    B = "foo",
+    A = "foo",
+    B = 1 + 3,
 }
 
 #[wasm_bindgen]
 pub enum F {
-    A = "foo",
-    B = 1,
+    A = true,
+    B = -"b",
 }
 
 #[wasm_bindgen]
@@ -95,6 +95,48 @@ pub enum O {
 pub enum P {
     Bare,
     Tuple(u32),
+}
+
+// A literal names one variant.
+#[wasm_bindgen]
+pub enum Q {
+    A = true,
+    B = "b",
+    C = true,
+}
+
+#[wasm_bindgen]
+pub enum R {
+    A = "a",
+    B = 1,
+    C = 1.0,
+}
+
+#[wasm_bindgen]
+pub enum S {
+    A = false,
+    B = -0,
+    C = 0,
+    D(u32),
+}
+
+#[wasm_bindgen]
+pub enum T {
+    A = "a",
+    B = 9007199254740992, // 2 ** 53
+}
+
+#[wasm_bindgen]
+pub enum U {
+    A = true,
+    B = 1e999,
+}
+
+// Numbers alone are a C-style enum, which a float is no discriminant of.
+#[wasm_bindgen]
+pub enum V {
+    A = 1,
+    B = 0.5,
 }
 
 fn main() {}
