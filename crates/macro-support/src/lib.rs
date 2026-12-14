@@ -199,6 +199,7 @@ struct ClassMarker {
     class: syn::Ident,
     js_class: String,
     js_namespace: Option<Vec<String>>,
+    trusted: bool,
     wasm_bindgen: syn::Path,
     wasm_bindgen_futures: syn::Path,
     js_sys: syn::Path,
@@ -215,6 +216,7 @@ impl Parse for ClassMarker {
             .unwrap_or(js_class);
 
         let mut js_namespace: Option<Vec<String>> = None;
+        let mut trusted = false;
         let mut wasm_bindgen = None;
         let mut wasm_bindgen_futures = None;
         let mut js_sys = None;
@@ -263,10 +265,12 @@ impl Parse for ClassMarker {
 
                     input.parse::<Token![=]>()?;
                     js_sys = Some(input.parse::<syn::Path>()?);
+                } else if ident == "trusted" {
+                    trusted = true;
                 } else {
                     return Err(syn::Error::new(
                         ident.span(),
-                        "expected `js_namespace`, `wasm_bindgen`, `wasm_bindgen_futures`, or `js_sys`",
+                        "expected `js_namespace`, `trusted`, `wasm_bindgen`, `wasm_bindgen_futures`, or `js_sys`",
                     ));
                 }
             } else {
@@ -278,6 +282,7 @@ impl Parse for ClassMarker {
             class,
             js_class,
             js_namespace,
+            trusted,
             wasm_bindgen: wasm_bindgen.unwrap_or_else(|| syn::parse_quote! { wasm_bindgen }),
             wasm_bindgen_futures: wasm_bindgen_futures
                 .unwrap_or_else(|| syn::parse_quote! { wasm_bindgen_futures }),

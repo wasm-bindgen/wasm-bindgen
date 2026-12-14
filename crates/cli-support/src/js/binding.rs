@@ -40,6 +40,8 @@ pub struct Builder<'a, 'b> {
     /// Whether this invokes a closure, whose first two arguments are the
     /// closure's state from the glue rather than values from user JS.
     closure_invoke: bool,
+    /// Whether JS values crossing into Wasm through this adapter are trusted.
+    trusted: bool,
     /// Whether or not we're catching exceptions from the main function
     /// invocation. Currently only used for imports.
     catch: bool,
@@ -86,6 +88,8 @@ pub struct JsBuilder<'a, 'b> {
     /// The Wasm interface types "stack". Expressions that aren't pure are
     /// bound in the `prelude` and pushed as locals.
     stack: Vec<Value>,
+    /// Whether JS values crossing into Wasm through this adapter are trusted.
+    trusted: bool,
     /// Whether Rust gives the function a sequence whose values' glue may
     /// throw. Every buffer given with it is then freed in the `finally`,
     /// which doesn't depend on which argument's glue threw.
@@ -398,6 +402,7 @@ impl<'a, 'b> Builder<'a, 'b> {
             method_class: None,
             classless_this: false,
             closure_invoke: false,
+            trusted: false,
             catch: false,
         }
     }
@@ -419,6 +424,10 @@ impl<'a, 'b> Builder<'a, 'b> {
 
     pub fn closure_invoke(&mut self) {
         self.closure_invoke = true;
+    }
+
+    pub fn trusted(&mut self, trusted: bool) {
+        self.trusted = trusted;
     }
 
     pub fn constructor(&mut self, class: &str) {
@@ -578,6 +587,7 @@ impl<'a, 'b> Builder<'a, 'b> {
             consumes_self_subclass_guard: consumes_self_subclass_guard.as_deref(),
             method_class: self.method_class.as_deref(),
             closure_invoke: self.closure_invoke,
+            trusted: self.trusted,
             constructor: &self.constructor,
             adapter,
             instructions,
@@ -993,6 +1003,7 @@ struct BodyParams<'p> {
     consumes_self_subclass_guard: Option<&'p str>,
     method_class: Option<&'p str>,
     closure_invoke: bool,
+    trusted: bool,
     constructor: &'p Option<String>,
     adapter: &'p Adapter,
     instructions: &'p [InstructionData],
@@ -1010,6 +1021,7 @@ impl<'p> BodyParams<'p> {
         'p: 'a,
     {
         let mut js = JsBuilder::new(cx, self.debug_name);
+        js.trusted = self.trusted;
         js.defers_given = self.instructions.iter().any(|i| match &i.instr {
             Instruction::VectorLoad { kind, .. } | Instruction::OptionVectorLoad { kind, .. } => {
                 kind.is_handles()
@@ -1032,7 +1044,7 @@ impl<'p> BodyParams<'p> {
                     ",
                 );
             }
-            if js.cx.config.debug {
+            if js.check_moved_pre_call() {
                 js.prelude(
                     "if (this.__wbg_ptr == 0) throw new Error('Attempt to use a moved value');",
                 );
@@ -1136,6 +1148,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             guard: None,
             prelude: Vec::new(),
             stack: Vec::new(),
+            trusted: false,
             defers_given: false,
         }
     }
@@ -1637,10 +1650,23 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         self.check_again(again);
     }
 
+    /// Whether JS-to-Wasm type checks run for this adapter. Currently tracks
+    /// `--debug` while trust metadata is wired up; the release-mode switch
+    /// flips this to `!self.trusted || self.cx.config.debug`.
+    fn validate_args(&self) -> bool {
+        let _ = self.trusted;
+        self.cx.config.debug
+    }
+
+    /// Whether pre-call moved-value checks run in JS for this adapter.
+    fn check_moved_pre_call(&self) -> bool {
+        self.cx.config.debug
+    }
+
     /// The check a debug build's string encoder makes, ahead of anything
     /// being taken.
     fn assert_string(&mut self, arg: &str, kind: Option<OptionKind>) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         let some = match kind {
@@ -1653,7 +1679,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     fn assert_number(&mut self, arg: &str) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         self.cx.expose_assert_num();
@@ -1661,7 +1687,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     fn assert_bigint(&mut self, arg: &str) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         self.cx.expose_assert_bigint();
@@ -1669,7 +1695,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     fn assert_bool(&mut self, arg: &str) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         self.cx.expose_assert_bool();
@@ -1743,7 +1769,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     fn assert_optional_number(&mut self, arg: &str, kind: OptionKind) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         let some = self.is_some(arg, kind);
@@ -1762,7 +1788,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     fn assert_optional_bigint(&mut self, arg: &str, kind: OptionKind) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         let some = self.is_some(arg, kind);
@@ -1771,7 +1797,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     fn assert_optional_bool(&mut self, arg: &str, kind: OptionKind) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         let some = self.is_some(arg, kind);
@@ -1783,7 +1809,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     /// `ArrayBuffer` or a string, would otherwise be copied into Wasm as an
     /// empty or zeroed vector.
     fn assert_array_like(&mut self, arg: &str, kind: &VectorKind) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         let assert = self.array_like_assert(arg, kind);
@@ -1809,7 +1835,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         kind: &VectorKind,
         option_kind: OptionKind,
     ) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         let some = self.is_some(arg, option_kind);
@@ -1821,7 +1847,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     /// array as raw bytes, so it needs the same element size and the same
     /// integer or float kind.
     fn assert_typed_array(&mut self, arg: &str, kind: &VectorKind) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         self.cx.expose_assert_typed_array();
@@ -1842,7 +1868,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     /// the same instance has no pointer from then. A borrowed one reaches
     /// Rust as null.
     fn moved_again(&self, arg: &str, some: Option<&str>) -> Option<String> {
-        if !self.cx.config.debug {
+        if !self.check_moved_pre_call() {
             return None;
         }
         let moved = moved_assert(arg);
@@ -1865,7 +1891,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             )
             .unwrap();
         }
-        if self.cx.config.debug {
+        if self.check_moved_pre_call() {
             // Debug mode only checks for moved values
             assert.push_str(&moved_assert(arg));
         }

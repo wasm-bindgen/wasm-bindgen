@@ -5,6 +5,11 @@
 
 ### Added
 
+* Added `#[wasm_bindgen(trusted)]` and `#[wasm_bindgen(untrusted)]` attributes
+  on `extern` blocks, imports, exports, and `impl` blocks/methods to control
+  JS-to-Wasm validation trust boundaries.
+  [#5520](https://github.com/wasm-bindgen/wasm-bindgen/pull/5520)
+
 * `wasm_bindgen::handler::set_on_abort` now fires on Emscripten: the generated
   glue hooks `Module.onAbort` at startup (wrapping an embedder-provided one,
   which still runs afterwards) and calls the registered handler from it on

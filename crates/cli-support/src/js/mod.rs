@@ -5482,7 +5482,9 @@ if (require('worker_threads').isMainThread) {{
         }
         // Construct a JS shim builder, and configure it based on the kind of
         // export that we're generating.
+        let trusted = self.aux.trusted_adapters.contains(&id);
         let mut builder = binding::Builder::new(self);
+        builder.trusted(trusted);
         builder.log_error(match kind {
             ContextAdapterKind::Export(_) | ContextAdapterKind::Adapter => false,
             ContextAdapterKind::Import(_) => builder.cx.config.debug,
