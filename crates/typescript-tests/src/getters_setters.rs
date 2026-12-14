@@ -123,3 +123,18 @@ impl ColorWithReadonly {
         Self { r, b, g, a: 0 }
     }
 }
+
+#[wasm_bindgen(readonly)]
+pub struct ColorWithStructReadonly {
+    pub r: f64,
+    pub g: f64,
+    pub b: f64,
+}
+
+#[wasm_bindgen]
+impl ColorWithStructReadonly {
+    #[wasm_bindgen(constructor)]
+    pub fn new(r: f64, g: f64, b: f64) -> ColorWithStructReadonly {
+        Self { r, g, b }
+    }
+}
