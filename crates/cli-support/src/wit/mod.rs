@@ -596,7 +596,7 @@ impl<'a> Context<'a> {
                 // check.
                 self.resolve_descriptor_function(&mut signature)?;
                 let sig_comment = match &key {
-                    GenericImportKey::Cast => {
+                    GenericImportKey::Cast { trusted } => {
                         // `wbg_cast` is a one-argument identity function, but this
                         // is a property of the *data*, not of the type: the `Cast`
                         // variant is chosen purely because the wire carried a
@@ -612,7 +612,11 @@ impl<'a> Context<'a> {
                                 signature.arguments.len()
                             );
                         };
-                        format!("{arg:?} -> {:?}", signature.ret)
+                        if *trusted {
+                            format!("{arg:?} -> {:?}", signature.ret)
+                        } else {
+                            format!("untrusted {arg:?} -> {:?}", signature.ret)
+                        }
                     }
                     GenericImportKey::Shim(shim) => {
                         format!("{shim}: {:?} -> {:?}", signature.arguments, signature.ret)
@@ -651,7 +655,8 @@ impl<'a> Context<'a> {
             |d: &Descriptor| matches!(d, Descriptor::Externref | Descriptor::NamedExternref(_));
         let mut folded_funcs = HashMap::new();
         sorted.retain(|(_, key, signature, orig_func_ids)| {
-            if *key != GenericImportKey::Cast || !is_owned_externref(&signature.ret) {
+            if !matches!(key, GenericImportKey::Cast { .. }) || !is_owned_externref(&signature.ret)
+            {
                 return true;
             }
             let from_unit = match &signature.arguments[..] {
@@ -713,19 +718,19 @@ impl<'a> Context<'a> {
             self.generic_import_display_names.insert(
                 import_id,
                 match &key {
-                    GenericImportKey::Cast => format!("cast {sig_comment}"),
+                    GenericImportKey::Cast { .. } => format!("cast {sig_comment}"),
                     GenericImportKey::Shim(shim) => shim.clone(),
                 },
             );
 
             match key {
-                GenericImportKey::Cast => {
+                GenericImportKey::Cast { trusted } => {
                     // Identity adapter, no AST metadata required.
                     let id = self.import_adapter(
                         import_id,
                         signature,
                         AdapterJsImportKind::Normal,
-                        true,
+                        trusted,
                     )?;
                     self.aux
                         .import_map

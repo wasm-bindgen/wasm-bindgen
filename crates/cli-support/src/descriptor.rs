@@ -20,7 +20,7 @@ pub enum GenericImportKey {
     /// A [`wbg_cast`](wasm_bindgen::__rt::wbg_cast) identity adapter. Needs no
     /// AST metadata: it is bound as JS that returns its single argument
     /// unchanged.
-    Cast,
+    Cast { trusted: bool },
     /// A `#[wasm_bindgen(experimental_generic_mono)]` import. The string is the shim key
     /// identifying which generic-import AST entry supplies the JS binding
     /// metadata (name, kind, namespace, catch, ...).
@@ -174,6 +174,7 @@ pub struct Closure {
     pub owned: bool,
     pub function: Function,
     pub mutable: bool,
+    pub trusted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -213,7 +214,9 @@ impl Descriptor {
         let descriptor = Descriptor::_decode(&mut data, false);
         assert!(data.is_empty(), "remaining data {data:?}");
         let key = if key.is_empty() {
-            GenericImportKey::Cast
+            GenericImportKey::Cast { trusted: true }
+        } else if key == "!" {
+            GenericImportKey::Cast { trusted: false }
         } else {
             GenericImportKey::Shim(key)
         };
@@ -555,7 +558,7 @@ fn get_string(data: &mut &[u32]) -> String {
 
 impl Closure {
     fn decode(data: &mut &[u32]) -> Closure {
-        let [owned, mutable] = std::array::from_fn(|_| match get(data) {
+        let [owned, mutable, trusted] = std::array::from_fn(|_| match get(data) {
             0 => false,
             1 => true,
             other => panic!("expected bool value, got {other}"),
@@ -564,6 +567,7 @@ impl Closure {
         Closure {
             owned,
             mutable,
+            trusted,
             function: Function::decode(data),
         }
     }

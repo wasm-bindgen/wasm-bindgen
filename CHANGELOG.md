@@ -5,6 +5,16 @@
 
 ### Added
 
+* Added `unsafe fn JsFuture::from_trusted` so trusted `async` imports can skip
+  release JS validation on fulfilled values, and propagated import trust into
+  JSPI `suspending` casts.
+  [#5522](https://github.com/wasm-bindgen/wasm-bindgen/pull/5522)
+
+* Added `unsafe` `*_trusted` constructors on `Closure` and `ScopedClosure`
+  so closures passed to trusted JS APIs can opt out of release-mode argument
+  validation.
+  [#5522](https://github.com/wasm-bindgen/wasm-bindgen/pull/5522)
+
 * Added `#[wasm_bindgen(trusted)]` and `#[wasm_bindgen(untrusted)]` attributes
   on `extern` blocks, imports, exports, and `impl` blocks/methods to control
   JS-to-Wasm validation trust boundaries.
@@ -165,6 +175,11 @@
   [#5468](https://github.com/wasm-bindgen/wasm-bindgen/pull/5468)
 
 ### Fixed
+
+* `JsFuture` now attaches rejection handling via `.then(..).catch(..)` so JS
+  validation errors thrown while converting a fulfilled value settle the future
+  as `Err` instead of leaving it pending forever.
+  [#5522](https://github.com/wasm-bindgen/wasm-bindgen/pull/5522)
 
 * Dropping a pending `JsFuture` now releases the waker it was last polled
   with. The promise's callbacks keep the future's state alive until the

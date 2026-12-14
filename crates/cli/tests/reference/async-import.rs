@@ -23,6 +23,11 @@ extern "C" {
     // return is still just the promise handle.
     #[wasm_bindgen(catch)]
     async fn async_catch() -> Result<u32, JsValue>;
+
+    // `untrusted`: uses `JsFuture::from` (untrusted resolve closure) instead
+    // of `JsFuture::from_trusted`.
+    #[wasm_bindgen(untrusted)]
+    async fn async_untrusted_number() -> u32;
 }
 
 #[wasm_bindgen]
@@ -32,5 +37,6 @@ pub async fn exported() -> Result<(), JsValue> {
     let _ = async_handle().await;
     async_unit().await;
     let _ = async_catch().await?;
+    let _ = async_untrusted_number().await;
     Ok(())
 }

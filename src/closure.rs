@@ -280,6 +280,20 @@ where
         Self::own(t)
     }
 
+    /// Like [`new`](Self::new), but marks the closure as trusted so JS
+    /// argument validation is skipped in release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn new_trusted<F>(t: F) -> Self
+    where
+        F: IntoWasmClosure<T> + MaybeUnwindSafe + 'static,
+    {
+        unsafe { Self::own_trusted(t) }
+    }
+
     /// Creates a new static owned `ScopedClosure<'static, T>` from the provided
     /// Rust function, with panic unwind support.
     ///
@@ -298,7 +312,21 @@ where
     where
         F: IntoWasmClosure<T> + MaybeUnwindSafe + 'static,
     {
-        Self::wrap_maybe_aborting::<true>(Box::new(t))
+        Self::wrap_maybe_aborting::<true, false>(Box::new(t))
+    }
+
+    /// Like [`own`](Self::own), but marks the closure as trusted so JS
+    /// argument validation is skipped in release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn own_trusted<F>(t: F) -> Self
+    where
+        F: IntoWasmClosure<T> + MaybeUnwindSafe + 'static,
+    {
+        Self::wrap_maybe_aborting::<true, true>(Box::new(t))
     }
 
     /// Creates a new owned `'static` closure that aborts on panic.
@@ -319,7 +347,21 @@ where
     where
         F: IntoWasmClosure<T> + 'static,
     {
-        Self::wrap_maybe_aborting::<false>(Box::new(t))
+        Self::wrap_maybe_aborting::<false, false>(Box::new(t))
+    }
+
+    /// Like [`own_aborting`](Self::own_aborting), but marks the closure as
+    /// trusted so JS argument validation is skipped in release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn own_aborting_trusted<F>(t: F) -> Self
+    where
+        F: IntoWasmClosure<T> + 'static,
+    {
+        Self::wrap_maybe_aborting::<false, true>(Box::new(t))
     }
 
     /// Creates a new static owned `ScopedClosure<'static, T>` from the provided
@@ -338,7 +380,22 @@ where
     where
         F: IntoWasmClosure<T> + 'static,
     {
-        Self::wrap_maybe_aborting::<true>(Box::new(t))
+        Self::wrap_maybe_aborting::<true, false>(Box::new(t))
+    }
+
+    /// Like [`own_assert_unwind_safe`](Self::own_assert_unwind_safe), but
+    /// marks the closure as trusted so JS argument validation is skipped in
+    /// release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn own_assert_unwind_safe_trusted<F>(t: F) -> Self
+    where
+        F: IntoWasmClosure<T> + 'static,
+    {
+        Self::wrap_maybe_aborting::<true, true>(Box::new(t))
     }
 
     /// A more direct version of `Closure::new` which creates a `Closure` from
@@ -352,7 +409,21 @@ where
     where
         F: IntoWasmClosure<T> + ?Sized + MaybeUnwindSafe,
     {
-        Self::wrap_maybe_aborting::<true>(data)
+        Self::wrap_maybe_aborting::<true, false>(data)
+    }
+
+    /// Like [`wrap`](Self::wrap), but marks the closure as trusted so JS
+    /// argument validation is skipped in release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn wrap_trusted<F>(data: Box<F>) -> Self
+    where
+        F: IntoWasmClosure<T> + ?Sized + MaybeUnwindSafe,
+    {
+        Self::wrap_maybe_aborting::<true, true>(data)
     }
 
     /// A more direct version of `Closure::new` which creates a `Closure` from
@@ -363,7 +434,21 @@ where
     where
         F: IntoWasmClosure<T> + ?Sized,
     {
-        Self::wrap_maybe_aborting::<false>(data)
+        Self::wrap_maybe_aborting::<false, false>(data)
+    }
+
+    /// Like [`wrap_aborting`](Self::wrap_aborting), but marks the closure as
+    /// trusted so JS argument validation is skipped in release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn wrap_aborting_trusted<F>(data: Box<F>) -> Self
+    where
+        F: IntoWasmClosure<T> + ?Sized,
+    {
+        Self::wrap_maybe_aborting::<false, true>(data)
     }
 
     /// A more direct version of `Closure::new` which creates a `Closure` from
@@ -377,14 +462,29 @@ where
     where
         F: IntoWasmClosure<T> + ?Sized,
     {
-        Self::wrap_maybe_aborting::<true>(data)
+        Self::wrap_maybe_aborting::<true, false>(data)
     }
 
-    fn wrap_maybe_aborting<const UNWIND_SAFE: bool>(
+    /// Like [`wrap_assert_unwind_safe`](Self::wrap_assert_unwind_safe), but
+    /// marks the closure as trusted so JS argument validation is skipped in
+    /// release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn wrap_assert_unwind_safe_trusted<F>(data: Box<F>) -> Self
+    where
+        F: IntoWasmClosure<T> + ?Sized,
+    {
+        Self::wrap_maybe_aborting::<true, true>(data)
+    }
+
+    fn wrap_maybe_aborting<const UNWIND_SAFE: bool, const TRUSTED: bool>(
         data: Box<impl IntoWasmClosure<T> + ?Sized>,
     ) -> Self {
         Self {
-            js: crate::__rt::wbg_cast(OwnedClosure::<T, UNWIND_SAFE>(data.unsize())),
+            js: crate::__rt::wbg_cast(OwnedClosure::<T, UNWIND_SAFE, TRUSTED>(data.unsize())),
             _marker: PhantomData,
             _lifetime: PhantomData,
         }
@@ -454,6 +554,20 @@ where
         Self::borrow_assert_unwind_safe(t)
     }
 
+    /// Like [`borrow`](Self::borrow), but marks the closure as trusted so JS
+    /// argument validation is skipped in release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn borrow_trusted<'a, F>(t: &'a F) -> ScopedClosure<'a, T::Static>
+    where
+        F: IntoWasmClosureRef<T> + MaybeUnwindSafe + ?Sized,
+    {
+        unsafe { Self::borrow_assert_unwind_safe_trusted(t) }
+    }
+
     /// Like [`borrow`](Self::borrow), but does not catch panics.
     ///
     /// If the closure panics, the process will abort. This variant does not
@@ -465,7 +579,21 @@ where
     where
         F: IntoWasmClosureRef<T> + ?Sized,
     {
-        Self::wrap_borrow::<_, false>(t)
+        Self::wrap_borrow::<_, false, false>(t)
+    }
+
+    /// Like [`borrow_aborting`](Self::borrow_aborting), but marks the closure
+    /// as trusted so JS argument validation is skipped in release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn borrow_aborting_trusted<'a, F>(t: &'a F) -> ScopedClosure<'a, T::Static>
+    where
+        F: IntoWasmClosureRef<T> + ?Sized,
+    {
+        Self::wrap_borrow::<_, false, true>(t)
     }
 
     /// Like [`borrow`](Self::borrow), but catches panics without requiring `MaybeUnwindSafe`.
@@ -476,17 +604,34 @@ where
     where
         F: IntoWasmClosureRef<T> + ?Sized,
     {
-        Self::wrap_borrow::<_, true>(t)
+        Self::wrap_borrow::<_, true, false>(t)
     }
 
-    fn wrap_borrow<'a, F, const UNWIND_SAFE: bool>(t: &'a F) -> ScopedClosure<'a, T::Static>
+    /// Like [`borrow_assert_unwind_safe`](Self::borrow_assert_unwind_safe),
+    /// but marks the closure as trusted so JS argument validation is skipped
+    /// in release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn borrow_assert_unwind_safe_trusted<'a, F>(t: &'a F) -> ScopedClosure<'a, T::Static>
+    where
+        F: IntoWasmClosureRef<T> + ?Sized,
+    {
+        Self::wrap_borrow::<_, true, true>(t)
+    }
+
+    fn wrap_borrow<'a, F, const UNWIND_SAFE: bool, const TRUSTED: bool>(
+        t: &'a F,
+    ) -> ScopedClosure<'a, T::Static>
     where
         F: IntoWasmClosureRef<T> + ?Sized,
     {
         let t: &T = t.unsize_closure_ref();
         let (ptr, len): (usize, usize) = unsafe { mem::transmute_copy(&t) };
         ScopedClosure {
-            js: crate::__rt::wbg_cast(BorrowedClosure::<T, UNWIND_SAFE> {
+            js: crate::__rt::wbg_cast(BorrowedClosure::<T, UNWIND_SAFE, TRUSTED> {
                 data: WasmSlice::from_usize(ptr, len),
                 _marker: PhantomData,
             }),
@@ -533,6 +678,20 @@ where
         Self::borrow_mut_assert_unwind_safe(t)
     }
 
+    /// Like [`borrow_mut`](Self::borrow_mut), but marks the closure as trusted
+    /// so JS argument validation is skipped in release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn borrow_mut_trusted<'a, F>(t: &'a mut F) -> ScopedClosure<'a, T::Static>
+    where
+        F: IntoWasmClosureRefMut<T> + MaybeUnwindSafe + ?Sized,
+    {
+        unsafe { Self::borrow_mut_assert_unwind_safe_trusted(t) }
+    }
+
     /// Like [`borrow_mut`](Self::borrow_mut), but does not catch panics.
     ///
     /// If the closure panics, the process will abort. This variant does not
@@ -544,7 +703,22 @@ where
     where
         F: IntoWasmClosureRefMut<T> + ?Sized,
     {
-        Self::wrap_borrow_mut::<_, false>(t)
+        Self::wrap_borrow_mut::<_, false, false>(t)
+    }
+
+    /// Like [`borrow_mut_aborting`](Self::borrow_mut_aborting), but marks the
+    /// closure as trusted so JS argument validation is skipped in release
+    /// builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn borrow_mut_aborting_trusted<'a, F>(t: &'a mut F) -> ScopedClosure<'a, T::Static>
+    where
+        F: IntoWasmClosureRefMut<T> + ?Sized,
+    {
+        Self::wrap_borrow_mut::<_, false, true>(t)
     }
 
     /// Like [`borrow_mut`](Self::borrow_mut), but catches panics without requiring `MaybeUnwindSafe`.
@@ -555,17 +729,36 @@ where
     where
         F: IntoWasmClosureRefMut<T> + ?Sized,
     {
-        Self::wrap_borrow_mut::<_, true>(t)
+        Self::wrap_borrow_mut::<_, true, false>(t)
     }
 
-    fn wrap_borrow_mut<'a, F, const UNWIND_SAFE: bool>(t: &'a mut F) -> ScopedClosure<'a, T::Static>
+    /// Like [`borrow_mut_assert_unwind_safe`](Self::borrow_mut_assert_unwind_safe),
+    /// but marks the closure as trusted so JS argument validation is skipped
+    /// in release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn borrow_mut_assert_unwind_safe_trusted<'a, F>(
+        t: &'a mut F,
+    ) -> ScopedClosure<'a, T::Static>
+    where
+        F: IntoWasmClosureRefMut<T> + ?Sized,
+    {
+        Self::wrap_borrow_mut::<_, true, true>(t)
+    }
+
+    fn wrap_borrow_mut<'a, F, const UNWIND_SAFE: bool, const TRUSTED: bool>(
+        t: &'a mut F,
+    ) -> ScopedClosure<'a, T::Static>
     where
         F: IntoWasmClosureRefMut<T> + ?Sized,
     {
         let t: &mut T = t.unsize_closure_ref();
         let (ptr, len): (usize, usize) = unsafe { mem::transmute_copy(&t) };
         ScopedClosure {
-            js: crate::__rt::wbg_cast(BorrowedClosure::<T, UNWIND_SAFE> {
+            js: crate::__rt::wbg_cast(BorrowedClosure::<T, UNWIND_SAFE, TRUSTED> {
                 data: WasmSlice::from_usize(ptr, len),
                 _marker: PhantomData,
             }),
@@ -621,7 +814,21 @@ where
     where
         F: WasmClosureFnOnce<T, A, R> + MaybeUnwindSafe,
     {
-        Closure::wrap_maybe_aborting::<true>(fn_once.into_fn_mut())
+        Closure::wrap_maybe_aborting::<true, false>(fn_once.into_fn_mut())
+    }
+
+    /// Like [`once`](Self::once), but marks the closure as trusted so JS
+    /// argument validation is skipped in release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn once_trusted<F, A, R>(fn_once: F) -> Self
+    where
+        F: WasmClosureFnOnce<T, A, R> + MaybeUnwindSafe,
+    {
+        Closure::wrap_maybe_aborting::<true, true>(fn_once.into_fn_mut())
     }
 
     /// Create a `Closure` from a function that can only be called once.
@@ -648,7 +855,21 @@ where
     where
         F: WasmClosureFnOnceAbort<T, A, R>,
     {
-        Closure::wrap_maybe_aborting::<false>(fn_once.into_fn_mut())
+        Closure::wrap_maybe_aborting::<false, false>(fn_once.into_fn_mut())
+    }
+
+    /// Like [`once_aborting`](Self::once_aborting), but marks the closure as
+    /// trusted so JS argument validation is skipped in release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn once_aborting_trusted<F, A, R>(fn_once: F) -> Self
+    where
+        F: WasmClosureFnOnceAbort<T, A, R>,
+    {
+        Closure::wrap_maybe_aborting::<false, true>(fn_once.into_fn_mut())
     }
 
     /// Create a `Closure` from a function that can only be called once,
@@ -672,7 +893,22 @@ where
     where
         F: WasmClosureFnOnceAbort<T, A, R>,
     {
-        Closure::wrap_maybe_aborting::<true>(fn_once.into_fn_mut())
+        Closure::wrap_maybe_aborting::<true, false>(fn_once.into_fn_mut())
+    }
+
+    /// Like [`once_assert_unwind_safe`](Self::once_assert_unwind_safe), but
+    /// marks the closure as trusted so JS argument validation is skipped in
+    /// release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn once_assert_unwind_safe_trusted<F, A, R>(fn_once: F) -> Self
+    where
+        F: WasmClosureFnOnceAbort<T, A, R>,
+    {
+        Closure::wrap_maybe_aborting::<true, true>(fn_once.into_fn_mut())
     }
 
     // TODO: Update once closures to be generated on construction as once
@@ -707,6 +943,20 @@ where
     {
         fn_once.into_js_function()
     }
+
+    /// Like [`once_into_js`](Self::once_into_js), but marks the closure as
+    /// trusted so JS argument validation is skipped in release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure JS only invokes this closure with values matching
+    /// its declared Rust parameter types.
+    pub unsafe fn once_into_js_trusted<F, A, R>(fn_once: F) -> JsValue
+    where
+        F: WasmClosureFnOnce<T, A, R> + MaybeUnwindSafe,
+    {
+        unsafe { fn_once.into_js_function_trusted() }
+    }
 }
 
 /// A trait for converting an `FnOnce(A...) -> R` into a `FnMut(A...) -> R` that
@@ -716,6 +966,8 @@ pub trait WasmClosureFnOnce<FnMut: ?Sized, A, R>: 'static {
     fn into_fn_mut(self) -> Box<FnMut>;
 
     fn into_js_function(self) -> JsValue;
+
+    unsafe fn into_js_function_trusted(self) -> JsValue;
 }
 
 /// A trait for converting an `FnOnce(A...) -> R` into a `FnMut(A...) -> R` that
@@ -725,6 +977,8 @@ pub trait WasmClosureFnOnceAbort<FnMut: ?Sized, A, R>: 'static {
     fn into_fn_mut(self) -> Box<FnMut>;
 
     fn into_js_function(self) -> JsValue;
+
+    unsafe fn into_js_function_trusted(self) -> JsValue;
 }
 
 impl<T: ?Sized> AsRef<JsValue> for ScopedClosure<'_, T> {
@@ -735,12 +989,14 @@ impl<T: ?Sized> AsRef<JsValue> for ScopedClosure<'_, T> {
 
 /// Internal representation of an owned closure sent to JS.
 /// `UNWIND_SAFE` selects the invoke shim: `true` catches panics, `false` does not.
+/// `TRUSTED` selects whether JS argument validation is skipped in release builds.
 #[repr(transparent)]
-struct OwnedClosure<T: ?Sized, const UNWIND_SAFE: bool>(Box<T>);
+struct OwnedClosure<T: ?Sized, const UNWIND_SAFE: bool, const TRUSTED: bool>(Box<T>);
 
 /// Internal representation of a borrowed closure sent to JS.
 /// `UNWIND_SAFE` selects the invoke shim: `true` catches panics, `false` does not.
-struct BorrowedClosure<T: ?Sized, const UNWIND_SAFE: bool> {
+/// `TRUSTED` selects whether JS argument validation is skipped in release builds.
+struct BorrowedClosure<T: ?Sized, const UNWIND_SAFE: bool, const TRUSTED: bool> {
     data: WasmSlice,
     _marker: PhantomData<T>,
 }
@@ -771,7 +1027,8 @@ unsafe extern "C" fn __wbindgen_destroy_closure(a: WasmWord, b: WasmWord) {
     ));
 }
 
-impl<T, const UNWIND_SAFE: bool> WasmDescribe for OwnedClosure<T, UNWIND_SAFE>
+impl<T, const UNWIND_SAFE: bool, const TRUSTED: bool> WasmDescribe
+    for OwnedClosure<T, UNWIND_SAFE, TRUSTED>
 where
     T: WasmClosure + ?Sized,
 {
@@ -780,11 +1037,13 @@ where
         inform(CLOSURE);
         inform(1);
         inform(T::IS_MUT as u32);
+        inform(TRUSTED as u32);
         T::describe_invoke::<UNWIND_SAFE>();
     }
 }
 
-impl<T, const UNWIND_SAFE: bool> WasmDescribe for BorrowedClosure<T, UNWIND_SAFE>
+impl<T, const UNWIND_SAFE: bool, const TRUSTED: bool> WasmDescribe
+    for BorrowedClosure<T, UNWIND_SAFE, TRUSTED>
 where
     T: WasmClosure + ?Sized,
 {
@@ -793,11 +1052,13 @@ where
         inform(CLOSURE);
         inform(0);
         inform(T::IS_MUT as u32);
+        inform(TRUSTED as u32);
         T::describe_invoke::<UNWIND_SAFE>();
     }
 }
 
-impl<T, const UNWIND_SAFE: bool> IntoWasmAbi for OwnedClosure<T, UNWIND_SAFE>
+impl<T, const UNWIND_SAFE: bool, const TRUSTED: bool> IntoWasmAbi
+    for OwnedClosure<T, UNWIND_SAFE, TRUSTED>
 where
     T: WasmClosure + ?Sized,
 {
@@ -809,7 +1070,8 @@ where
     }
 }
 
-impl<T, const UNWIND_SAFE: bool> IntoWasmAbi for BorrowedClosure<T, UNWIND_SAFE>
+impl<T, const UNWIND_SAFE: bool, const TRUSTED: bool> IntoWasmAbi
+    for BorrowedClosure<T, UNWIND_SAFE, TRUSTED>
 where
     T: WasmClosure + ?Sized,
 {
