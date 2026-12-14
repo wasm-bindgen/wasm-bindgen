@@ -88,6 +88,10 @@
 
 ### Changed
 
+* **Breaking:** JS argument and return validation failures now throw
+  `TypeError` instead of `Error`.
+  [#5524](https://github.com/wasm-bindgen/wasm-bindgen/pull/5524)
+
 * Stabilized the `js_sys::Temporal` bindings and `Date::to_temporal_instant`,
   previously behind `js_sys_unstable_apis`, now that Temporal is Stage 4 and
   ships unflagged in Firefox 139, Chrome 144 and Node 26. They stay behind the

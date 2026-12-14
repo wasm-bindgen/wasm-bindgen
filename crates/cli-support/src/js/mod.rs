@@ -3055,7 +3055,7 @@ if (require('worker_threads').isMainThread) {{
         self.intrinsic("assert_num".into(), "_assertNum".into(),
             "
             function _assertNum(n) {
-                if (typeof(n) !== 'number') throw new Error(`expected a number argument, found ${typeof(n)}`);
+                if (typeof(n) !== 'number') throw new TypeError(`expected a number argument, found ${typeof(n)}`);
             }
             ".into(),
             &[],
@@ -3066,7 +3066,7 @@ if (require('worker_threads').isMainThread) {{
         self.intrinsic("assert_bigint".into(), "_assertBigInt".into(),
             "
             function _assertBigInt(n) {
-                if (typeof(n) !== 'bigint') throw new Error(`expected a bigint argument, found ${typeof(n)}`);
+                if (typeof(n) !== 'bigint') throw new TypeError(`expected a bigint argument, found ${typeof(n)}`);
             }
             ".into(),
             &[],
@@ -3080,7 +3080,7 @@ if (require('worker_threads').isMainThread) {{
             "
             function _assertBoolean(n) {
                 if (typeof(n) !== 'boolean') {
-                    throw new Error(`expected a boolean argument, found ${typeof(n)}`);
+                    throw new TypeError(`expected a boolean argument, found ${typeof(n)}`);
                 }
             }
             "
@@ -3098,7 +3098,7 @@ if (require('worker_threads').isMainThread) {{
                 if (typeof(n) !== 'object' || n === null || typeof(n.length) !== 'number') {
                     const expected = typedArray === undefined ? 'an array' : `an array or ${typedArray}`;
                     const found = n === null ? 'null' : typeof(n) === 'object' ? Object.prototype.toString.call(n).slice(8, -1) : typeof(n);
-                    throw new Error(`expected ${expected}, found ${found}`);
+                    throw new TypeError(`expected ${expected}, found ${found}`);
                 }
             }
             "
@@ -3115,7 +3115,7 @@ if (require('worker_threads').isMainThread) {{
             function _assertTypedArray(n, typedArray, size) {
                 const found = n === null ? 'null' : typeof(n) === 'object' ? Object.prototype.toString.call(n).slice(8, -1) : typeof(n);
                 if (!ArrayBuffer.isView(n) || n.BYTES_PER_ELEMENT !== size || found.startsWith('Float') !== typedArray.startsWith('Float')) {
-                    throw new Error(`expected ${typedArray}, found ${found}`);
+                    throw new TypeError(`expected ${typedArray}, found ${found}`);
                 }
             }
             "
@@ -3162,7 +3162,7 @@ if (require('worker_threads').isMainThread) {{
         let mem_formatted = mem.access(is_emscripten);
 
         let debug = if self.config.debug {
-            "if (typeof(arg) !== 'string') throw new Error(`expected a string argument, found ${typeof(arg)}`);\n"
+            "if (typeof(arg) !== 'string') throw new TypeError(`expected a string argument, found ${typeof(arg)}`);\n"
         } else {
             ""
         };
@@ -4040,7 +4040,7 @@ if (require('worker_threads').isMainThread) {{
                 "
             function _assertClass(instance, klass) {
                 if (!(instance instanceof klass)) {
-                    throw new Error(`expected instance of ${klass.name}`);
+                    throw new TypeError(`expected instance of ${klass.name}`);
                 }
             }
             "
@@ -4360,7 +4360,7 @@ if (require('worker_threads').isMainThread) {{
         self.intrinsic("assert_non_null".into(), "_assertNonNull".into(), {
             "
             function _assertNonNull(n) {
-                if (typeof(n) !== 'number' || n === 0) throw new Error(`expected a number argument that is not 0, found ${n}`);
+                if (typeof(n) !== 'number' || n === 0) throw new TypeError(`expected a number argument that is not 0, found ${n}`);
             }
             ".into()
         }, &[]);
@@ -4370,7 +4370,7 @@ if (require('worker_threads').isMainThread) {{
         self.intrinsic("assert_char".into(), "_assertChar".into(), {
             "
             function _assertChar(c) {
-                if (typeof(c) === 'number' && (c >= 0x110000 || (c >= 0xD800 && c < 0xE000))) throw new Error(`expected a valid Unicode scalar value, found ${c}`);
+                if (typeof(c) === 'number' && (c >= 0x110000 || (c >= 0xD800 && c < 0xE000))) throw new TypeError(`expected a valid Unicode scalar value, found ${c}`);
             }
             ".into()
         }, &[]);

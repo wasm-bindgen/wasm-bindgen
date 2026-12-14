@@ -180,7 +180,7 @@ const internal__NamespacedHiddenFinalization = (typeof FinalizationRegistry === 
 
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {
-        throw new Error(`expected instance of ${klass.name}`);
+        throw new TypeError(`expected instance of ${klass.name}`);
     }
 }
 

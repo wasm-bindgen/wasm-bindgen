@@ -33,9 +33,9 @@ exports.test_wrong_types = function() {
   // equivalent thereof)
   if (require('process').env.WASM_BINDGEN_NO_DEBUG)
     return;
-  assert.throws(() => wasm.simple_int('a'), /expected a number argument/);
-  assert.throws(() => wasm.simple_str(3), /expected a string argument/);
-  assert.throws(() => wasm.simple_bool('a'), /expected a boolean argument/);
+  assert.throws(() => wasm.simple_int('a'), /^TypeError: expected a number argument/);
+  assert.throws(() => wasm.simple_str(3), /^TypeError: expected a string argument/);
+  assert.throws(() => wasm.simple_bool('a'), /^TypeError: expected a boolean argument/);
 
   assert.doesNotThrow(() => wasm.simple_int(1));
   assert.doesNotThrow(() => wasm.simple_str('a'));
