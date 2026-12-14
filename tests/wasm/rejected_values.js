@@ -28,7 +28,7 @@ exports.rejectedArguments = () => {
     assert.throws(() => wasm.rejected_point_then_char(a, '\uD800'));
     kept();
     if (process.env.WASM_BINDGEN_NO_DEBUG == null) {
-        assert.throws(() => wasm.rejected_point_then_string(a, 123), /expected a string argument/);
+        assert.throws(() => wasm.rejected_point_then_string(a, 123), /^TypeError: expected a string argument/);
         kept();
     }
 
@@ -69,7 +69,7 @@ exports.rejectedKeepsTheStack = () => {
 // taken, where it comes to take it again.
 exports.rejectedMoved = () => {
     const before = live();
-    const moved = /Attempt to use a moved value/;
+    const moved = /^TypeError: Attempt to use a moved value$/;
     let a = new wasm.Kept(1);
     let b = new wasm.Kept(2);
     assert.strictEqual(a.eat(b, new wasm.Kept(3)), 3);

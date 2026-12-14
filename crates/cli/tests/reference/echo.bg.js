@@ -956,12 +956,12 @@ function addToExternrefTable0(obj) {
 }
 
 function _assertChar(c) {
-    if (typeof(c) === 'number' && (c >= 0x110000 || (c >= 0xD800 && c < 0xE000))) throw new Error(`expected a valid Unicode scalar value, found ${c}`);
+    if (typeof(c) === 'number' && (c >= 0x110000 || (c >= 0xD800 && c < 0xE000))) throw new TypeError(`expected a valid Unicode scalar value, found ${c}`);
 }
 
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {
-        throw new Error(`expected instance of ${klass.name}`);
+        throw new TypeError(`expected instance of ${klass.name}`);
     }
 }
 

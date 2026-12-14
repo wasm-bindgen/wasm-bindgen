@@ -20,32 +20,32 @@ export class Item {
      * @param {Item} fourth
      */
     eat(other, third, fourth) {
-        if (this.__wbg_ptr == 0) throw new Error('Attempt to use a moved value');
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         _assertClass(other, Item);
         if (other.__wbg_ptr === 0) {
-            throw new Error('Attempt to use a moved value');
+            throw new TypeError('Attempt to use a moved value');
         }
         if (!isLikeNone(third)) {
             _assertClass(third, Item);
             if (third.__wbg_ptr === 0) {
-                throw new Error('Attempt to use a moved value');
+                throw new TypeError('Attempt to use a moved value');
             }
         }
         _assertClass(fourth, Item);
         if (fourth.__wbg_ptr === 0) {
-            throw new Error('Attempt to use a moved value');
+            throw new TypeError('Attempt to use a moved value');
         }
         let ptr, ptr0, ptr1 = 0;
         try {
             ptr = this.__destroy_into_raw();
             _assertNum(ptr);
             if (other.__wbg_ptr === 0) {
-                throw new Error('Attempt to use a moved value');
+                throw new TypeError('Attempt to use a moved value');
             }
             ptr0 = other.__destroy_into_raw();
             if (!isLikeNone(third)) {
                 if (third.__wbg_ptr === 0) {
-                    throw new Error('Attempt to use a moved value');
+                    throw new TypeError('Attempt to use a moved value');
                 }
             }
             if (!isLikeNone(third)) {
@@ -86,12 +86,12 @@ const ItemFinalization = (typeof FinalizationRegistry === 'undefined')
 //#region intrinsics
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {
-        throw new Error(`expected instance of ${klass.name}`);
+        throw new TypeError(`expected instance of ${klass.name}`);
     }
 }
 
 function _assertNum(n) {
-    if (typeof(n) !== 'number') throw new Error(`expected a number argument, found ${typeof(n)}`);
+    if (typeof(n) !== 'number') throw new TypeError(`expected a number argument, found ${typeof(n)}`);
 }
 
 function getStringFromWasm0(ptr, len) {

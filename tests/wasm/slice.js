@@ -381,35 +381,35 @@ exports.js_wrong_types = () => {
 
     const buffer = new Uint8Array([1, 2, 3]).buffer;
     assert.throws(() => wasm.wrong_types_slice_len(buffer),
-        /^Error: expected an array or Uint8Array, found ArrayBuffer$/);
+        /^TypeError: expected an array or Uint8Array, found ArrayBuffer$/);
     assert.throws(() => wasm.wrong_types_slice_len(null),
-        /^Error: expected an array or Uint8Array, found null$/);
+        /^TypeError: expected an array or Uint8Array, found null$/);
     assert.throws(() => wasm.wrong_types_slice_len(3),
-        /^Error: expected an array or Uint8Array, found number$/);
+        /^TypeError: expected an array or Uint8Array, found number$/);
     assert.throws(() => wasm.wrong_types_slice_len('abc'),
-        /^Error: expected an array or Uint8Array, found string$/);
+        /^TypeError: expected an array or Uint8Array, found string$/);
     assert.throws(() => wasm.wrong_types_vec_len(new DataView(new ArrayBuffer(16))),
-        /^Error: expected an array or Float64Array, found DataView$/);
+        /^TypeError: expected an array or Float64Array, found DataView$/);
     assert.throws(() => wasm.wrong_types_optional_vec_len(buffer),
-        /^Error: expected an array or Uint8Array, found ArrayBuffer$/);
+        /^TypeError: expected an array or Uint8Array, found ArrayBuffer$/);
     assert.throws(() => wasm.wrong_types_jsvalue_vec_len(new Set(['a', 'b'])),
-        /^Error: expected an array, found Set$/);
+        /^TypeError: expected an array, found Set$/);
     assert.throws(() => wasm.wrong_types_jsvalue_vec_len('ab'),
-        /^Error: expected an array, found string$/);
+        /^TypeError: expected an array, found string$/);
     assert.throws(() => wasm.wrong_types_mut_slice_add_one(buffer),
-        /^Error: expected Uint8Array, found ArrayBuffer$/);
+        /^TypeError: expected Uint8Array, found ArrayBuffer$/);
     assert.throws(() => wasm.wrong_types_mut_slice_add_one([1, 2, 3]),
-        /^Error: expected Uint8Array, found Array$/);
+        /^TypeError: expected Uint8Array, found Array$/);
     assert.throws(() => wasm.wrong_types_mut_slice_add_one(new Uint16Array([1, 2])),
-        /^Error: expected Uint8Array, found Uint16Array$/);
+        /^TypeError: expected Uint8Array, found Uint16Array$/);
     assert.throws(() => wasm.wrong_types_mut_slice_add_one(new Float32Array([1])),
-        /^Error: expected Uint8Array, found Float32Array$/);
+        /^TypeError: expected Uint8Array, found Float32Array$/);
     assert.throws(() => wasm.wrong_types_mut_u32_len(new Float32Array([1.5])),
-        /^Error: expected Uint32Array, found Float32Array$/);
+        /^TypeError: expected Uint32Array, found Float32Array$/);
     assert.throws(() => wasm.wrong_types_mut_f32_len(new Int32Array([1])),
-        /^Error: expected Float32Array, found Int32Array$/);
+        /^TypeError: expected Float32Array, found Int32Array$/);
     assert.throws(() => wasm.wrong_types_mut_f32_len(new DataView(new ArrayBuffer(4))),
-        /^Error: expected Float32Array, found DataView$/);
+        /^TypeError: expected Float32Array, found DataView$/);
     assert.throws(() => wasm.wrong_types_imported_vec_len(),
-        /^Error: expected an array or Uint8Array, found ArrayBuffer$/);
+        /^TypeError: expected an array or Uint8Array, found ArrayBuffer$/);
 };

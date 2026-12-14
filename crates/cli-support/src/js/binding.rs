@@ -129,7 +129,7 @@ fn moved_assert(arg: &str) -> String {
     format!(
         "\
         if ({arg}.__wbg_ptr === 0) {{
-            throw new Error('Attempt to use a moved value');
+            throw new TypeError('Attempt to use a moved value');
         }}\n"
     )
 }
@@ -1046,7 +1046,7 @@ impl<'p> BodyParams<'p> {
             }
             if js.check_moved_pre_call() {
                 js.prelude(
-                    "if (this.__wbg_ptr == 0) throw new Error('Attempt to use a moved value');",
+                    "if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');",
                 );
             }
             match receiver {
@@ -1674,7 +1674,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             None => String::new(),
         };
         self.check(&format!(
-            "if ({some}typeof({arg}) !== 'string') throw new Error(`expected a string argument, found ${{typeof({arg})}}`);"
+            "if ({some}typeof({arg}) !== 'string') throw new TypeError(`expected a string argument, found ${{typeof({arg})}}`);"
         ));
     }
 
