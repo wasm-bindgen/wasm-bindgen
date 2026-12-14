@@ -121,17 +121,17 @@ export function __wbg_then_e3f7f2d365708be8(arg0, arg1) {
     return ret;
 }
 export function __wbindgen_generic_0000000000000000(arg0, arg1) {
-    // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 79, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+    // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 79, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true, trusted: false }) -> Externref`.
     const ret = makeMutClosure(arg0, arg1, wasm_bindgen_000000000000004b___convert__closures_____invoke___wasm_bindgen_000000000000004b___JsValue__core_000000000000004d___result__Result_____wasm_bindgen_000000000000004b___JsError___true_);
     return ret;
 }
 export function __wbindgen_generic_0000000000000001(arg0, arg1) {
-    // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [String], shim_idx: 80, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+    // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [String], shim_idx: 80, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true, trusted: false }) -> Externref`.
     const ret = makeMutClosure(arg0, arg1, wasm_bindgen_000000000000004b___convert__closures_____invoke___alloc_000000000000004e___string__String__core_000000000000004d___result__Result_____wasm_bindgen_000000000000004b___JsError___true_);
     return ret;
 }
 export function __wbindgen_generic_0000000000000002(arg0, arg1) {
-    // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [U32], shim_idx: 81, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+    // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [U32], shim_idx: 81, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true, trusted: false }) -> Externref`.
     const ret = makeMutClosure(arg0, arg1, wasm_bindgen_000000000000004b___convert__closures_____invoke___u32__core_000000000000004d___result__Result_____wasm_bindgen_000000000000004b___JsError___true_);
     return ret;
 }

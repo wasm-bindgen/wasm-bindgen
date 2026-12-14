@@ -174,6 +174,7 @@ pub struct Closure {
     pub owned: bool,
     pub function: Function,
     pub mutable: bool,
+    pub trusted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -555,7 +556,7 @@ fn get_string(data: &mut &[u32]) -> String {
 
 impl Closure {
     fn decode(data: &mut &[u32]) -> Closure {
-        let [owned, mutable] = std::array::from_fn(|_| match get(data) {
+        let [owned, mutable, trusted] = std::array::from_fn(|_| match get(data) {
             0 => false,
             1 => true,
             other => panic!("expected bool value, got {other}"),
@@ -564,6 +565,7 @@ impl Closure {
         Closure {
             owned,
             mutable,
+            trusted,
             function: Function::decode(data),
         }
     }

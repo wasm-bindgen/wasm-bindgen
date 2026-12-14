@@ -222,7 +222,7 @@ impl InstructionBuilder<'_, '_> {
             }
 
             Descriptor::Closure(d) => {
-                self.outgoing_function(d.mutable, &d.function, Some(d.owned), false)?
+                self.outgoing_function(d.mutable, &d.function, Some(d.owned), d.trusted)?
             }
 
             Descriptor::SeqMode(mode, d) => {

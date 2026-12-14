@@ -1263,3 +1263,29 @@ mod closure_variance {
         let _equiv: &mut Closure<dyn Fn(Undefined)> = (&mut closure).upcast_into();
     }
 }
+
+#[wasm_bindgen_test]
+fn trusted_closures_work() {
+    let cb: Closure<dyn Fn(u32) -> u32> = unsafe { Closure::new_trusted(|x: u32| x + 1) };
+    let func: &js_sys::Function = cb.as_ref().unchecked_ref();
+    let ret = func.call1(&JsValue::UNDEFINED, &JsValue::from(41)).unwrap();
+    assert_eq!(ret.as_f64(), Some(42.0));
+
+    let mut count = 0u32;
+    {
+        let mut f = |x: u32| {
+            count += x;
+            count
+        };
+        let scoped = unsafe { ScopedClosure::borrow_mut_trusted(&mut f) };
+        let func: &js_sys::Function = scoped.as_ref().unchecked_ref();
+        let ret = func.call1(&JsValue::UNDEFINED, &JsValue::from(10)).unwrap();
+        assert_eq!(ret.as_f64(), Some(10.0));
+    }
+    assert_eq!(count, 10);
+
+    let once_cb = unsafe { Closure::once_trusted(|x: u32| x * 2) };
+    let func: &js_sys::Function = once_cb.as_ref().unchecked_ref();
+    let ret = func.call1(&JsValue::UNDEFINED, &JsValue::from(21)).unwrap();
+    assert_eq!(ret.as_f64(), Some(42.0));
+}

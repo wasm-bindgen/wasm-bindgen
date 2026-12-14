@@ -259,6 +259,35 @@ macro_rules! closures {
 
                 js_val
             }
+
+            unsafe fn into_js_function_trusted(self) -> JsValue {
+                use alloc::rc::Rc;
+                use crate::__rt::WasmRefCell;
+
+                let rc1 = Rc::new(WasmRefCell::new(None));
+                let rc2 = rc1.clone();
+
+                let closure = unsafe {
+                    Closure::once_trusted(closures!(@closure $FnArgs $($var)* {
+                        let result = self($($var),*);
+
+                        debug_assert_eq!(Rc::strong_count(&rc2), 1);
+                        let option_closure = rc2.borrow_mut().take();
+                        debug_assert!(option_closure.is_some());
+                        drop(option_closure);
+
+                        result
+                    }))
+                };
+
+                let js_val = closure.as_ref().clone();
+
+                *rc1.borrow_mut() = Some(closure);
+                debug_assert_eq!(Rc::strong_count(&rc1), 2);
+                drop(rc1);
+
+                js_val
+            }
         }
 
         #[allow(non_snake_case, unused_parens)]
@@ -301,6 +330,35 @@ macro_rules! closures {
 
                     result
                 }));
+
+                let js_val = closure.as_ref().clone();
+
+                *rc1.borrow_mut() = Some(closure);
+                debug_assert_eq!(Rc::strong_count(&rc1), 2);
+                drop(rc1);
+
+                js_val
+            }
+
+            unsafe fn into_js_function_trusted(self) -> JsValue {
+                use alloc::rc::Rc;
+                use crate::__rt::WasmRefCell;
+
+                let rc1 = Rc::new(WasmRefCell::new(None));
+                let rc2 = rc1.clone();
+
+                let closure = unsafe {
+                    Closure::once_aborting_trusted(closures!(@closure $FnArgs $($var)* {
+                        let result = self($($var),*);
+
+                        debug_assert_eq!(Rc::strong_count(&rc2), 1);
+                        let option_closure = rc2.borrow_mut().take();
+                        debug_assert!(option_closure.is_some());
+                        drop(option_closure);
+
+                        result
+                    }))
+                };
 
                 let js_val = closure.as_ref().clone();
 

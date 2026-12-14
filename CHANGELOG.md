@@ -5,6 +5,11 @@
 
 ### Added
 
+* Added `unsafe` `*_trusted` constructors on `Closure` and `ScopedClosure`
+  so closures passed to trusted JS APIs can opt out of release-mode argument
+  validation.
+  [#5522](https://github.com/wasm-bindgen/wasm-bindgen/pull/5522)
+
 * Added `#[wasm_bindgen(trusted)]` and `#[wasm_bindgen(untrusted)]` attributes
   on `extern` blocks, imports, exports, and `impl` blocks/methods to control
   JS-to-Wasm validation trust boundaries.

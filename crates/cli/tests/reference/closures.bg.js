@@ -15,6 +15,10 @@ export function use_scoped_callback() {
 export function use_stack_callback(a) {
     wasm.use_stack_callback(a);
 }
+
+export function use_trusted_callback() {
+    wasm.use_trusted_callback();
+}
 export function __wbg___wbindgen_is_undefined_be5b34249ff1fc15(arg0) {
     const ret = arg0 === undefined;
     return ret;
@@ -35,7 +39,7 @@ export function __wbg_forEach_fb24ab6301b250ee(arg0, arg1, arg2) {
             const a = state0.a;
             state0.a = 0;
             try {
-                return wasm_bindgen_0000000000000003___convert__closures_____invoke___wasm_bindgen_0000000000000003___JsValue__u32__js_sys_0000000000000004___Array______true_(a, state0.b, arg0, arg1, arg2);
+                return wasm_bindgen_0000000000000004___convert__closures_____invoke___wasm_bindgen_0000000000000004___JsValue__u32__js_sys_0000000000000005___Array______true_(a, state0.b, arg0, arg1, arg2);
             } finally {
                 state0.a = a;
             }
@@ -84,22 +88,27 @@ export function __wbindgen_generic_0000000000000000(arg0, arg1) {
         const a = state0.a;
         state0.a = 0;
         try {
-            return wasm_bindgen_0000000000000003___convert__closures_____invoke_______false_(a, state0.b, );
+            return wasm_bindgen_0000000000000004___convert__closures_____invoke_______false_(a, state0.b, );
         } finally {
             state0.a = a;
         }
     };
     cb0._wbg_cb_unref = () => state0.a = 0;
-    // Cast intrinsic for `Closure(Closure { owned: false, function: Function { arguments: [], shim_idx: 5, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+    // Cast intrinsic for `Closure(Closure { owned: false, function: Function { arguments: [], shim_idx: 6, ret: Unit, inner_ret: Some(Unit) }, mutable: true, trusted: false }) -> Externref`.
     const ret = cb0;
     return ret;
 }
 export function __wbindgen_generic_0000000000000001(arg0, arg1) {
-    // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 6, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-    const ret = makeMutClosure(arg0, arg1, wasm_bindgen_0000000000000003___convert__closures_____invoke_______true_);
+    // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [U32], shim_idx: 7, ret: Unit, inner_ret: Some(Unit) }, mutable: true, trusted: true }) -> Externref`.
+    const ret = makeMutClosure(arg0, arg1, wasm_bindgen_0000000000000004___convert__closures_____invoke___u32______true_);
     return ret;
 }
 export function __wbindgen_generic_0000000000000002(arg0, arg1) {
+    // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 8, ret: Unit, inner_ret: Some(Unit) }, mutable: true, trusted: false }) -> Externref`.
+    const ret = makeMutClosure(arg0, arg1, wasm_bindgen_0000000000000004___convert__closures_____invoke_______true_);
+    return ret;
+}
+export function __wbindgen_generic_0000000000000003(arg0, arg1) {
     // Cast intrinsic for `Ref(String) -> Externref`.
     const ret = getStringFromWasm0(arg0, arg1);
     return ret;
@@ -112,16 +121,20 @@ export function __wbindgen_init_externref_table() {
     table.set(1026, true);
     table.set(1027, false);
 }
-function wasm_bindgen_0000000000000003___convert__closures_____invoke_______false_(arg0, arg1) {
-    wasm.wasm_bindgen_0000000000000003___convert__closures_____invoke_______false_(arg0, arg1);
+function wasm_bindgen_0000000000000004___convert__closures_____invoke_______false_(arg0, arg1) {
+    wasm.wasm_bindgen_0000000000000004___convert__closures_____invoke_______false_(arg0, arg1);
 }
 
-function wasm_bindgen_0000000000000003___convert__closures_____invoke_______true_(arg0, arg1) {
-    wasm.wasm_bindgen_0000000000000003___convert__closures_____invoke_______true_(arg0, arg1);
+function wasm_bindgen_0000000000000004___convert__closures_____invoke_______true_(arg0, arg1) {
+    wasm.wasm_bindgen_0000000000000004___convert__closures_____invoke_______true_(arg0, arg1);
 }
 
-function wasm_bindgen_0000000000000003___convert__closures_____invoke___wasm_bindgen_0000000000000003___JsValue__u32__js_sys_0000000000000004___Array______true_(arg0, arg1, arg2, arg3, arg4) {
-    wasm.wasm_bindgen_0000000000000003___convert__closures_____invoke___wasm_bindgen_0000000000000003___JsValue__u32__js_sys_0000000000000004___Array______true_(arg0, arg1, arg2, arg3, arg4);
+function wasm_bindgen_0000000000000004___convert__closures_____invoke___wasm_bindgen_0000000000000004___JsValue__u32__js_sys_0000000000000005___Array______true_(arg0, arg1, arg2, arg3, arg4) {
+    wasm.wasm_bindgen_0000000000000004___convert__closures_____invoke___wasm_bindgen_0000000000000004___JsValue__u32__js_sys_0000000000000005___Array______true_(arg0, arg1, arg2, arg3, arg4);
+}
+
+function wasm_bindgen_0000000000000004___convert__closures_____invoke___u32______true_(arg0, arg1, arg2) {
+    wasm.wasm_bindgen_0000000000000004___convert__closures_____invoke___u32______true_(arg0, arg1, arg2);
 }
 
 function addToExternrefTable0(obj) {
