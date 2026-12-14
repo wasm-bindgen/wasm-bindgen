@@ -29,6 +29,7 @@ export class Animal {
      * @returns {number}
      */
     get legs() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.animal_legs(this.__wbg_ptr_Animal);
         return ret;
     }
@@ -82,6 +83,7 @@ export class Dog extends Animal {
      * @returns {number}
      */
     get breed() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.dog_breed(this.__wbg_ptr_Dog);
         return ret;
     }
@@ -154,6 +156,7 @@ export class Reserve extends wild__Habitat {
      * @returns {number}
      */
     get rangers() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.reserve_rangers(this.__wbg_ptr_Reserve);
         return ret;
     }
@@ -202,6 +205,7 @@ export class Vehicle {
      * @returns {number}
      */
     get wheels() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.vehicle_wheels(this.__wbg_ptr_Vehicle);
         return ret;
     }
@@ -259,6 +263,7 @@ class garden__Derived extends zoo__Base {
      * @returns {number}
      */
     get tag() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.garden__derived_tag(this.__wbg_ptr_garden__Derived);
         return ret;
     }
@@ -390,6 +395,7 @@ class nsa__Widget {
      * @returns {number}
      */
     get v() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.nsa__widget_v(this.__wbg_ptr);
         return ret;
     }
@@ -450,6 +456,9 @@ export function readDeriveds(deriveds) {
 export function readDog(d) {
     _assertClass(d, Dog);
     if (d.__wbg_ptr !== d.__wbg_ptr_Dog) { throw new TypeError('expected exact instance of Dog; a wasm-bindgen descendant cannot be consumed by-value as its ancestor'); }
+    if (d.__wbg_ptr === 0) {
+        throw new TypeError('Attempt to use a moved value');
+    }
     var ptr0 = d.__destroy_into_raw();
     const ret = wasm.readDog(ptr0);
     return ret;
@@ -505,6 +514,9 @@ export function readVehicles(vehicles) {
  */
 export function readWidget(w) {
     _assertClass(w, nsa__Widget);
+    if (w.__wbg_ptr === 0) {
+        throw new TypeError('Attempt to use a moved value');
+    }
     var ptr0 = w.__destroy_into_raw();
     const ret = wasm.readWidget(ptr0);
     return ret;
@@ -552,6 +564,7 @@ class wild__Habitat {
      * @returns {number}
      */
     get area() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.wild__habitat_area(this.__wbg_ptr_wild__Habitat);
         return ret;
     }
@@ -603,6 +616,7 @@ class zoo__Base {
      * @returns {number}
      */
     get id() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.zoo__base_id(this.__wbg_ptr_zoo__Base);
         return ret;
     }
@@ -659,6 +673,7 @@ export class Car extends Vehicle {
      * @returns {number}
      */
     get doors() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.car_doors(this.__wbg_ptr_Car);
         return ret;
     }

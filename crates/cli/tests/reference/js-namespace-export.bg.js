@@ -22,6 +22,7 @@ export class Rectangle {
      * @returns {number}
      */
     get height() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_rectangle_height(this.__wbg_ptr);
         return ret;
     }
@@ -29,6 +30,7 @@ export class Rectangle {
      * @returns {number}
      */
     get width() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_rectangle_width(this.__wbg_ptr);
         return ret;
     }
@@ -36,12 +38,14 @@ export class Rectangle {
      * @param {number} arg0
      */
     set height(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_rectangle_height(this.__wbg_ptr, arg0);
     }
     /**
      * @param {number} arg0
      */
     set width(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_rectangle_width(this.__wbg_ptr, arg0);
     }
 }
@@ -59,6 +63,7 @@ class default__Counter {
         wasm.__wbg_default__counter_free(ptr, 0);
     }
     increment() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.default__counter_increment(this.__wbg_ptr);
     }
     /**
@@ -74,12 +79,14 @@ class default__Counter {
      * @param {number} val
      */
     set value(val) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.default__counter_set_value(this.__wbg_ptr, val);
     }
     /**
      * @returns {number}
      */
     get value() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.default__counter_value(this.__wbg_ptr);
         return ret;
     }
@@ -191,6 +198,7 @@ class models__3d__Point3D {
      * @returns {number}
      */
     get x() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_models__3d__point3d_x(this.__wbg_ptr);
         return ret;
     }
@@ -198,6 +206,7 @@ class models__3d__Point3D {
      * @returns {number}
      */
     get y() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_models__3d__point3d_y(this.__wbg_ptr);
         return ret;
     }
@@ -205,6 +214,7 @@ class models__3d__Point3D {
      * @returns {number}
      */
     get z() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_models__3d__point3d_z(this.__wbg_ptr);
         return ret;
     }
@@ -212,18 +222,21 @@ class models__3d__Point3D {
      * @param {number} arg0
      */
     set x(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_models__3d__point3d_x(this.__wbg_ptr, arg0);
     }
     /**
      * @param {number} arg0
      */
     set y(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_models__3d__point3d_y(this.__wbg_ptr, arg0);
     }
     /**
      * @param {number} arg0
      */
     set z(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_models__3d__point3d_z(this.__wbg_ptr, arg0);
     }
 }
@@ -244,6 +257,7 @@ class models__Point {
      * @returns {number}
      */
     get x() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_models__point_x(this.__wbg_ptr);
         return ret;
     }
@@ -251,6 +265,7 @@ class models__Point {
      * @returns {number}
      */
     get y() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_models__point_y(this.__wbg_ptr);
         return ret;
     }
@@ -258,12 +273,14 @@ class models__Point {
      * @param {number} arg0
      */
     set x(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_models__point_x(this.__wbg_ptr, arg0);
     }
     /**
      * @param {number} arg0
      */
     set y(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_models__point_y(this.__wbg_ptr, arg0);
     }
 }

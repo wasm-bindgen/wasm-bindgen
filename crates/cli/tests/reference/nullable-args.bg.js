@@ -19,6 +19,7 @@ export class Opt {
      * @returns {number | null}
      */
     get n() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_opt_n(this.__wbg_ptr);
         return ret === Number.MAX_SAFE_INTEGER - 1 ? null : ret;
     }
@@ -26,6 +27,7 @@ export class Opt {
      * @returns {number | null | undefined}
      */
     get o() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_opt_o(this.__wbg_ptr);
         return ret === Number.MAX_SAFE_INTEGER ? undefined : ret === Number.MAX_SAFE_INTEGER - 1 ? null : ret;
     }
@@ -33,12 +35,14 @@ export class Opt {
      * @param {number | null} arg0
      */
     set n(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_opt_n(this.__wbg_ptr, arg0 === null ? Number.MAX_SAFE_INTEGER - 1 : (arg0) >>> 0);
     }
     /**
      * @param {number | null} [arg0]
      */
     set o(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_opt_o(this.__wbg_ptr, arg0 === undefined ? Number.MAX_SAFE_INTEGER : arg0 === null ? Number.MAX_SAFE_INTEGER - 1 : (arg0) >>> 0);
     }
 }
@@ -116,6 +120,9 @@ export function nullable_string_enum(f) {
 export function nullable_struct(o, v) {
     if (o !== null) {
         _assertClass(o, Opt);
+        if (o.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
     }
     let ptr0 = o === null ? 1 : 0;
     if (o !== null) {
@@ -178,6 +185,9 @@ export function optional_nullable_string_enum(f) {
 export function optional_nullable_struct(o, v) {
     if (!isLikeNone(o)) {
         _assertClass(o, Opt);
+        if (o.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
     }
     let ptr0 = o === null ? 1 : 0;
     if (!isLikeNone(o)) {

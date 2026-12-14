@@ -10,6 +10,7 @@ export class Test {
         wasm.__wbg_test_free(ptr, 0);
     }
     consume_self() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ptr = this.__destroy_into_raw();
         wasm.test_consume_self(ptr);
     }
@@ -20,19 +21,24 @@ export class Test {
         return this;
     }
     ref_mut_self() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.test_ref_mut_self(this.__wbg_ptr);
     }
     ref_self() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.test_ref_self(this.__wbg_ptr);
     }
     self_Self() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ptr = this.__destroy_into_raw();
         wasm.test_self_Self(ptr);
     }
     self_ref_Self() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.test_self_ref_Self(this.__wbg_ptr);
     }
     self_ref_mut_Self() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.test_self_ref_mut_Self(this.__wbg_ptr);
     }
 }

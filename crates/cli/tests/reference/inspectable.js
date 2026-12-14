@@ -28,6 +28,7 @@ class Pair {
      * @returns {number}
      */
     get 0() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_pair_0(this.__wbg_ptr);
         return ret >>> 0;
     }
@@ -35,6 +36,7 @@ class Pair {
      * @returns {number}
      */
     get 1() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_pair_1(this.__wbg_ptr);
         return ret;
     }
@@ -52,12 +54,14 @@ class Pair {
      * @param {number} arg0
      */
     set 0(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_pair_0(this.__wbg_ptr, arg0);
     }
     /**
      * @param {number} arg0
      */
     set 1(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_pair_1(this.__wbg_ptr, arg0);
     }
 }
@@ -91,6 +95,7 @@ class Point {
      * @returns {number}
      */
     get x() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_point_x(this.__wbg_ptr);
         return ret >>> 0;
     }
@@ -98,6 +103,7 @@ class Point {
      * @returns {number}
      */
     get y() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_point_y(this.__wbg_ptr);
         return ret >>> 0;
     }
@@ -115,12 +121,14 @@ class Point {
      * @param {number} arg0
      */
     set x(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_point_x(this.__wbg_ptr, arg0);
     }
     /**
      * @param {number} arg0
      */
     set y(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_point_y(this.__wbg_ptr, arg0);
     }
 }

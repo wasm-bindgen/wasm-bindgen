@@ -18,6 +18,7 @@ export class InheritanceParent {
         let deferred1_0;
         let deferred1_1;
         try {
+            if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
             const ret = wasm.inheritanceparent_name(this.__wbg_ptr_InheritanceParent);
             deferred1_0 = ret[0];
             deferred1_1 = ret[1];
@@ -51,6 +52,9 @@ export function inheritance_borrow_parent(p) {
     let deferred1_1;
     try {
         _assertClass(p, InheritanceParent);
+        if (p.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
         const ret = wasm.inheritance_borrow_parent(p.__wbg_ptr_InheritanceParent);
         deferred1_0 = ret[0];
         deferred1_1 = ret[1];
@@ -80,6 +84,7 @@ class ns__NsParent {
         let deferred1_0;
         let deferred1_1;
         try {
+            if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
             const ret = wasm.ns__nsparent_label(this.__wbg_ptr_ns__NsParent);
             deferred1_0 = ret[0];
             deferred1_1 = ret[1];
@@ -153,6 +158,7 @@ class ns__NsChild extends ns__NsParent {
         let deferred1_0;
         let deferred1_1;
         try {
+            if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
             const ret = wasm.ns__nschild_note(this.__wbg_ptr_ns__NsChild);
             deferred1_0 = ret[0];
             deferred1_1 = ret[1];
@@ -191,6 +197,7 @@ export class InheritanceChild extends InheritanceParent {
         let deferred1_0;
         let deferred1_1;
         try {
+            if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
             const ret = wasm.inheritancechild_extra(this.__wbg_ptr_InheritanceChild);
             deferred1_0 = ret[0];
             deferred1_1 = ret[1];
@@ -286,6 +293,7 @@ export class InheritanceGrandchild extends InheritanceChild {
         let deferred1_0;
         let deferred1_1;
         try {
+            if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
             const ret = wasm.inheritancegrandchild_tag(this.__wbg_ptr_InheritanceGrandchild);
             deferred1_0 = ret[0];
             deferred1_1 = ret[1];

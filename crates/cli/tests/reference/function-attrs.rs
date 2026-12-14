@@ -69,3 +69,8 @@ impl HoldsNumber {
         }
     }
 }
+
+#[wasm_bindgen(this)]
+pub fn classless_this(this: &JsValue) -> bool {
+    this.is_object()
+}

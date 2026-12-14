@@ -231,6 +231,9 @@ export function echo_option_string(a) {
 export function echo_option_struct(a) {
     if (!isLikeNone(a)) {
         _assertClass(a, Foo);
+        if (a.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
     }
     let ptr0 = 0;
     if (!isLikeNone(a)) {
@@ -613,6 +616,9 @@ export function echo_string(a) {
  */
 export function echo_struct(a) {
     _assertClass(a, Foo);
+    if (a.__wbg_ptr === 0) {
+        throw new TypeError('Attempt to use a moved value');
+    }
     var ptr0 = a.__destroy_into_raw();
     const ret = wasm.echo_struct(ptr0);
     return Foo.__wrap(ret);

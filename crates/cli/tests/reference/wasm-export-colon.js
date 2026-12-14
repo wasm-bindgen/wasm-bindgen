@@ -22,6 +22,7 @@ export class WasmBindgenTestContext {
      * @param {number} filtered
      */
     filtered_count(filtered) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.wasmbindgentestcontext_filtered_count(this.__wbg_ptr, filtered);
     }
     /**
@@ -29,6 +30,7 @@ export class WasmBindgenTestContext {
      * @param {boolean} include_ignored
      */
     include_ignored(include_ignored) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.wasmbindgentestcontext_include_ignored(this.__wbg_ptr, include_ignored);
     }
     /**
@@ -59,6 +61,7 @@ export class WasmBindgenTestContext {
      * @returns {Promise<any>}
      */
     run(tests) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ptr0 = passArrayJsValueToWasm0(tests, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.wasmbindgentestcontext_run(this.__wbg_ptr, ptr0, len0);

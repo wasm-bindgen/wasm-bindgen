@@ -550,7 +550,7 @@ impl<'a, 'b> Builder<'a, 'b> {
             })
         } else if self.classless_this {
             let _ = params.next();
-            Some(Receiver::Expr("this".to_string()))
+            Some(Receiver::ClasslessThis)
         } else {
             None
         };
@@ -988,11 +988,13 @@ impl<'a, 'b> Builder<'a, 'b> {
 
 /// The first argument of a method: the pointer of the receiver.
 enum Receiver {
-    /// An expression reading the pointer off `this`, or `this` itself for
-    /// `classless_this` functions.
+    /// An expression reading the pointer off `this`.
     Expr(String),
     /// `self` is consumed, so the pointer is taken out of `this` first.
     Consumed,
+    /// A `#[wasm_bindgen(this)]` function: `this` is an arbitrary JS value,
+    /// not a Rust class instance.
+    ClasslessThis,
 }
 
 /// What a function body is generated from besides its argument names.
@@ -1035,22 +1037,25 @@ impl<'p> BodyParams<'p> {
             js.prelude("if (arguments[0] === __wbgSuperSkip) return;");
         }
         if let Some(receiver) = self.receiver {
-            if js.cx.generate_reinit {
-                js.prelude(
-                    "
-                    if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
-                        throw new Error('Invalid stale object from previous Wasm instance');
-                    }
-                    ",
-                );
-            }
-            if js.check_moved_pre_call() {
-                js.prelude(
-                    "if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');",
-                );
+            if !matches!(receiver, Receiver::ClasslessThis) {
+                if js.cx.generate_reinit {
+                    js.prelude(
+                        "
+                        if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
+                            throw new Error('Invalid stale object from previous Wasm instance');
+                        }
+                        ",
+                    );
+                }
+                if js.check_moved_pre_call() {
+                    js.prelude(
+                        "if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');",
+                    );
+                }
             }
             match receiver {
                 Receiver::Expr(expr) => js.args.push(Value::Safe(expr.clone())),
+                Receiver::ClasslessThis => js.args.push(Value::Param("this".to_string())),
                 Receiver::Consumed => {
                     if let Some(guard) = self.consumes_self_subclass_guard {
                         js.prelude(guard);
@@ -1660,7 +1665,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
 
     /// Whether pre-call moved-value checks run in JS for this adapter.
     fn check_moved_pre_call(&self) -> bool {
-        self.cx.config.debug
+        true
     }
 
     /// The check a debug build's string encoder makes, ahead of anything

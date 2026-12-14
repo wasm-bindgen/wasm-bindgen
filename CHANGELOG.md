@@ -88,6 +88,11 @@
 
 ### Changed
 
+* **Breaking:** Pre-call moved-value checks (`Attempt to use a moved value`) now
+  run in release builds as well as debug builds, throwing `TypeError` instead
+  of passing a null pointer into Rust.
+  [#5525](https://github.com/wasm-bindgen/wasm-bindgen/pull/5525)
+
 * **Breaking:** JS argument and return validation failures now throw
   `TypeError` instead of `Error`.
   [#5524](https://github.com/wasm-bindgen/wasm-bindgen/pull/5524)

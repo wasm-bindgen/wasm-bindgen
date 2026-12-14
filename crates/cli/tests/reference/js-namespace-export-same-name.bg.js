@@ -13,6 +13,7 @@ export class NamespaceConsumer {
      * @returns {bar__Point}
      */
     get bar_point() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.namespaceconsumer_bar_point(this.__wbg_ptr);
         return bar__Point.__wrap(ret);
     }
@@ -20,6 +21,7 @@ export class NamespaceConsumer {
      * @returns {bar__Point[]}
      */
     get bar_points() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.namespaceconsumer_bar_points(this.__wbg_ptr);
         var v1;
         try {
@@ -33,6 +35,7 @@ export class NamespaceConsumer {
      * @returns {bar__Status}
      */
     get bar_status() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.namespaceconsumer_bar_status(this.__wbg_ptr);
         return ret;
     }
@@ -41,6 +44,7 @@ export class NamespaceConsumer {
      * @returns {bar__Point[]}
      */
     duplicate_bar_points(points) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ptr0 = passArrayJsValueToWasm0(points, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.namespaceconsumer_duplicate_bar_points(this.__wbg_ptr, ptr0, len0);
@@ -57,6 +61,7 @@ export class NamespaceConsumer {
      * @returns {foo__Point[]}
      */
     duplicate_foo_points(points) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ptr0 = passArrayJsValueToWasm0(points, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.namespaceconsumer_duplicate_foo_points(this.__wbg_ptr, ptr0, len0);
@@ -72,6 +77,7 @@ export class NamespaceConsumer {
      * @returns {foo__Point}
      */
     get foo_point() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.namespaceconsumer_foo_point(this.__wbg_ptr);
         return foo__Point.__wrap(ret);
     }
@@ -79,6 +85,7 @@ export class NamespaceConsumer {
      * @returns {foo__Point[]}
      */
     get foo_points() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.namespaceconsumer_foo_points(this.__wbg_ptr);
         var v1;
         try {
@@ -92,6 +99,7 @@ export class NamespaceConsumer {
      * @returns {foo__Status}
      */
     get foo_status() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.namespaceconsumer_foo_status(this.__wbg_ptr);
         return ret;
     }
@@ -103,12 +111,21 @@ export class NamespaceConsumer {
      */
     constructor(foo_point, bar_point, foo_status, bar_status) {
         _assertClass(foo_point, foo__Point);
+        if (foo_point.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
         _assertClass(bar_point, bar__Point);
+        if (bar_point.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
         const val3 = +foo_status;
         const val4 = +bar_status;
         let ptr0, ptr1;
         try {
             ptr0 = foo_point.__destroy_into_raw();
+            if (bar_point.__wbg_ptr === 0) {
+                throw new TypeError('Attempt to use a moved value');
+            }
             ptr1 = bar_point.__destroy_into_raw();
         } catch (e) {
             if (ptr1) wasm.__wbg_bar__point_free(ptr1, 1);
@@ -125,6 +142,7 @@ export class NamespaceConsumer {
      * @returns {bar__Status}
      */
     next_bar_status(status) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.namespaceconsumer_next_bar_status(this.__wbg_ptr, status);
         return ret;
     }
@@ -133,6 +151,7 @@ export class NamespaceConsumer {
      * @returns {foo__Status}
      */
     next_foo_status(status) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.namespaceconsumer_next_foo_status(this.__wbg_ptr, status);
         return ret;
     }
@@ -141,7 +160,11 @@ export class NamespaceConsumer {
      * @returns {bar__Point}
      */
     normalize_bar(point) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         _assertClass(point, bar__Point);
+        if (point.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
         var ptr0 = point.__destroy_into_raw();
         const ret = wasm.namespaceconsumer_normalize_bar(this.__wbg_ptr, ptr0);
         return bar__Point.__wrap(ret);
@@ -151,7 +174,11 @@ export class NamespaceConsumer {
      * @returns {foo__Point}
      */
     rotate_foo(point) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         _assertClass(point, foo__Point);
+        if (point.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
         var ptr0 = point.__destroy_into_raw();
         const ret = wasm.namespaceconsumer_rotate_foo(this.__wbg_ptr, ptr0);
         return foo__Point.__wrap(ret);
@@ -160,7 +187,11 @@ export class NamespaceConsumer {
      * @param {bar__Point} bar_point
      */
     set bar_point(bar_point) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         _assertClass(bar_point, bar__Point);
+        if (bar_point.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
         var ptr0 = bar_point.__destroy_into_raw();
         wasm.namespaceconsumer_set_bar_point(this.__wbg_ptr, ptr0);
     }
@@ -168,6 +199,7 @@ export class NamespaceConsumer {
      * @param {bar__Point[]} bar_points
      */
     set bar_points(bar_points) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ptr0 = passArrayJsValueToWasm0(bar_points, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.namespaceconsumer_set_bar_points(this.__wbg_ptr, ptr0, len0);
@@ -176,13 +208,18 @@ export class NamespaceConsumer {
      * @param {bar__Status} bar_status
      */
     set bar_status(bar_status) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.namespaceconsumer_set_bar_status(this.__wbg_ptr, bar_status);
     }
     /**
      * @param {foo__Point} foo_point
      */
     set foo_point(foo_point) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         _assertClass(foo_point, foo__Point);
+        if (foo_point.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
         var ptr0 = foo_point.__destroy_into_raw();
         wasm.namespaceconsumer_set_foo_point(this.__wbg_ptr, ptr0);
     }
@@ -190,6 +227,7 @@ export class NamespaceConsumer {
      * @param {foo__Point[]} foo_points
      */
     set foo_points(foo_points) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ptr0 = passArrayJsValueToWasm0(foo_points, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.namespaceconsumer_set_foo_points(this.__wbg_ptr, ptr0, len0);
@@ -198,6 +236,7 @@ export class NamespaceConsumer {
      * @param {foo__Status} foo_status
      */
     set foo_status(foo_status) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.namespaceconsumer_set_foo_status(this.__wbg_ptr, foo_status);
     }
 }
@@ -221,6 +260,7 @@ export class Point {
      * @returns {number}
      */
     get value() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_point_value(this.__wbg_ptr);
         return ret;
     }
@@ -237,6 +277,7 @@ export class Point {
      * @param {number} arg0
      */
     set value(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_point_value(this.__wbg_ptr, arg0);
     }
 }
@@ -288,6 +329,7 @@ class bar__Point {
      * @returns {number}
      */
     get x() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_bar__point_x(this.__wbg_ptr);
         return ret;
     }
@@ -295,6 +337,7 @@ class bar__Point {
      * @returns {number}
      */
     get y() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_bar__point_y(this.__wbg_ptr);
         return ret;
     }
@@ -302,12 +345,14 @@ class bar__Point {
      * @param {number} arg0
      */
     set x(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_bar__point_x(this.__wbg_ptr, arg0);
     }
     /**
      * @param {number} arg0
      */
     set y(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_bar__point_y(this.__wbg_ptr, arg0);
     }
 }
@@ -328,6 +373,7 @@ class bar__RefToFoo {
      * @returns {foo__Point}
      */
     get foo_point() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.bar__reftofoo_foo_point(this.__wbg_ptr);
         return foo__Point.__wrap(ret);
     }
@@ -335,6 +381,7 @@ class bar__RefToFoo {
      * @returns {foo__Status}
      */
     get foo_status() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.bar__reftofoo_foo_status(this.__wbg_ptr);
         return ret;
     }
@@ -344,6 +391,9 @@ class bar__RefToFoo {
      */
     constructor(foo_point, foo_status) {
         _assertClass(foo_point, foo__Point);
+        if (foo_point.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
         const val2 = +foo_status;
         var ptr0 = foo_point.__destroy_into_raw();
         const ret = wasm.bar__reftofoo_new(ptr0, val2);
@@ -356,7 +406,11 @@ class bar__RefToFoo {
      * @returns {foo__Point}
      */
     reflect_point(point) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         _assertClass(point, foo__Point);
+        if (point.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
         var ptr0 = point.__destroy_into_raw();
         const ret = wasm.bar__reftofoo_reflect_point(this.__wbg_ptr, ptr0);
         return foo__Point.__wrap(ret);
@@ -366,6 +420,7 @@ class bar__RefToFoo {
      * @returns {foo__Status}
      */
     reflect_status(status) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.bar__reftofoo_reflect_status(this.__wbg_ptr, status);
         return ret;
     }
@@ -373,7 +428,11 @@ class bar__RefToFoo {
      * @param {foo__Point} foo_point
      */
     set foo_point(foo_point) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         _assertClass(foo_point, foo__Point);
+        if (foo_point.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
         var ptr0 = foo_point.__destroy_into_raw();
         wasm.bar__reftofoo_set_foo_point(this.__wbg_ptr, ptr0);
     }
@@ -381,6 +440,7 @@ class bar__RefToFoo {
      * @param {foo__Status} foo_status
      */
     set foo_status(foo_status) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.bar__reftofoo_set_foo_status(this.__wbg_ptr, foo_status);
     }
 }
@@ -435,6 +495,7 @@ class bar__nested__Point {
      * @returns {number}
      */
     get magnitude() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_bar__nested__point_magnitude(this.__wbg_ptr);
         return ret;
     }
@@ -442,6 +503,7 @@ class bar__nested__Point {
      * @param {number} arg0
      */
     set magnitude(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_bar__nested__point_magnitude(this.__wbg_ptr, arg0);
     }
 }
@@ -494,6 +556,7 @@ class foo__Point {
      * @returns {number}
      */
     get x() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_foo__point_x(this.__wbg_ptr);
         return ret;
     }
@@ -501,6 +564,7 @@ class foo__Point {
      * @param {number} arg0
      */
     set x(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_foo__point_x(this.__wbg_ptr, arg0);
     }
 }
@@ -521,6 +585,7 @@ class foo__RefToBar {
      * @returns {bar__Point}
      */
     get bar_point() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.foo__reftobar_bar_point(this.__wbg_ptr);
         return bar__Point.__wrap(ret);
     }
@@ -528,6 +593,7 @@ class foo__RefToBar {
      * @returns {bar__Status}
      */
     get bar_status() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.foo__reftobar_bar_status(this.__wbg_ptr);
         return ret;
     }
@@ -537,6 +603,9 @@ class foo__RefToBar {
      */
     constructor(bar_point, bar_status) {
         _assertClass(bar_point, bar__Point);
+        if (bar_point.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
         const val2 = +bar_status;
         var ptr0 = bar_point.__destroy_into_raw();
         const ret = wasm.foo__reftobar_new(ptr0, val2);
@@ -549,7 +618,11 @@ class foo__RefToBar {
      * @returns {bar__Point}
      */
     reflect_point(point) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         _assertClass(point, bar__Point);
+        if (point.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
         var ptr0 = point.__destroy_into_raw();
         const ret = wasm.foo__reftobar_reflect_point(this.__wbg_ptr, ptr0);
         return bar__Point.__wrap(ret);
@@ -559,6 +632,7 @@ class foo__RefToBar {
      * @returns {bar__Status}
      */
     reflect_status(status) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.foo__reftobar_reflect_status(this.__wbg_ptr, status);
         return ret;
     }
@@ -566,7 +640,11 @@ class foo__RefToBar {
      * @param {bar__Point} bar_point
      */
     set bar_point(bar_point) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         _assertClass(bar_point, bar__Point);
+        if (bar_point.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
         var ptr0 = bar_point.__destroy_into_raw();
         wasm.foo__reftobar_set_bar_point(this.__wbg_ptr, ptr0);
     }
@@ -574,6 +652,7 @@ class foo__RefToBar {
      * @param {bar__Status} bar_status
      */
     set bar_status(bar_status) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.foo__reftobar_set_bar_status(this.__wbg_ptr, bar_status);
     }
 }
@@ -632,6 +711,7 @@ class foo__nested__Point {
      * @returns {number}
      */
     get z() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_foo__nested__point_z(this.__wbg_ptr);
         return ret;
     }
@@ -639,6 +719,7 @@ class foo__nested__Point {
      * @param {number} arg0
      */
     set z(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_foo__nested__point_z(this.__wbg_ptr, arg0);
     }
 }

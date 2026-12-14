@@ -33,6 +33,7 @@ export class Samples {
      * @returns {Float64Array}
      */
     get values() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_samples_values(this.__wbg_ptr);
         var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
@@ -42,6 +43,7 @@ export class Samples {
      * @param {Float64Array} out
      */
     copy_into(out) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         var ptr0 = passArrayF64ToWasm0(out, wasm.__wbindgen_malloc);
         var len0 = WASM_VECTOR_LEN;
         wasm.samples_copy_into(this.__wbg_ptr, ptr0, len0, out);
@@ -50,6 +52,7 @@ export class Samples {
      * @param {Float64Array | number[]} more
      */
     extend(more) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ptr0 = passArrayF64ToWasm0(more, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.samples_extend(this.__wbg_ptr, ptr0, len0);
@@ -79,6 +82,7 @@ export class Samples {
      * @param {Float64Array | number[]} arg0
      */
     set values(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ptr0 = passArrayF64ToWasm0(arg0, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.__wbg_set_samples_values(this.__wbg_ptr, ptr0, len0);

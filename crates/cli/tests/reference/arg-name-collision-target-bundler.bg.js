@@ -21,6 +21,7 @@ export class Foo {
      * @returns {number}
      */
     add(value) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.foo_add(this.__wbg_ptr, value);
         return ret >>> 0;
     }
@@ -30,6 +31,7 @@ export class Foo {
      * @returns {number}
      */
     consume(ptr2) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const val1 = +ptr2;
         const ptr = this.__destroy_into_raw();
         const ret = wasm.foo_consume(ptr, val1);
@@ -54,6 +56,9 @@ if (Symbol.dispose) Foo.prototype[Symbol.dispose] = Foo.prototype.free;
  */
 export function class_arg(Foo2) {
     _assertClass(Foo2, Foo);
+    if (Foo2.__wbg_ptr === 0) {
+        throw new TypeError('Attempt to use a moved value');
+    }
     const ret = wasm.class_arg(Foo2.__wbg_ptr);
     return Foo.__wrap(ret);
 }

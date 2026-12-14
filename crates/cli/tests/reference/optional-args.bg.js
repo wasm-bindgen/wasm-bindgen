@@ -13,6 +13,7 @@ export class Opt {
      * @returns {number | undefined}
      */
     get n() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_opt_n(this.__wbg_ptr);
         return ret === Number.MAX_SAFE_INTEGER ? undefined : ret;
     }
@@ -20,6 +21,7 @@ export class Opt {
      * @param {number | null} [arg0]
      */
     set n(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_opt_n(this.__wbg_ptr, isLikeNone(arg0) ? Number.MAX_SAFE_INTEGER : (arg0) >>> 0);
     }
 }
@@ -77,6 +79,9 @@ export function optional_string_enum(f) {
 export function optional_struct(o, v) {
     if (!isLikeNone(o)) {
         _assertClass(o, Opt);
+        if (o.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
     }
     let ptr0 = 0;
     if (!isLikeNone(o)) {
