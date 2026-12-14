@@ -236,16 +236,12 @@ fn safe_integer_try_from_js_value() {
     assert!(SafeInteger::<i64>::try_from(JsValue::from_f64(-((MAX_SAFE + 1) as f64))).is_err());
 }
 
-#[cfg(debug_assertions)]
 #[wasm_bindgen_test]
-#[should_panic(expected = "9007199254740992 is not a safe integer")]
-fn safe_integer_rejects_unsafe_integer() {
-    safe_returns((MAX_SAFE + 1) as f64);
-}
-
-#[cfg(debug_assertions)]
-#[wasm_bindgen_test]
-#[should_panic(expected = "1.5 is not a safe integer")]
-fn safe_integer_rejects_fraction() {
-    safe_returns(1.5);
+fn safe_integer_saturates_and_truncates() {
+    assert_eq!(safe_returns((MAX_SAFE + 1) as f64), MAX_SAFE);
+    assert_eq!(safe_returns(f64::INFINITY), MAX_SAFE);
+    assert_eq!(safe_returns(-1.0), 0);
+    assert_eq!(safe_returns(f64::NEG_INFINITY), 0);
+    assert_eq!(safe_returns(f64::NAN), 0);
+    assert_eq!(safe_returns(1.5), 1);
 }

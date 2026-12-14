@@ -37,7 +37,28 @@ exports.js_works = () => {
         assert.strictEqual(wasm.u64_jsvalue_identity(value), value);
     }
 
-    assert.strictEqual(wasm.u64_rust_identity(BigInt('1') << BigInt('64')), BigInt('0'));
+    const overflowed = process.env.WASM_BINDGEN_NO_DEBUG == null ? u64_max : BigInt('0');
+    assert.strictEqual(wasm.u64_rust_identity(BigInt('1') << BigInt('64')), overflowed);
+    if (process.env.WASM_BINDGEN_NO_DEBUG == null) {
+        const i64_max = BigInt('9223372036854775807');
+        assert.strictEqual(wasm.i64_rust_identity(5), BigInt('5'));
+        assert.strictEqual(wasm.i64_rust_identity(1.5), BigInt('1'));
+        assert.strictEqual(wasm.i64_rust_identity(-1.5), BigInt('-1'));
+        assert.strictEqual(wasm.i64_rust_identity(NaN), BigInt('0'));
+        assert.strictEqual(wasm.i64_rust_identity(Infinity), i64_max);
+        assert.strictEqual(wasm.i64_rust_identity(-Infinity), i64_min);
+        assert.strictEqual(wasm.i64_rust_identity(i64_min - BigInt('1')), i64_min);
+        assert.strictEqual(wasm.i64_rust_identity(i64_max + BigInt('1')), i64_max);
+        assert.strictEqual(wasm.u64_rust_identity(5), BigInt('5'));
+        assert.strictEqual(wasm.u64_rust_identity(1.5), BigInt('1'));
+        assert.strictEqual(wasm.u64_rust_identity(-1), BigInt('0'));
+        assert.strictEqual(wasm.u64_rust_identity(BigInt('-1')), BigInt('0'));
+        assert.strictEqual(wasm.u64_rust_identity(NaN), BigInt('0'));
+        assert.strictEqual(wasm.u64_rust_identity(Infinity), u64_max);
+        assert.strictEqual(wasm.u64_rust_identity(-Infinity), BigInt('0'));
+        assert.throws(() => wasm.i64_rust_identity('5'), /^TypeError:/);
+        assert.throws(() => wasm.u64_rust_identity(undefined), /^TypeError:/);
+    }
     assert.strictEqual(wasm.i128_min_jsvalue(), BigInt('-170141183460469231731687303715884105728'));
     assert.strictEqual(wasm.u128_max_jsvalue(), BigInt('340282366920938463463374607431768211455'));
 

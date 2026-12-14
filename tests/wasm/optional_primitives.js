@@ -25,22 +25,23 @@ exports.optional_bool_js_identity = a => a;
 exports.optional_char_js_identity = a => a;
 
 exports.js_works = () => {
+    const debug = process.env.WASM_BINDGEN_NO_DEBUG == null;
     assert.strictEqual(wasm.optional_i32_identity(wasm.optional_i32_none()), undefined);
     assert.strictEqual(wasm.optional_i32_identity(wasm.optional_i32_zero()), 0);
     assert.strictEqual(wasm.optional_i32_identity(wasm.optional_i32_one()), 1);
     assert.strictEqual(wasm.optional_i32_identity(wasm.optional_i32_neg_one()), -1);
     assert.strictEqual(wasm.optional_i32_identity(wasm.optional_i32_min()), -2147483648);
     assert.strictEqual(wasm.optional_i32_identity(wasm.optional_i32_max()), 2147483647);
-    assert.strictEqual(wasm.optional_i32_identity(2 ** 32), 0); // overflows 32 bits
-    assert.strictEqual(wasm.optional_i32_identity(2 ** 32 + 1), 1); // overflows and wraps back around
+    assert.strictEqual(wasm.optional_i32_identity(2 ** 32), debug ? 2147483647 : 0);
+    assert.strictEqual(wasm.optional_i32_identity(-(2 ** 32)), debug ? -2147483648 : 0);
 
     assert.strictEqual(wasm.optional_u32_identity(wasm.optional_u32_none()), undefined);
     assert.strictEqual(wasm.optional_u32_identity(wasm.optional_u32_zero()), 0);
     assert.strictEqual(wasm.optional_u32_identity(wasm.optional_u32_one()), 1);
     assert.strictEqual(wasm.optional_u32_identity(wasm.optional_u32_min()), 0);
     assert.strictEqual(wasm.optional_u32_identity(wasm.optional_u32_max()), 4294967295);
-    assert.strictEqual(wasm.optional_u32_identity(2 ** 32), 0); // overflows 32 bits
-    assert.strictEqual(wasm.optional_u32_identity(2 ** 32 + 1), 1); // overflows and wraps back around
+    assert.strictEqual(wasm.optional_u32_identity(2 ** 32), debug ? 4294967295 : 0);
+    assert.strictEqual(wasm.optional_u32_identity(-1), debug ? 0 : 4294967295);
 
     assert.strictEqual(wasm.optional_isize_identity(wasm.optional_isize_none()), undefined);
     assert.strictEqual(wasm.optional_isize_identity(wasm.optional_isize_zero()), 0);
@@ -56,11 +57,11 @@ exports.js_works = () => {
     );
     assert.strictEqual(
         wasm.optional_isize_identity(2 ** 32),
-        isWasm64() ? 2 ** 32 : 0,
+        isWasm64() ? 2 ** 32 : (debug ? 2147483647 : 0),
     );
     assert.strictEqual(
         wasm.optional_isize_identity(2 ** 32 + 1),
-        isWasm64() ? 2 ** 32 + 1 : 1,
+        isWasm64() ? 2 ** 32 + 1 : (debug ? 2147483647 : 1),
     );
 
     assert.strictEqual(wasm.optional_usize_identity(wasm.optional_usize_none()), undefined);
@@ -73,11 +74,11 @@ exports.js_works = () => {
     );
     assert.strictEqual(
         wasm.optional_usize_identity(2 ** 32),
-        isWasm64() ? 2 ** 32 : 0,
+        isWasm64() ? 2 ** 32 : (debug ? 4294967295 : 0),
     );
     assert.strictEqual(
         wasm.optional_usize_identity(2 ** 32 + 1),
-        isWasm64() ? 2 ** 32 + 1 : 1,
+        isWasm64() ? 2 ** 32 + 1 : (debug ? 4294967295 : 1),
     );
 
     assert.strictEqual(wasm.optional_f32_identity(wasm.optional_f32_none()), undefined);

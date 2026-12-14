@@ -177,6 +177,30 @@ pub enum ClosureDtor {
     Borrowed,
 }
 
+/// Integer width and signedness for JS-to-Wasm 32-bit integer conversions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IntKind {
+    I8,
+    U8,
+    I16,
+    U16,
+    I32,
+    U32,
+}
+
+impl IntKind {
+    pub fn bounds(self) -> (i64, i64) {
+        match self {
+            IntKind::I8 => (i8::MIN as i64, i8::MAX as i64),
+            IntKind::U8 => (u8::MIN as i64, u8::MAX as i64),
+            IntKind::I16 => (i16::MIN as i64, i16::MAX as i64),
+            IntKind::U16 => (u16::MIN as i64, u16::MAX as i64),
+            IntKind::I32 => (i32::MIN as i64, i32::MAX as i64),
+            IntKind::U32 => (u32::MIN as i64, u32::MAX as i64),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Instruction {
     /// Call the deallocation function.
@@ -212,15 +236,24 @@ pub enum Instruction {
     },
 
     /// Pops a 32/16/8-bit integer (`u8`, `s16`, etc.) and pushes a Wasm `i32`.
-    Int32ToWasm,
+    Int32ToWasm {
+        kind: IntKind,
+    },
     /// Pops a Wasm `i32` and pushes a 32-bit integer.
     WasmToInt32 {
         /// Whether the integer represents an unsigned 32-bit value.
         unsigned_32: bool,
     },
 
-    /// Pops a 64-bit integer and pushes a Wasm `i64`.
-    Int64ToWasm,
+    /// Pops a JS `number` (`f32`, `f64`, or f64-encoded integer) and pushes
+    /// a Wasm float unchanged, validating `typeof === 'number'` at untrusted
+    /// boundaries.
+    FloatToWasm,
+
+    /// Pops a 64-bit integer (JS `bigint` or `number`) and pushes a Wasm `i64`.
+    Int64ToWasm {
+        signed: bool,
+    },
     /// Pops a Wasm `i64` and pushes a 64-bit integer.
     WasmToInt64 {
         unsigned: bool,
@@ -306,6 +339,7 @@ pub enum Instruction {
     /// "none" or the integer value of it if it's "some"
     I32FromOptionU32Sentinel {
         kind: OptionKind,
+        int: IntKind,
     },
     /// Pops an `externref` from the stack, pushes 0 for "none", 1 for
     /// "some(false)', and 2 for "some(true)"
@@ -347,6 +381,8 @@ pub enum Instruction {
     FromOptionNative {
         ty: walrus::ValType,
         kind: OptionKind,
+        /// For `ValType::I64`, whether the integer is signed (`i64`) or unsigned (`u64`).
+        signed: bool,
     },
 
     /// Pops a vector value of `kind` from the stack, allocates memory with

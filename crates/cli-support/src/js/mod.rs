@@ -3062,6 +3062,65 @@ if (require('worker_threads').isMainThread) {{
         );
     }
 
+    fn expose_clamp_int(&mut self) {
+        self.intrinsic(
+            "clamp_int".into(),
+            "_clampInt".into(),
+            "
+            function _clampInt(n, min, max) {
+                if (n <= min) return min;
+                if (n >= max) return max;
+                return n < 0 ? n | 0 : n >>> 0;
+            }
+            "
+            .into(),
+            &[],
+        );
+    }
+
+    fn expose_assert_bigint_or_num(&mut self) {
+        self.intrinsic(
+            "assert_bigint_or_num".into(),
+            "_assertBigIntOrNum".into(),
+            "
+            function _assertBigIntOrNum(n) {
+                if (typeof(n) !== 'bigint' && typeof(n) !== 'number') {
+                    throw new TypeError(`expected a bigint or number argument, found ${typeof(n)}`);
+                }
+            }
+            "
+            .into(),
+            &[],
+        );
+    }
+
+    fn expose_clamp_bigint(&mut self) {
+        self.intrinsic(
+            "clamp_bigint".into(),
+            "_clampBigInt".into(),
+            "
+            function _clampBigInt(n, signed) {
+                let bounds = _clampBigInt._b;
+                if (bounds === undefined) {
+                    bounds = _clampBigInt._b = [
+                        BigInt(0),
+                        BigInt('18446744073709551615'),
+                        BigInt('-9223372036854775808'),
+                        BigInt('9223372036854775807'),
+                    ];
+                }
+                const min = bounds[signed ? 2 : 0];
+                const max = bounds[signed ? 3 : 1];
+                if (n <= min) return min;
+                if (n >= max) return max;
+                return typeof(n) === 'bigint' ? n : n !== n ? bounds[0] : BigInt(Math.trunc(n));
+            }
+            "
+            .into(),
+            &[],
+        );
+    }
+
     fn expose_assert_bigint(&mut self) {
         self.intrinsic("assert_bigint".into(), "_assertBigInt".into(),
             "
@@ -6095,8 +6154,9 @@ if (require('worker_threads').isMainThread) {{
 
                 // Conversions to Wasm integers are always supported since
                 // they're coerced into i32/f32/f64 appropriately.
-                Int32ToWasm => {}
-                Int64ToWasm => {}
+                Int32ToWasm { .. } => {}
+                Int64ToWasm { .. } => {}
+                FloatToWasm => {}
                 F64FromEnum => {}
 
                 // Converting into a u32 isn't supported because we
@@ -6671,7 +6731,7 @@ if (require('worker_threads').isMainThread) {{
             Intrinsic::BigIntGetAsI64 => {
                 assert_eq!(args.len(), 1);
                 prelude.push_str(&format!("const v = {};\n", args[0]));
-                "typeof(v) === 'bigint' ? v : undefined".to_string()
+                "typeof(v) === 'bigint' ? BigInt.asIntN(64, v) : undefined".to_string()
             }
 
             Intrinsic::Throw => {

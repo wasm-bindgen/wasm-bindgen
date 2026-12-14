@@ -113,7 +113,7 @@ exports.asyncBorrowsAtCall = async () => {
 // Rust is called.
 exports.rejectedInJs = (memory) => {
     for (const [f, bad, message] of [
-        [wasm.arg_leaks_u64, 1, /bigint/i],
+        [wasm.arg_leaks_u64, 'bad', /bigint/i],
         [wasm.arg_leaks_class_ref, {}, /expected instance of/],
         [wasm.arg_leaks_bytes, null, Error],
         [wasm.arg_leaks_option_u32, 1n, /bigint/i],
@@ -134,8 +134,8 @@ exports.rejectedObjectInJs = () => {
     const drops = wasm.arg_leaks_drops();
     // Rejected before JS gives up the object, which stays usable.
     const o = new wasm.ArgLeakObject();
-    assert.throws(() => wasm.arg_leaks_object_u64(o, 1), /bigint/i);
-    assert.throws(() => o.consume(1), /bigint/i);
+    assert.throws(() => wasm.arg_leaks_object_u64(o, 'bad'), /bigint/i);
+    assert.throws(() => o.consume('bad'), /bigint/i);
     o.set(1);
     assert.strictEqual(o.value(), 1);
     o.free();
@@ -160,7 +160,7 @@ exports.rejectedObjectInJs = () => {
 // `undefined` and `null` slots.
 exports.rejectedAfterBorrowedJs = () => {
     for (let i = 0; i < 3; i++) {
-        assert.throws(() => wasm.arg_leaks_borrowed_js({}, 'x', 1), /bigint/i);
+        assert.throws(() => wasm.arg_leaks_borrowed_js({}, 'x', 'bad'), /bigint/i);
     }
     assert.strictEqual(wasm.arg_leaks_null(), null);
 };
@@ -171,8 +171,8 @@ exports.rejectedAfterBorrowedJs = () => {
 exports.rejectedAfterOwnedJs = () => {
     const live = wasm.arg_leaks_live_count();
     for (let i = 0; i < 100; i++) {
-        assert.throws(() => wasm.arg_leaks_js_u64({ i }, 1), /bigint/i);
-        assert.throws(() => wasm.arg_leaks_option_js_u64({ i }, 1), /bigint/i);
+        assert.throws(() => wasm.arg_leaks_js_u64({ i }, 'bad'), /bigint/i);
+        assert.throws(() => wasm.arg_leaks_option_js_u64({ i }, 'bad'), /bigint/i);
         assert.throws(() => wasm.arg_leaks_js_u32({ i }, 1n), /bigint/i);
         assert.throws(() => wasm.arg_leaks_js_u32({ i }, Symbol()), /symbol/i);
     }

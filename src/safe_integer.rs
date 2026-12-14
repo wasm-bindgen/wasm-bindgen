@@ -90,14 +90,16 @@ impl SafeIntegerPrimitive for i64 {}
 /// It derefs to the inner integer, so its methods are available directly,
 /// and compares and does arithmetic with both itself and the inner type.
 ///
-/// The value is expected to be within `±(2^53 - 1)` (`Number.MAX_SAFE_INTEGER`)
-/// and, for `u64`, non-negative, so that it is exactly representable as a JS
-/// `number`. Like the overflow checks on Rust's own integers, this is only
-/// checked with debug assertions enabled: constructing a value out of range,
-/// arithmetic leaving the range, or receiving a non-integer or out-of-range
-/// `number` from JS then panics. Without debug assertions an out-of-range
-/// value converts lossily, as an `as` cast would. [`SafeInteger::new`] and
-/// the `TryFrom<JsValue>` conversion always check.
+/// The value is within `±(2^53 - 1)` (`Number.MAX_SAFE_INTEGER`) and, for
+/// `u64`, non-negative, so that it is exactly representable as a JS `number`.
+///
+/// A `number` received from JS converts with Rust float-to-integer `as`
+/// semantics: fractional parts truncate toward zero, `NaN` becomes `0`, and
+/// out-of-range or infinite values saturate to `MIN`/`MAX`. Non-numbers are
+/// rejected with `TypeError` at validated JS boundaries. Values built in Rust
+/// are checked with debug assertions like Rust's own integer overflow checks.
+/// [`SafeInteger::new`] and `TryFrom<JsValue>` always reject non-integers and
+/// out-of-range values.
 ///
 /// `SafeInteger` is supported in every position its conversion is reached
 /// through: arguments and returns, `catch` results, `Option`, `Vec` and
@@ -158,8 +160,14 @@ impl<T: SafeIntegerPrimitive> SafeInteger<T> {
 
     #[inline]
     fn from_f64(n: f64) -> Self {
-        debug_assert!(is_safe::<T>(n), "{n} is not a safe integer");
-        SafeInteger(T::from_f64(n))
+        let min = if T::SIGNED { -MAX_SAFE } else { 0.0 };
+        if n <= min {
+            SafeInteger(T::MIN)
+        } else if n >= MAX_SAFE {
+            SafeInteger(T::MAX)
+        } else {
+            SafeInteger(T::from_f64(n))
+        }
     }
 }
 
