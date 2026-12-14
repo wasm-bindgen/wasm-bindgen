@@ -20,7 +20,7 @@ pub enum GenericImportKey {
     /// A [`wbg_cast`](wasm_bindgen::__rt::wbg_cast) identity adapter. Needs no
     /// AST metadata: it is bound as JS that returns its single argument
     /// unchanged.
-    Cast,
+    Cast { trusted: bool },
     /// A `#[wasm_bindgen(experimental_generic_mono)]` import. The string is the shim key
     /// identifying which generic-import AST entry supplies the JS binding
     /// metadata (name, kind, namespace, catch, ...).
@@ -214,7 +214,9 @@ impl Descriptor {
         let descriptor = Descriptor::_decode(&mut data, false);
         assert!(data.is_empty(), "remaining data {data:?}");
         let key = if key.is_empty() {
-            GenericImportKey::Cast
+            GenericImportKey::Cast { trusted: true }
+        } else if key == "!" {
+            GenericImportKey::Cast { trusted: false }
         } else {
             GenericImportKey::Shim(key)
         };

@@ -3118,8 +3118,13 @@ impl ast::ImportFunction {
                     abi_ret = quote! { #wasm_bindgen::convert::WasmRet<<#ty as #wasm_bindgen::convert::FromWasmAbi>::Abi> };
                 }
                 if self.function.r#async {
+                    let ctor = if self.trusted {
+                        quote! { from_trusted }
+                    } else {
+                        quote! { from }
+                    };
                     convert_ret = quote! {
-                        #futures::JsFuture::from(
+                        #futures::JsFuture::#ctor(
                             <#promise<#original_ty> as #wasm_bindgen::convert::FromWasmAbi>
                                 ::from_abi(#ret_ident.join())
                         ).await
@@ -3140,8 +3145,13 @@ impl ast::ImportFunction {
                     // rejection is reported by the in-wasm suspend wrapper
                     // through the `__wbindgen_jspi_rejected` flag, with the
                     // rejection reason as the returned value.
+                    let cast_fn = if self.trusted {
+                        quote! { wbg_cast }
+                    } else {
+                        quote! { wbg_cast_untrusted }
+                    };
                     let convert_ok = quote! {
-                        #wasm_bindgen::__rt::wbg_cast::<#wasm_bindgen::JsValue, #original_ty>(__wbg_settled)
+                        #wasm_bindgen::__rt::#cast_fn::<#wasm_bindgen::JsValue, #original_ty>(__wbg_settled)
                     };
                     let body = if self.catch {
                         quote! {
@@ -4075,8 +4085,13 @@ impl ast::ImportFunction {
                     <#ty as #wasm_bindgen::convert::FromWasmAbi>::from_abi(#ret_ident.join())
                 };
                 if self.function.r#async {
+                    let ctor = if self.trusted {
+                        quote_spanned! { ret_span => from_trusted }
+                    } else {
+                        quote_spanned! { ret_span => from }
+                    };
                     convert_ret = quote_spanned! { ret_span =>
-                        #futures::JsFuture::from(
+                        #futures::JsFuture::#ctor(
                             <#promise<#original_ty> as #wasm_bindgen::convert::FromWasmAbi>
                                 ::from_abi(#ret_ident.join())
                         ).await

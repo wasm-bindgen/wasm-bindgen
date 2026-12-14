@@ -45,6 +45,17 @@ pub fn js_panic(err: JsValue) {
 // in one type, decodes it from the ABI, and then returns the same value back
 // encoded with a different type.
 pub fn wbg_cast<From: IntoWasmAbi, To: FromWasmAbi>(value: From) -> To {
+    wbg_cast_inner::<From, To, true>(value)
+}
+
+/// Same as [`wbg_cast`], but marks the generated cast adapter as untrusted so
+/// JS-to-Wasm conversions validate in release builds (used for untrusted
+/// `suspending` imports).
+pub fn wbg_cast_untrusted<From: IntoWasmAbi, To: FromWasmAbi>(value: From) -> To {
+    wbg_cast_inner::<From, To, false>(value)
+}
+
+fn wbg_cast_inner<From: IntoWasmAbi, To: FromWasmAbi, const TRUSTED: bool>(value: From) -> To {
     // Here we need to create a conversion function between arbitrary types
     // supported by the wasm-bindgen's ABI.
     // To do that we... take a few unconventional turns.
@@ -90,15 +101,23 @@ pub fn wbg_cast<From: IntoWasmAbi, To: FromWasmAbi>(value: From) -> To {
 
     #[inline(never)]
     #[cfg_attr(wasm_bindgen_unstable_test_coverage, coverage(off))]
-    unsafe extern "C" fn breaks_if_inlined<From: IntoWasmAbi, To: FromWasmAbi>(
+    unsafe extern "C" fn breaks_if_inlined<
+        From: IntoWasmAbi,
+        To: FromWasmAbi,
+        const TRUSTED: bool,
+    >(
         prim1: <From::Abi as WasmAbi>::Prim1,
         prim2: <From::Abi as WasmAbi>::Prim2,
         prim3: <From::Abi as WasmAbi>::Prim3,
         prim4: <From::Abi as WasmAbi>::Prim4,
     ) -> WasmRet<To::Abi> {
-        // Empty (zero-length) shim key: a cast is the degenerate generic
-        // import that the CLI turns into an identity adapter.
-        inform(0);
+        // Empty shim key for trusted casts; "!" for untrusted casts.
+        if TRUSTED {
+            inform(0);
+        } else {
+            inform(1);
+            inform(b'!' as u32);
+        }
         inform(FUNCTION);
         inform(0);
         inform(1);
@@ -118,14 +137,16 @@ pub fn wbg_cast<From: IntoWasmAbi, To: FromWasmAbi>(value: From) -> To {
         // pointer at `To::Abi` (via the `WasmRet<To::Abi>` return type) is
         // therefore reading it at the one type it is valid for.
         core::ptr::read(crate::describe::describe_generic_import(
-            breaks_if_inlined::<From, To> as _,
+            breaks_if_inlined::<From, To, TRUSTED> as _,
             &(prim1, prim2, prim3, prim4) as *const _ as _,
         ) as _)
     }
 
     let (prim1, prim2, prim3, prim4) = value.into_abi().split();
 
-    unsafe { To::from_abi(breaks_if_inlined::<From, To>(prim1, prim2, prim3, prim4).join()) }
+    unsafe {
+        To::from_abi(breaks_if_inlined::<From, To, TRUSTED>(prim1, prim2, prim3, prim4).join())
+    }
 }
 
 pub(crate) const JSIDX_OFFSET: u32 = 1024; // keep in sync with crates/cli-support/src/lib.rs

@@ -27,6 +27,10 @@ extern "C" {
     /// point and surfaced as `Err` data.
     #[wasm_bindgen(catch, suspending)]
     fn try_fetch() -> Result<u32, JsValue>;
+
+    /// `untrusted` + `suspending`: uses an untrusted post-resume cast shim.
+    #[wasm_bindgen(untrusted, suspending)]
+    fn fetch_untrusted_number() -> u32;
 }
 
 // ── JSPI exports ─────────────────────────────────────────────────────────────
@@ -41,5 +45,5 @@ pub fn do_work() {
 /// Export returning a primitive: TypeScript becomes `(): Promise<number>`.
 #[wasm_bindgen(jspi)]
 pub fn compute() -> u32 {
-    fetch_number() + fetch_text().len() as u32 + try_fetch().unwrap_or(13)
+    fetch_number() + fetch_text().len() as u32 + try_fetch().unwrap_or(13) + fetch_untrusted_number()
 }

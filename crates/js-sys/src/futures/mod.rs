@@ -161,11 +161,13 @@ enum Inner<T = JsValue, E = JsValue> {
 /// with the JavaScript `Promise`.
 ///
 /// A `JsFuture<T, E>` built from a `Promise<T, E>` resolves to
-/// `Result<T, E>`. The fulfilled value is converted as a `T`, unchecked, as
-/// any declared return is. The rejection reason is whatever JS threw, so it
-/// converts through `E: From<JsValue>`, as a `catch` import's error does.
+/// `Result<T, E>`. The fulfilled value is converted as a `T`; when constructed
+/// with [`JsFuture::from`], JS argument validation errors thrown during
+/// conversion are caught and returned as `Err` (via `E: From<JsValue>`) along
+/// with promise rejection reasons. [`JsFuture::from_trusted`] skips release
+/// JS validation on the fulfilled value.
 ///
-/// Currently this type is constructed with `JsFuture::from`.
+/// This type is constructed with [`JsFuture::from`] or [`JsFuture::from_trusted`].
 pub struct JsFuture<T = JsValue, E = JsValue> {
     inner: Rc<RefCell<Inner<T, E>>>,
 }
@@ -193,12 +195,18 @@ impl<T, E> fmt::Debug for JsFuture<T, E> {
     }
 }
 
-// `FromWasmAbi` is what the closure shim invokes on the resolved value;
-// no layout equivalence with `JsValue` is required at this seam — the
-// per-type `from_abi` does the conversion (e.g. for dynamic unions it
-// runs the variant dispatcher).
-impl<T: FromWasmAbi + 'static, E: From<JsValue> + 'static> From<Promise<T, E>> for JsFuture<T, E> {
-    fn from(js: Promise<T, E>) -> JsFuture<T, E> {
+impl<T: FromWasmAbi + 'static, E: From<JsValue> + 'static> JsFuture<T, E> {
+    /// Like [`JsFuture::from`], but uses a trusted resolve callback so JS
+    /// argument validation is skipped in release builds.
+    ///
+    /// # Safety
+    ///
+    /// Callers must ensure the promise only fulfills with values matching `T`.
+    pub unsafe fn from_trusted(js: Promise<T, E>) -> JsFuture<T, E> {
+        Self::from_with_trust::<true>(js)
+    }
+
+    fn from_with_trust<const TRUSTED: bool>(js: Promise<T, E>) -> JsFuture<T, E> {
         // Use the `then` method to schedule two callbacks, one for the
         // resolved value and one for the rejected value. We're currently
         // assuming that JS engines will unconditionally invoke precisely one of
@@ -248,10 +256,15 @@ impl<T: FromWasmAbi + 'static, E: From<JsValue> + 'static> From<Promise<T, E>> f
 
         let resolve = {
             let state = AssertUnwindSafe(state.clone());
-            Closure::once(move |val: T| {
+            let cb = move |val: T| {
                 finish(&*state, Ok(val));
                 Ok(())
-            })
+            };
+            if TRUSTED {
+                unsafe { Closure::once_trusted(cb) }
+            } else {
+                Closure::once(cb)
+            }
         };
 
         let reject = {
@@ -263,7 +276,7 @@ impl<T: FromWasmAbi + 'static, E: From<JsValue> + 'static> From<Promise<T, E>> f
         };
 
         let js: Promise<T> = js.unchecked_into();
-        let _ = js.then_with_reject(&resolve, &reject);
+        let _ = js.then_map(&resolve).catch_map(&reject);
 
         *state.borrow_mut() = Inner::Pending {
             task: None,
@@ -271,6 +284,16 @@ impl<T: FromWasmAbi + 'static, E: From<JsValue> + 'static> From<Promise<T, E>> f
         };
 
         JsFuture { inner: state }
+    }
+}
+
+// `FromWasmAbi` is what the closure shim invokes on the resolved value;
+// no layout equivalence with `JsValue` is required at this seam — the
+// per-type `from_abi` does the conversion (e.g. for dynamic unions it
+// runs the variant dispatcher).
+impl<T: FromWasmAbi + 'static, E: From<JsValue> + 'static> From<Promise<T, E>> for JsFuture<T, E> {
+    fn from(js: Promise<T, E>) -> JsFuture<T, E> {
+        Self::from_with_trust::<false>(js)
     }
 }
 
