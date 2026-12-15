@@ -163,6 +163,7 @@
 
 * The `wasm-bindgen` CLI reports an error instead of panicking when it
   encounters an unknown descriptor or slice mode.
+  [#5528](https://github.com/wasm-bindgen/wasm-bindgen/pull/5528)
 
 * Dropping a pending `JsFuture` now releases the waker it was last polled
   with. The promise's callbacks keep the future's state alive until the
