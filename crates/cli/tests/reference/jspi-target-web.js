@@ -37,6 +37,13 @@ function __wbg_get_imports() {
             const ret = fetch_text();
             return ret;
         }),
+        __wbg_fetch_untrusted_number_8fdf13c7fec97bf5: ((__inner) => new WebAssembly.Suspending(function(...args) {
+            try { return __inner.apply(this, args); }
+            catch (e) { return Promise.reject(e); }
+        }))(function() {
+            const ret = fetch_untrusted_number();
+            return ret;
+        }),
         __wbg_sleep_c1b3c1cdf7d71e45: ((__inner) => new WebAssembly.Suspending(function(...args) {
             try { return __inner.apply(this, args); }
             catch (e) { return Promise.reject(e); }
@@ -60,6 +67,11 @@ function __wbg_get_imports() {
         },
         __wbindgen_generic_0000000000000001: function(arg0) {
             // Cast intrinsic for `Externref -> U32`.
+            const ret = arg0;
+            return ret;
+        },
+        __wbindgen_generic_0000000000000002: function(arg0) {
+            // Cast intrinsic for `untrusted Externref -> U32`.
             const ret = arg0;
             return ret;
         },

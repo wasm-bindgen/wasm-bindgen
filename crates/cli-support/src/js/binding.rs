@@ -40,6 +40,8 @@ pub struct Builder<'a, 'b> {
     /// Whether this invokes a closure, whose first two arguments are the
     /// closure's state from the glue rather than values from user JS.
     closure_invoke: bool,
+    /// Whether JS values crossing into Wasm through this adapter are trusted.
+    trusted: bool,
     /// Whether or not we're catching exceptions from the main function
     /// invocation. Currently only used for imports.
     catch: bool,
@@ -86,6 +88,8 @@ pub struct JsBuilder<'a, 'b> {
     /// The Wasm interface types "stack". Expressions that aren't pure are
     /// bound in the `prelude` and pushed as locals.
     stack: Vec<Value>,
+    /// Whether JS values crossing into Wasm through this adapter are trusted.
+    trusted: bool,
 }
 
 /// A statement of the function body. It is `pure` when it reads only the JS
@@ -328,6 +332,7 @@ impl<'a, 'b> Builder<'a, 'b> {
             method_class: None,
             classless_this: false,
             closure_invoke: false,
+            trusted: false,
             catch: false,
         }
     }
@@ -349,6 +354,10 @@ impl<'a, 'b> Builder<'a, 'b> {
 
     pub fn closure_invoke(&mut self) {
         self.closure_invoke = true;
+    }
+
+    pub fn trusted(&mut self, trusted: bool) {
+        self.trusted = trusted;
     }
 
     pub fn constructor(&mut self, class: &str) {
@@ -508,6 +517,7 @@ impl<'a, 'b> Builder<'a, 'b> {
             consumes_self_subclass_guard: consumes_self_subclass_guard.as_deref(),
             method_class: self.method_class.as_deref(),
             closure_invoke: self.closure_invoke,
+            trusted: self.trusted,
             constructor: &self.constructor,
             adapter,
             instructions,
@@ -932,6 +942,7 @@ struct BodyParams<'p> {
     consumes_self_subclass_guard: Option<&'p str>,
     method_class: Option<&'p str>,
     closure_invoke: bool,
+    trusted: bool,
     constructor: &'p Option<String>,
     adapter: &'p Adapter,
     instructions: &'p [InstructionData],
@@ -949,6 +960,7 @@ impl<'p> BodyParams<'p> {
         'p: 'a,
     {
         let mut js = JsBuilder::new(cx, self.debug_name);
+        js.trusted = self.trusted;
         if self.ctor_is_subclass {
             js.prelude("super(__wbgSuperSkip);");
         }
@@ -1069,6 +1081,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             guard: None,
             prelude: Vec::new(),
             stack: Vec::new(),
+            trusted: false,
         }
     }
 
@@ -1404,8 +1417,14 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         }
     }
 
+    /// Whether JS-to-Wasm type checks run for this adapter.
+    fn validate_args(&self) -> bool {
+        let _ = self.trusted;
+        self.cx.config.debug
+    }
+
     fn assert_number(&mut self, arg: &str) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         self.cx.expose_assert_num();
@@ -1413,7 +1432,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     fn assert_bigint(&mut self, arg: &str) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         self.cx.expose_assert_bigint();
@@ -1421,7 +1440,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     fn assert_bool(&mut self, arg: &str) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         self.cx.expose_assert_bool();
@@ -1495,7 +1514,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     fn assert_optional_number(&mut self, arg: &str, kind: OptionKind) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         let some = self.is_some(arg, kind);
@@ -1515,7 +1534,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     fn assert_optional_bigint(&mut self, arg: &str, kind: OptionKind) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         let some = self.is_some(arg, kind);
@@ -1525,7 +1544,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     fn assert_optional_bool(&mut self, arg: &str, kind: OptionKind) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         let some = self.is_some(arg, kind);
@@ -1538,7 +1557,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     /// `ArrayBuffer` or a string, would otherwise be copied into Wasm as an
     /// empty or zeroed vector.
     fn assert_array_like(&mut self, arg: &str, kind: &VectorKind) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         self.cx.expose_assert_array_like();
@@ -1559,7 +1578,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         kind: &VectorKind,
         option_kind: OptionKind,
     ) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         let some = self.is_some(arg, option_kind);
@@ -1572,7 +1591,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     /// array as raw bytes, so it needs the same element size and the same
     /// integer or float kind.
     fn assert_typed_array(&mut self, arg: &str, kind: &VectorKind) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         self.cx.expose_assert_typed_array();

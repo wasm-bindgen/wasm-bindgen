@@ -62,11 +62,20 @@ struct Context<'a> {
     thread_count: Option<ThreadCount>,
     support_start: bool,
     linked_modules: bool,
-    /// Tracks the descriptor signature (arguments, ret, inner_ret) used when
-    /// creating each export adapter. Used to avoid incorrect deduplication
-    /// when wasm-ld ICF merges invoke functions for different closure types
-    /// into the same export.
-    export_adapter_sigs: HashMap<AdapterId, (Vec<Descriptor>, Descriptor, Option<Descriptor>)>,
+    /// Maps `(original_export, arguments, ret, inner_ret, trusted)` to an
+    /// existing export adapter so codegen-unit duplicates and repeated
+    /// mixed-trust callback uses reuse the same adapter instead of creating
+    /// new export aliases on every call.
+    export_adapter_by_sig: HashMap<
+        (
+            ExportId,
+            Vec<Descriptor>,
+            Descriptor,
+            Option<Descriptor>,
+            bool,
+        ),
+        AdapterId,
+    >,
     /// Owned JS-binding metadata for generic (per-monomorphisation) imports,
     /// recorded during the AST import pass and keyed by `shim`. The generic
     /// import discovery pass (`bind_generic_imports`) joins the interpreted
@@ -120,6 +129,7 @@ struct GenericImportMeta {
     adapter_kind: AdapterJsImportKind,
     catch: bool,
     variadic: bool,
+    trusted: bool,
     /// How to refer to this import in a diagnostic, e.g. `console.log` or
     /// `mylib.log`. The shim key is a hash, so it is useless for telling the user
     /// *which* of their imports is involved in a collision.
@@ -133,12 +143,13 @@ impl GenericImportMeta {
     ///
     /// `display` is deliberately excluded. It is derived from the same data
     /// this identity already covers and exists purely for diagnostics.
-    fn identity(&self) -> (&AuxImport, AdapterJsImportKind, bool, bool) {
+    fn identity(&self) -> (&AuxImport, AdapterJsImportKind, bool, bool, bool) {
         (
             &self.aux_import,
             self.adapter_kind,
             self.catch,
             self.variadic,
+            self.trusted,
         )
     }
 }
@@ -149,6 +160,9 @@ struct InstructionBuilder<'a, 'b> {
     instructions: Vec<InstructionData>,
     cx: &'a mut Context<'b>,
     return_position: bool,
+    /// Whether the enclosing `extern "C"` import is trusted; inherited by inline
+    /// `&dyn Fn` / `&mut dyn FnMut` callbacks passed to that import.
+    import_trusted: bool,
     /// The mode of the `Descriptor::SeqMode` being lowered, read where the
     /// typed sequence it wraps is materialised.
     seq_value: SeqValue,
@@ -188,7 +202,7 @@ pub fn process(
         thread_count,
         support_start: bindgen.emit_start,
         linked_modules: bindgen.split_linked_modules,
-        export_adapter_sigs: Default::default(),
+        export_adapter_by_sig: Default::default(),
         generic_import_bindings: Default::default(),
         pending_generic_imports: Default::default(),
         generic_import_display_names: Default::default(),
@@ -582,11 +596,11 @@ impl<'a> Context<'a> {
                 // check.
                 self.resolve_descriptor_function(&mut signature)?;
                 let sig_comment = match &key {
-                    GenericImportKey::Cast => {
+                    GenericImportKey::Cast { trusted } => {
                         // `wbg_cast` is a one-argument identity function, but this
                         // is a property of the *data*, not of the type: the `Cast`
-                        // variant is chosen purely because the wire carried a
-                        // zero-length shim key, so a corrupt or version-skewed
+                        // variant is chosen purely because the wire carried a cast
+                        // shim key (`""` or `"!"`), so a corrupt or version-skewed
                         // module can reach here with any arity. Report it rather
                         // than panicking — everything else in this closure is
                         // already fallible.
@@ -598,7 +612,11 @@ impl<'a> Context<'a> {
                                 signature.arguments.len()
                             );
                         };
-                        format!("{arg:?} -> {:?}", signature.ret)
+                        if *trusted {
+                            format!("{arg:?} -> {:?}", signature.ret)
+                        } else {
+                            format!("untrusted {arg:?} -> {:?}", signature.ret)
+                        }
                     }
                     GenericImportKey::Shim(shim) => {
                         format!("{shim}: {:?} -> {:?}", signature.arguments, signature.ret)
@@ -637,7 +655,8 @@ impl<'a> Context<'a> {
             |d: &Descriptor| matches!(d, Descriptor::Externref | Descriptor::NamedExternref(_));
         let mut folded_funcs = HashMap::new();
         sorted.retain(|(_, key, signature, orig_func_ids)| {
-            if *key != GenericImportKey::Cast || !is_owned_externref(&signature.ret) {
+            if !matches!(key, GenericImportKey::Cast { .. }) || !is_owned_externref(&signature.ret)
+            {
                 return true;
             }
             let from_unit = match &signature.arguments[..] {
@@ -699,16 +718,20 @@ impl<'a> Context<'a> {
             self.generic_import_display_names.insert(
                 import_id,
                 match &key {
-                    GenericImportKey::Cast => format!("cast {sig_comment}"),
+                    GenericImportKey::Cast { .. } => format!("cast {sig_comment}"),
                     GenericImportKey::Shim(shim) => shim.clone(),
                 },
             );
 
             match key {
-                GenericImportKey::Cast => {
+                GenericImportKey::Cast { trusted } => {
                     // Identity adapter, no AST metadata required.
-                    let id =
-                        self.import_adapter(import_id, signature, AdapterJsImportKind::Normal)?;
+                    let id = self.import_adapter(
+                        import_id,
+                        signature,
+                        AdapterJsImportKind::Normal,
+                        trusted,
+                    )?;
                     self.aux
                         .import_map
                         .insert(id, AuxImport::Cast { sig_comment });
@@ -742,6 +765,7 @@ impl<'a> Context<'a> {
                     let adapter_kind = meta.adapter_kind;
                     let catch = meta.catch;
                     let variadic = meta.variadic;
+                    let trusted = meta.trusted;
                     let display = meta.display.clone();
 
                     // The generated name is `__wbindgen_generic_<hash>`, which says
@@ -752,7 +776,7 @@ impl<'a> Context<'a> {
                     // signature. The shim key is deliberately left out: it is a hash,
                     // and `display` already names the import.
                     let mono = format!("{:?} -> {:?}", signature.arguments, signature.ret);
-                    let id = self.import_adapter(import_id, signature, adapter_kind)?;
+                    let id = self.import_adapter(import_id, signature, adapter_kind, trusted)?;
                     self.aux
                         .import_comments
                         .insert(id, format!("generic import `{display}`: {mono}"));
@@ -924,6 +948,7 @@ impl<'a> Context<'a> {
                 inner_ret: None,
             },
             AdapterJsImportKind::Normal,
+            true,
         )?;
         self.aux.import_map.insert(
             adapter_id,
@@ -947,7 +972,7 @@ impl<'a> Context<'a> {
             ret: Descriptor::String,
             inner_ret: None,
         };
-        let id = self.import_adapter(id, descriptor, AdapterJsImportKind::Normal)?;
+        let id = self.import_adapter(id, descriptor, AdapterJsImportKind::Normal, true)?;
         let (path, content) = match module {
             decode::ImportModule::Named(n) => (
                 format!("snippets/{n}"),
@@ -1394,7 +1419,7 @@ impl<'a> Context<'a> {
                 })
                 .collect::<Vec<_>>(),
         );
-        let id = self.export_adapter(export_id, descriptor)?;
+        let id = self.export_adapter(export_id, descriptor, export.trusted)?;
         self.aux.export_map.insert(
             id,
             AuxExport {
@@ -1462,8 +1487,14 @@ impl<'a> Context<'a> {
             function,
             assert_no_shim,
             suspending,
+            trusted,
             generic_per_mono,
         } = function;
+        let trusted = trusted
+            || matches!(
+                import.module,
+                Some(ImportModule::RawNamed(PLACEHOLDER_MODULE))
+            );
         let generate_typescript = import.generate_typescript;
 
         // Generic (per-monomorphisation) imports have no single descriptor
@@ -1553,6 +1584,7 @@ impl<'a> Context<'a> {
                 adapter_kind,
                 catch,
                 variadic,
+                trusted,
                 display: display.clone(),
             };
             match self.generic_import_bindings.entry(shim.to_string()) {
@@ -1633,6 +1665,7 @@ impl<'a> Context<'a> {
                             import_id,
                             descriptor,
                             AdapterJsImportKind::Constructor,
+                            trusted,
                         )?;
                         (id, AuxImport::Value(AuxValue::Bare(class)))
                     }
@@ -1644,7 +1677,10 @@ impl<'a> Context<'a> {
                         } else {
                             AdapterJsImportKind::Normal
                         };
-                        (self.import_adapter(import_id, descriptor, kind)?, import)
+                        (
+                            self.import_adapter(import_id, descriptor, kind, trusted)?,
+                            import,
+                        )
                     }
                 }
             }
@@ -1652,7 +1688,12 @@ impl<'a> Context<'a> {
             // NB: `structural` is ignored for free functions since it's
             // expected that the binding isn't changing anyway.
             None => {
-                let id = self.import_adapter(import_id, descriptor, AdapterJsImportKind::Normal)?;
+                let id = self.import_adapter(
+                    import_id,
+                    descriptor,
+                    AdapterJsImportKind::Normal,
+                    trusted,
+                )?;
                 let aux_import = match import.module {
                     Some(ImportModule::RawNamed(PLACEHOLDER_MODULE)) => {
                         let intrinsic = function.name.parse()?;
@@ -1888,6 +1929,7 @@ impl<'a> Context<'a> {
                 inner_ret: None,
             },
             AdapterJsImportKind::Normal,
+            static_.trusted,
         )?;
 
         // And then save off that this function is is an instanceof shim for an
@@ -1924,6 +1966,7 @@ impl<'a> Context<'a> {
                     inner_ret: None,
                 },
                 AdapterJsImportKind::Normal,
+                true,
             )?;
             self.aux
                 .import_map
@@ -2024,6 +2067,7 @@ impl<'a> Context<'a> {
                 inner_ret: None,
             },
             AdapterJsImportKind::Normal,
+            true,
         )?;
 
         // And then save off that this function is is an instanceof shim for an
@@ -2206,7 +2250,7 @@ impl<'a> Context<'a> {
                 ret: descriptor.clone(),
                 inner_ret: Some(descriptor.clone()),
             };
-            let getter_id = self.export_adapter(getter_id, getter_descriptor)?;
+            let getter_id = self.export_adapter(getter_id, getter_descriptor, field.trusted)?;
             self.aux.export_map.insert(
                 getter_id,
                 AuxExport {
@@ -2246,7 +2290,7 @@ impl<'a> Context<'a> {
                 ret: Descriptor::Unit,
                 inner_ret: None,
             };
-            let setter_id = self.export_adapter(setter_id, setter_descriptor)?;
+            let setter_id = self.export_adapter(setter_id, setter_descriptor, field.trusted)?;
             self.aux.export_map.insert(
                 setter_id,
                 AuxExport {
@@ -2385,7 +2429,8 @@ impl<'a> Context<'a> {
                 ret,
                 inner_ret: None,
             };
-            let id = self.import_adapter(import_id, signature, AdapterJsImportKind::Normal)?;
+            let id =
+                self.import_adapter(import_id, signature, AdapterJsImportKind::Normal, true)?;
             self.aux.import_map.insert(id, aux_import);
         }
 
@@ -2549,6 +2594,7 @@ impl<'a> Context<'a> {
         import: ImportId,
         mut signature: Function,
         kind: AdapterJsImportKind,
+        trusted: bool,
     ) -> Result<AdapterId, Error> {
         let import = self.module.imports.get(import);
         let import_name = import.name.clone();
@@ -2582,6 +2628,7 @@ impl<'a> Context<'a> {
         // was present. Additionally configure the `module` and `adapters` to allow
         // usage of closures going out to the import.
         let mut args = ret.cx.instruction_builder(false);
+        args.import_trusted = trusted;
         if uses_retptr {
             args.input.push(if memory64 {
                 AdapterType::F64
@@ -2649,6 +2696,9 @@ impl<'a> Context<'a> {
             vec![],
             AdapterKind::Local { instructions },
         );
+        if trusted {
+            args.cx.aux.trusted_adapters.insert(id);
+        }
         args.cx.adapters.implements.push((import_id, core_id, id));
         Ok(f)
     }
@@ -2659,38 +2709,41 @@ impl<'a> Context<'a> {
         &mut self,
         mut export: ExportId,
         mut signature: Function,
+        trusted: bool,
     ) -> Result<AdapterId, Error> {
         // Same export might be requested multiple times due to codegen-units,
         // or because wasm-ld ICF merged invoke functions for different closure
-        // types into the same function. Only reuse an existing adapter if the
-        // signature also matches (ignoring shim_idx which varies across
-        // codegen-units).
+        // types into the same function, or because the same callback invoke
+        // shim is used at both trusted and untrusted boundaries. Reuse an
+        // existing adapter whenever the original export, signature, and trust
+        // all match (ignoring shim_idx which varies across codegen-units).
+        let original_export = export;
         let sig_key = (
+            original_export,
             signature.arguments.clone(),
             signature.ret.clone(),
             signature.inner_ret.clone(),
+            trusted,
         );
-        if let Some((_, adapter_id)) = self
+        if let Some(&adapter_id) = self.export_adapter_by_sig.get(&sig_key) {
+            return Ok(adapter_id);
+        }
+        if self
             .adapters
             .exports
             .iter()
-            .find(|(export_id, _)| *export_id == export)
+            .any(|(export_id, _)| *export_id == export)
         {
-            if self.export_adapter_sigs.get(adapter_id) == Some(&sig_key) {
-                // Same ExportId and signature (codegen-units duplicate).
-                return Ok(*adapter_id);
-            } else {
-                // Same ExportId but different signature: ICF merged two different
-                // closure types. Create a new export with a unique name so each
-                // adapter gets its own JS function.
-                let old_export = self.module.exports.get(export);
-                let name = format!("{}_{}", old_export.name, self.adapters.exports.len());
-                let func_id = match old_export.item {
-                    walrus::ExportItem::Function(f) => f,
-                    _ => unreachable!(),
-                };
-                export = self.module.exports.add(&name, func_id);
-            }
+            // Same ExportId but different signature or trust: create a new
+            // export alias with a unique name so each adapter gets its own JS
+            // function.
+            let old_export = self.module.exports.get(export);
+            let name = format!("{}_{}", old_export.name, self.adapters.exports.len());
+            let func_id = match old_export.item {
+                walrus::ExportItem::Function(f) => f,
+                _ => unreachable!(),
+            };
+            export = self.module.exports.add(&name, func_id);
         }
 
         let core_id = match self.module.exports.get(export).item {
@@ -2793,7 +2846,10 @@ impl<'a> Context<'a> {
         );
 
         self.adapters.exports.push((export, id));
-        self.export_adapter_sigs.insert(id, sig_key);
+        self.export_adapter_by_sig.insert(sig_key, id);
+        if trusted {
+            self.aux.trusted_adapters.insert(id);
+        }
 
         Ok(id)
     }
@@ -2842,6 +2898,7 @@ impl<'a> Context<'a> {
             output: Vec::new(),
             instructions: Vec::new(),
             return_position,
+            import_trusted: false,
             seq_value: SeqValue::View,
         }
     }
@@ -3251,7 +3308,7 @@ mod tests {
             thread_count: None,
             support_start: true,
             linked_modules: false,
-            export_adapter_sigs: Default::default(),
+            export_adapter_by_sig: Default::default(),
             generic_import_bindings: Default::default(),
             pending_generic_imports: Default::default(),
             generic_import_display_names: Default::default(),

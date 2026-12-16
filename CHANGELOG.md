@@ -5,6 +5,16 @@
 
 ### Added
 
+* Added `#[wasm_bindgen(trusted)]` and `#[wasm_bindgen(untrusted)]` attributes
+  on `extern` blocks, imports, exports, structs, and `impl` blocks/methods to
+  mark JS-to-Wasm validation trust boundaries.
+  [#5522](https://github.com/wasm-bindgen/wasm-bindgen/pull/5522)
+
+* Added `unsafe` `*_trusted` constructors on `Closure` and `ScopedClosure`,
+  `unsafe fn JsFuture::from_trusted`, and trust-aware JSPI `suspending` casts
+  for marking callbacks and async imports as trusted.
+  [#5522](https://github.com/wasm-bindgen/wasm-bindgen/pull/5522)
+
 * `wasm_bindgen::handler::set_on_abort` now fires on Emscripten: the generated
   glue hooks `Module.onAbort` at startup (wrapping an embedder-provided one,
   which still runs afterwards) and calls the registered handler from it on
@@ -160,6 +170,11 @@
   [#5468](https://github.com/wasm-bindgen/wasm-bindgen/pull/5468)
 
 ### Fixed
+
+* `JsFuture` now attaches rejection handling via `.then(..).catch(..)` so JS
+  validation errors thrown while converting a fulfilled value settle the future
+  as `Err` instead of leaving it pending forever.
+  [#5522](https://github.com/wasm-bindgen/wasm-bindgen/pull/5522)
 
 * Dropping a pending `JsFuture` now releases the waker it was last polled
   with. The promise's callbacks keep the future's state alive until the

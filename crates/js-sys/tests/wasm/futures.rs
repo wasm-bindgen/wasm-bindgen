@@ -466,3 +466,21 @@ fn typed_js_future_is_unwind_safe() {
     fn assert_unwind_safe<F: std::panic::UnwindSafe>() {}
     assert_unwind_safe::<JsFuture<js_sys::Number, js_sys::TypeError>>();
 }
+
+#[wasm_bindgen_test]
+async fn typed_promise_resolve_validation_error_rejects_future() {
+    use wasm_bindgen::JsCast;
+    let p: Promise<u32> = Promise::<JsValue>::resolve(&JsValue::from_str("oops")).unchecked_into();
+    let err = JsFuture::from(p)
+        .await
+        .expect_err("validation throw in resolve callback must settle as Err");
+    assert!(err.is_instance_of::<js_sys::Error>());
+}
+
+#[wasm_bindgen_test]
+async fn js_future_from_trusted_resolves() {
+    use wasm_bindgen::JsCast;
+    let p: Promise<u32> = Promise::<JsValue>::resolve(&JsValue::from(42)).unchecked_into();
+    let val = unsafe { JsFuture::from_trusted(p) }.await.unwrap();
+    assert_eq!(val, 42);
+}

@@ -13,7 +13,7 @@ pub mod tys;
 // This gets changed whenever our schema changes.
 // At this time versions of wasm-bindgen and wasm-bindgen-cli are required to have the exact same
 // SCHEMA_VERSION in order to work together.
-pub const SCHEMA_VERSION: &str = "0.2.130";
+pub const SCHEMA_VERSION: &str = "0.2.131";
 
 #[macro_export]
 macro_rules! shared_api {
@@ -73,6 +73,7 @@ macro_rules! shared_api {
             variadic: bool,
             assert_no_shim: bool,
             suspending: bool,
+            trusted: bool,
             method: Option<MethodData<'a>>,
             structural: bool,
             function: Function<'a>,
@@ -112,6 +113,7 @@ macro_rules! shared_api {
         struct ImportStatic<'a> {
             name: &'a str,
             shim: &'a str,
+            trusted: bool,
         }
 
         struct ImportString<'a> {
@@ -159,6 +161,7 @@ macro_rules! shared_api {
             js_namespace: Option<Vec<&'a str>>,
             method_kind: MethodKind<'a>,
             start: StartKind,
+            trusted: bool,
         }
 
         struct Enum<'a> {
@@ -215,6 +218,7 @@ macro_rules! shared_api {
             comments: Vec<&'a str>,
             generate_typescript: bool,
             generate_jsdoc: bool,
+            trusted: bool,
         }
 
         struct LocalModule<'a> {
@@ -258,6 +262,30 @@ pub fn mangled_symbol(base: &str, crate_hash: &str) -> String {
     name.push('_');
     name.push_str(crate_hash);
     name
+}
+
+/// Whether a JS module specifier is trusted by default: a URL with a scheme
+/// other than the Fetch standard's fetch schemes (`about`, `blob`, `data`,
+/// `file`, `http`, `https`), such as `node:fs` or `cloudflare:workers`.
+/// Bare packages, relative paths, and fetch URLs are untrusted.
+pub fn is_trusted_module_specifier(specifier: &str) -> bool {
+    let Some((scheme, _)) = specifier.split_once(':') else {
+        return false;
+    };
+    let mut bytes = scheme.bytes();
+    let Some(first) = bytes.next() else {
+        return false;
+    };
+    if !first.is_ascii_alphabetic() {
+        return false;
+    }
+    if !bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.')) {
+        return false;
+    }
+    !matches!(
+        scheme.to_ascii_lowercase().as_str(),
+        "about" | "blob" | "data" | "file" | "http" | "https"
+    )
 }
 
 /// [`mangled_symbol`] further qualified by the defining module, for wasm
@@ -425,4 +453,37 @@ pub fn escape_string(s: &str) -> String {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trusted_module_specifier() {
+        assert!(is_trusted_module_specifier("node:fs"));
+        assert!(is_trusted_module_specifier("node:fs/promises"));
+        assert!(is_trusted_module_specifier("cloudflare:workers"));
+        assert!(is_trusted_module_specifier("bun:sqlite"));
+        assert!(is_trusted_module_specifier("deno:std"));
+        assert!(is_trusted_module_specifier("custom+scheme-1.0:foo"));
+
+        assert!(!is_trusted_module_specifier("lodash"));
+        assert!(!is_trusted_module_specifier("@scope/pkg"));
+        assert!(!is_trusted_module_specifier("./local.js"));
+        assert!(!is_trusted_module_specifier("../parent.js"));
+        assert!(!is_trusted_module_specifier("/abs.js"));
+        assert!(!is_trusted_module_specifier("http://example.com/a.js"));
+        assert!(!is_trusted_module_specifier("https://example.com/a.js"));
+        assert!(!is_trusted_module_specifier("HTTPS://example.com/a.js"));
+        assert!(!is_trusted_module_specifier("file:///tmp/a.js"));
+        assert!(!is_trusted_module_specifier(
+            "data:text/javascript,export default 1"
+        ));
+        assert!(!is_trusted_module_specifier("blob:https://example.com/1"));
+        assert!(!is_trusted_module_specifier("about:blank"));
+        assert!(!is_trusted_module_specifier(":missing-scheme"));
+        assert!(!is_trusted_module_specifier("1invalid:scheme"));
+        assert!(!is_trusted_module_specifier("bad_scheme:foo"));
+    }
 }

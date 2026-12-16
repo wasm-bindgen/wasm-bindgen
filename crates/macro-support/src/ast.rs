@@ -121,6 +121,8 @@ pub struct Export {
     /// Whether or not this function should be flagged as the Wasm start
     /// function.
     pub start: StartKind,
+    /// Whether JS values crossing into this export are trusted.
+    pub trusted: bool,
     /// Path to wasm_bindgen
     pub wasm_bindgen: Path,
     /// Path to wasm_bindgen_futures
@@ -220,6 +222,8 @@ pub struct ImportFunction {
     /// Whether the import should be wrapped with `WebAssembly.Suspending` so
     /// that calling it from WASM suspends the current fiber.
     pub suspending: bool,
+    /// Whether values returned by (and inline callbacks passed to) this import are trusted.
+    pub trusted: bool,
     /// The kind of function being imported
     pub kind: ImportFunctionKind,
     /// The shim name to use in the generated code. The 'shim' is a function that appears in
@@ -318,6 +322,8 @@ pub struct ImportStatic {
     pub wasm_bindgen: Path,
     /// Version of `thread_local`, if any.
     pub thread_local: Option<ThreadLocal>,
+    /// Whether the imported JS static value is trusted.
+    pub trusted: bool,
 }
 
 /// Which version of the `thread_local` attribute is enabled.
@@ -646,6 +652,8 @@ pub struct StructField {
     pub generate_typescript: bool,
     /// Whether to generate jsdoc documentation for this field
     pub generate_jsdoc: bool,
+    /// Whether JS values passed to this field's setter are trusted.
+    pub trusted: bool,
     /// The span of the `#[wasm_bindgen(getter_with_clone)]` attribute applied
     /// to this field, if any.
     ///

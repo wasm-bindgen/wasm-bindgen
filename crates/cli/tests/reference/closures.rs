@@ -38,3 +38,9 @@ pub fn use_scoped_callback() {
     let closure = ScopedClosure::borrow_mut_aborting(&mut func);
     call_scoped(&closure);
 }
+
+#[wasm_bindgen]
+pub fn use_trusted_callback() {
+    let closure = unsafe { Closure::<dyn FnMut(u32)>::new_trusted(|_| {}) };
+    let _ = closure.as_ref();
+}

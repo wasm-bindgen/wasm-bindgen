@@ -35,6 +35,14 @@ export const __wbg_fetch_text_34534fabe4d1d100 = ((__inner) => new WebAssembly.S
     return ret;
 });
 
+export const __wbg_fetch_untrusted_number_8fdf13c7fec97bf5 = ((__inner) => new WebAssembly.Suspending(function(...args) {
+    try { return __inner.apply(this, args); }
+    catch (e) { return Promise.reject(e); }
+}))(function() {
+    const ret = fetch_untrusted_number();
+    return ret;
+});
+
 export const __wbg_sleep_c1b3c1cdf7d71e45 = ((__inner) => new WebAssembly.Suspending(function(...args) {
     try { return __inner.apply(this, args); }
     catch (e) { return Promise.reject(e); }
@@ -59,6 +67,11 @@ export function __wbindgen_generic_0000000000000000(arg0, arg1) {
 }
 export function __wbindgen_generic_0000000000000001(arg0) {
     // Cast intrinsic for `Externref -> U32`.
+    const ret = arg0;
+    return ret;
+}
+export function __wbindgen_generic_0000000000000002(arg0) {
+    // Cast intrinsic for `untrusted Externref -> U32`.
     const ret = arg0;
     return ret;
 }
