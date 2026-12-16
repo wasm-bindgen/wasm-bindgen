@@ -9,7 +9,7 @@ use crate::js::{Context, IdentScope, MemView};
 use crate::wit::{
     Adapter, AdapterId, AdapterKind, AdapterType, AuxFunctionArgumentData, ClosureDtor, Instruction,
 };
-use crate::wit::{CellCount, CellLayout, InstructionData, OptionKind, StoredCheck};
+use crate::wit::{InstructionData, OptionKind, StoredCheck};
 use crate::OutputMode;
 use anyhow::{bail, Error};
 use std::borrow::Cow;
@@ -283,11 +283,7 @@ enum Owner {
 impl Owner {
     fn words(&self) -> usize {
         match self {
-            Owner::Vector { .. } => 2,
-            Owner::Cells(cells) => match cells.count {
-                CellCount::Word => 2,
-                CellCount::One => 1,
-            },
+            Owner::Vector { .. } | Owner::Cells(_) => 2,
             Owner::Class { .. } | Owner::Handle => 1,
         }
     }
@@ -301,7 +297,6 @@ struct Cells {
     mem: walrus::MemoryId,
     free: walrus::FunctionId,
     given: Vec<Given>,
-    count: CellCount,
 }
 
 /// An owner at its first word's index: on the stack, or in a cell.
@@ -1532,18 +1527,10 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
                     mem,
                     free,
                     given,
-                    count,
                 } = &**cells;
-                let len = match count {
-                    CellCount::Word => Some(&words[1]),
-                    CellCount::One => None,
-                };
-                let size = match len {
-                    Some(len) => format!("{len} * {stride}"),
-                    None => stride.to_string(),
-                };
+                let len = &words[1];
                 let free = self.cx.wasm_export_of(*free);
-                let free = format!("{free}({ptr}, {size}, {align});");
+                let free = format!("{free}({ptr}, {len} * {stride}, {align});");
                 let held = Some(ptr.clone());
                 if given.is_empty() {
                     return Release {
@@ -1579,7 +1566,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
                         })
                         .collect::<Vec<_>>();
                     let release = self.release_of(owner, &words, None);
-                    if len.is_none() || !release.calls_wasm {
+                    if !release.calls_wasm {
                         releases.push_str(&release.stmt());
                         releases.push('\n');
                         continue;
@@ -1595,21 +1582,13 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
                     .unwrap();
                 }
                 let decl = if retakes { "let" } else { "const" };
-                let elems = match len {
-                    Some(len) => {
-                        let written = written.unwrap_or(len);
-                        format!(
-                            "{decl} {view} = {memory};\n\
-                             for (let {k} = 0; {k} < {written}; {k}++) {{\n\
-                             const {cell} = {ptr} + {k} * {stride};\n\
-                             {reads}{releases}}}"
-                        )
-                    }
-                    None => format!(
-                        "const {cell} = {ptr};\n{decl} {view} = {memory};\n{reads}{}",
-                        releases.trim_end()
-                    ),
-                };
+                let written = written.unwrap_or(len);
+                let elems = format!(
+                    "{decl} {view} = {memory};\n\
+                     for (let {k} = 0; {k} < {written}; {k}++) {{\n\
+                     const {cell} = {ptr} + {k} * {stride};\n\
+                     {reads}{releases}}}"
+                );
                 Release {
                     held,
                     calls: format!("{elems}\n{free}"),
@@ -3619,24 +3598,20 @@ fn instruction(
         }
 
         Instruction::EncodedSliceLoad {
-            layout,
+            words,
             elem,
             mem,
             free,
             optional,
-            count,
         } => {
-            let len = match count {
-                CellCount::Word => Some(js.pop()),
-                CellCount::One => None,
-            };
+            let len = js.pop();
             let ptr = js.pop();
             let i = js.tmp();
             let p = js.local(format!("p{i}"));
             let end = js.local(format!("end{i}"));
             let memory = js.dataview(*mem);
             let view = js.local(format!("view{i}"));
-            let (fields, stride, align) = encoded_slice_layout(layout)?;
+            let (fields, stride, align) = encoded_slice_layout(words)?;
             // Decode one element from its words with its own instructions,
             // into the loop body, which reads the cell's words ahead of
             // them.
@@ -3680,51 +3655,29 @@ fn instruction(
                 mem: *mem,
                 free: *free,
                 given: element.owned,
-                count: *count,
             }));
             let held = js.owns(owner.clone(), &ptr)?;
             // An argument's cells are released in the function's `finally`,
             // whichever argument's glue threw.
-            let deferred = !held && js.held_by_args(&ptr, len.as_deref());
+            let deferred = !held && js.held_by_args(&ptr, Some(&len));
             let base = js.local(format!("b{i}"));
             let release = if held {
                 None
             } else {
-                let mut words = vec![base.clone()];
-                words.extend(len.clone());
-                Some(js.release_stmt(&owner, &words, None))
+                Some(js.release_stmt(&owner, &[base.clone(), len.clone()], None))
             };
-            // A sequence's cells decode into an array, and a single cell
-            // into its value.
-            let (init, take, open, close) = match &len {
-                Some(len) => (
-                    match optional {
-                        Some(kind) => {
-                            let init = empty_vector_init(len, *kind);
-                            format!("let {v}{init};\nif ({ptr} !== 0) {{\n{v} = [];")
-                        }
-                        None => format!("const {v} = [];"),
-                    },
-                    format!("{v}.push({value});"),
-                    format!(
-                        "for (const {end} = {p} + {len} * {stride}; {p} < {end}; {p} += {stride}) {{"
-                    ),
-                    "}",
-                ),
-                None => (
-                    match optional {
-                        // A nullable `null` is told apart by the length.
-                        Some(kind) if kind.nullable() => {
-                            bail!("a single cell can't be nullable")
-                        }
-                        Some(_) => format!("let {v};\nif ({ptr} !== 0) {{"),
-                        None => format!("let {v};"),
-                    },
-                    format!("{v} = {value};"),
-                    String::new(),
-                    "",
-                ),
+            let init = match optional {
+                Some(kind) => {
+                    let init = empty_vector_init(&len, *kind);
+                    format!("let {v}{init};\nif ({ptr} !== 0) {{\n{v} = [];")
+                }
+                None => format!("const {v} = [];"),
             };
+            let take = format!("{v}.push({value});");
+            let open = format!(
+                "for (const {end} = {p} + {len} * {stride}; {p} < {end}; {p} += {stride}) {{"
+            );
+            let close = "}";
             // What an element lends is JS's until this glue is done with
             // the sequence, so what the element deferred is kept for what
             // this glue defers.
@@ -3768,7 +3721,7 @@ fn instruction(
         }
 
         Instruction::EncodedSliceStore {
-            layout,
+            words,
             elem,
             array,
             malloc,
@@ -3776,13 +3729,12 @@ fn instruction(
             mem,
             optional,
             option_kind,
-            count,
         } => {
             let val = js.pop();
             // Whether the values are held by an input of this glue's scope.
             let held_by_input = !js.instr.reads_local;
             // A sequence that a sequence holds is checked as one in every build.
-            if js.cx.config.debug && *array && !js.stored && matches!(count, CellCount::Word) {
+            if js.cx.config.debug && *array && !js.stored {
                 js.cx.expose_assert_array_like();
                 let assert = format!("_assertArrayLike({val});");
                 if *optional {
@@ -3792,14 +3744,13 @@ fn instruction(
                     js.check(&assert);
                 }
             }
-            let (fields, stride, align) = encoded_slice_layout(layout)?;
+            let (fields, stride, align) = encoded_slice_layout(words)?;
             // More cells than can be allocated are rejected here, as the
             // allocator rejects them: on wasm32 their size would otherwise
             // wrap to one it accepts, for fewer cells than are written. The
             // length is read again where the values are taken, and what it
             // is by then is checked there.
-            let most = (!js.cx.memory64 && matches!(count, CellCount::Word))
-                .then(|| i32::MAX as usize / stride);
+            let most = (!js.cx.memory64).then(|| i32::MAX as usize / stride);
             if let Some(most) = most {
                 let some = if *optional {
                     format!("{} && ", js.is_some(&val, *option_kind))
@@ -3818,11 +3769,7 @@ fn instruction(
             let i = js.tmp();
             let ptr = js.local(format!("ptr{i}"));
             let e = js.local(format!("e{i}"));
-            // A single cell is written at the buffer's address.
-            let p = match count {
-                CellCount::Word => js.local(format!("p{i}")),
-                CellCount::One => ptr.clone(),
-            };
+            let p = js.local(format!("p{i}"));
             let memory = js.dataview(*mem);
             let view = js.local(format!("view{i}"));
             // Encode one element into its words with its own instructions.
@@ -3841,9 +3788,8 @@ fn instruction(
                 .iter()
                 .map(|value| matches!(value, Value::Alloc(_)))
                 .collect::<Vec<_>>();
-            let tys = layout
-                .words()
-                .into_iter()
+            let tys = words
+                .iter()
                 .map(AdapterType::to_wasm)
                 .collect::<Option<Vec<_>>>();
             let values = js.take_args(values, tys.as_deref());
@@ -3874,14 +3820,11 @@ fn instruction(
             // with JS, and what holds them as it was.
             if !checks.is_empty() {
                 let n = js.local(format!("n{i}"));
-                let checks = match count {
-                    CellCount::Word => format!(
-                        "for (let {n} = 0; {n} < {val}.length; {n}++) {{\n\
-                         const {e} = {val}[{n}];\n\
-                         {checks}}}"
-                    ),
-                    CellCount::One => format!("{{\nconst {e} = {val};\n{checks}}}"),
-                };
+                let checks = format!(
+                    "for (let {n} = 0; {n} < {val}.length; {n}++) {{\n\
+                     const {e} = {val}[{n}];\n\
+                     {checks}}}"
+                );
                 let checks = if *optional {
                     let some = js.is_some(&val, *option_kind);
                     format!("if ({some}) {{\n{checks}\n}}")
@@ -3900,149 +3843,79 @@ fn instruction(
                 mem: *mem,
                 free: *free,
                 given: element.given,
-                count: *count,
             };
-            match count {
-                CellCount::Word => {
-                    let len = js.local(format!("len{i}"));
-                    let j = js.local(format!("j{i}"));
-                    let alloc = format!("{malloc}({len} * {stride}, {align}){coerce}");
-                    // As many cells are written as are allocated for: a
-                    // whole number of them, read once.
-                    let length = if js.cx.memory64 {
-                        format!("Math.trunc({val}.length)")
-                    } else {
-                        format!("{val}.length >>> 0")
-                    };
-                    let fits = match most {
-                        Some(most) => format!(
-                            "if ({len} > {most}) throw new Error('invalid malloc request');"
-                        ),
-                        None => String::new(),
-                    };
-                    // With elements that own something, how many the buffer
-                    // holds so far is kept for releasing them.
-                    if effects {
-                        js.declare("let", j.clone(), "0".into());
-                    }
-                    if *optional {
-                        js.declare("let", ptr.clone(), "0".into());
-                        // A nullable `null` buffer is the null pointer with
-                        // the `null` handle as its length.
-                        let empty_len = if option_kind.nullable() {
-                            format!("{val} === null ? {NULL_HANDLE} : 0")
-                        } else {
-                            "0".into()
-                        };
-                        js.declare("let", len.clone(), empty_len);
-                        let some = js.is_some(&val, *option_kind);
-                        js.prelude(&format!(
-                            "if ({some}) {{\n{len} = {length};\n{fits}\n{ptr} = {alloc};"
-                        ));
-                    } else {
-                        js.declare("const", len.clone(), length);
-                        js.prelude(&fits);
-                        js.declare("const", ptr.clone(), alloc);
-                    }
-                    // An element encoder may throw (an invalid `char`, say),
-                    // which the guard releases the buffer and the elements
-                    // written for.
-                    js.give_written(
-                        Owner::Cells(Rc::new(cells)),
-                        &[ptr.clone(), len.clone()],
-                        Some(&j),
-                    );
-                    if effects {
-                        js.prelude(&format!(
-                            "
-                            for (; {j} < {len}; {j}++) {{
-                            const {e} = {val}[{j}];
-                            {body}const {view} = {memory};
-                            const {p} = {ptr} + {j} * {stride};
-                            {writes}}}
-                            "
-                        ));
-                    } else {
-                        // Memory a getter grows under the view only throws.
-                        js.prelude(&format!(
-                            "
-                            const {view} = {memory};
-                            for (let {j} = 0; {j} < {len}; {j}++) {{
-                            const {e} = {val}[{j}];
-                            const {p} = {ptr} + {j} * {stride};
-                            {body}{writes}}}
-                            "
-                        ));
-                    }
-                    if *optional {
-                        js.prelude("}");
-                    }
+            let len = js.local(format!("len{i}"));
+            let j = js.local(format!("j{i}"));
+            let alloc = format!("{malloc}({len} * {stride}, {align}){coerce}");
+            // As many cells are written as are allocated for: a
+            // whole number of them, read once.
+            let length = if js.cx.memory64 {
+                format!("Math.trunc({val}.length)")
+            } else {
+                format!("{val}.length >>> 0")
+            };
+            let fits = match most {
+                Some(most) => {
+                    format!("if ({len} > {most}) throw new Error('invalid malloc request');")
                 }
-                // The cell is allocated once the value's glue is through, so
-                // it's never held half written.
-                CellCount::One => {
-                    let alloc = format!("{malloc}({stride}, {align}){coerce}");
-                    let write = format!("const {view} = {memory};\n{writes}");
-                    if *optional {
-                        if option_kind.nullable() {
-                            // A nullable `null` is told apart by the length.
-                            bail!("a single cell can't be nullable");
-                        }
-                        js.declare("let", ptr.clone(), "0".into());
-                        let some = js.is_some(&val, *option_kind);
-                        js.prelude(&format!(
-                            "
-                            if ({some}) {{
-                            const {e} = {val};
-                            {body}{ptr} = {alloc};
-                            {write}}}
-                            "
-                        ));
-                    } else {
-                        js.prelude(&format!("const {e} = {val};\n{body}"));
-                        js.declare("const", ptr.clone(), alloc);
-                        js.prelude(&write);
-                    }
-                    js.give(Owner::Cells(Rc::new(cells)), &[ptr]);
-                }
+                None => String::new(),
+            };
+            // With elements that own something, how many the buffer
+            // holds so far is kept for releasing them.
+            if effects {
+                js.declare("let", j.clone(), "0".into());
             }
-        }
-
-        // A tuple's parts, each read once from the array.
-        Instruction::TupleSplit { n } => {
-            let val = js.pop();
-            js.check(&format!(
-                "if (!Array.isArray({val}) || {val}.length !== {n}) throw new Error('array contains a value of the wrong type');"
-            ));
-            for i in (0..*n).rev() {
-                js.push(format!("{val}[{i}]"));
-            }
-        }
-
-        Instruction::TupleJoin { n } => {
-            let mut parts = (0..*n).map(|_| js.pop()).collect::<Vec<_>>();
-            parts.reverse();
-            js.push(format!("[{}]", parts.join(", ")));
-        }
-
-        // The values move, and so do the words that what they own is
-        // recorded at, which are stack positions.
-        Instruction::Roll { depth, count } => {
-            let len = js.stack.len();
-            let start = len - depth;
-            let end = start + count;
-            let moved = js.stack.drain(start..end).collect::<Vec<_>>();
-            js.stack.extend(moved);
-            for given in &mut js.given {
-                let last = given.word + given.owner.words();
-                if given.word >= end {
-                    given.word -= count;
-                } else if given.word >= start {
-                    assert!(last <= end, "a roll splits what a value owns");
-                    given.word = len - count + (given.word - start);
+            if *optional {
+                js.declare("let", ptr.clone(), "0".into());
+                // A nullable `null` buffer is the null pointer with
+                // the `null` handle as its length.
+                let empty_len = if option_kind.nullable() {
+                    format!("{val} === null ? {NULL_HANDLE} : 0")
                 } else {
-                    assert!(last <= start, "a roll splits what a value owns");
-                }
+                    "0".into()
+                };
+                js.declare("let", len.clone(), empty_len);
+                let some = js.is_some(&val, *option_kind);
+                js.prelude(&format!(
+                    "if ({some}) {{\n{len} = {length};\n{fits}\n{ptr} = {alloc};"
+                ));
+            } else {
+                js.declare("const", len.clone(), length);
+                js.prelude(&fits);
+                js.declare("const", ptr.clone(), alloc);
+            }
+            // An element encoder may throw (an invalid `char`, say),
+            // which the guard releases the buffer and the elements
+            // written for.
+            js.give_written(
+                Owner::Cells(Rc::new(cells)),
+                &[ptr.clone(), len.clone()],
+                Some(&j),
+            );
+            if effects {
+                js.prelude(&format!(
+                    "
+                    for (; {j} < {len}; {j}++) {{
+                    const {e} = {val}[{j}];
+                    {body}const {view} = {memory};
+                    const {p} = {ptr} + {j} * {stride};
+                    {writes}}}
+                    "
+                ));
+            } else {
+                // Memory a getter grows under the view only throws.
+                js.prelude(&format!(
+                    "
+                    const {view} = {memory};
+                    for (let {j} = 0; {j} < {len}; {j}++) {{
+                    const {e} = {val}[{j}];
+                    const {p} = {ptr} + {j} * {stride};
+                    {body}{writes}}}
+                    "
+                ));
+            }
+            if *optional {
+                js.prelude("}");
             }
         }
 
@@ -4225,42 +4098,27 @@ fn view_from_wasm(js: &mut JsBuilder, kind: &VectorKind, mem: walrus::MemoryId) 
 
 /// The layout of a cell: each word's offset and `DataView` accessor suffix
 /// in order, the size and the alignment. A value's words are each at their
-/// natural alignment, as in the `#[repr(C)]` ABI type the cell holds, and a
-/// record's parts are each at their cell's, as in the `#[repr(C)]` record of
-/// them.
+/// natural alignment, as in the `#[repr(C)]` ABI type the cell holds.
 fn encoded_slice_layout(
-    layout: &CellLayout,
+    words: &[AdapterType],
 ) -> Result<(Vec<(usize, &'static str)>, usize, usize), Error> {
     let mut fields = Vec::new();
-    let mut size: usize = 0;
+    let mut stride: usize = 0;
     let mut align: usize = 1;
-    match layout {
-        CellLayout::Words(words) => {
-            for word in words {
-                let (word_size, ty) = match word {
-                    AdapterType::I32 => (4, "Int32"),
-                    AdapterType::F32 => (4, "Float32"),
-                    AdapterType::I64 => (8, "BigInt64"),
-                    AdapterType::F64 => (8, "Float64"),
-                    _ => bail!("unsupported slice element word {word:?}"),
-                };
-                size = size.next_multiple_of(word_size);
-                fields.push((size, ty));
-                size += word_size;
-                align = align.max(word_size);
-            }
-        }
-        CellLayout::Record(parts) => {
-            for part in parts {
-                let (part_fields, part_size, part_align) = encoded_slice_layout(part)?;
-                size = size.next_multiple_of(part_align);
-                fields.extend(part_fields.into_iter().map(|(at, ty)| (size + at, ty)));
-                size += part_size;
-                align = align.max(part_align);
-            }
-        }
+    for word in words {
+        let (size, ty) = match word {
+            AdapterType::I32 => (4, "Int32"),
+            AdapterType::F32 => (4, "Float32"),
+            AdapterType::I64 => (8, "BigInt64"),
+            AdapterType::F64 => (8, "Float64"),
+            _ => bail!("unsupported slice element word {word:?}"),
+        };
+        stride = stride.next_multiple_of(size);
+        fields.push((stride, ty));
+        stride += size;
+        align = align.max(size);
     }
-    Ok((fields, size.next_multiple_of(align), align))
+    Ok((fields, stride.next_multiple_of(align), align))
 }
 
 /// The JS value for the vector `load` of `kind` per `mode`. Only typed kinds
@@ -4484,24 +4342,6 @@ pub(crate) fn adapter2ts(
                 dst.push_str(&format!("({elem_ty})[]"));
             }
         }
-        AdapterType::Tuple(parts) => {
-            let mut refs = refs;
-            dst.push('[');
-            for (i, part) in parts.iter().enumerate() {
-                if i > 0 {
-                    dst.push_str(", ");
-                }
-                adapter2ts(
-                    part,
-                    position,
-                    dst,
-                    refs.as_deref_mut(),
-                    name_map,
-                    typed_array_buffers,
-                );
-            }
-            dst.push(']');
-        }
         AdapterType::MutableSlice(kind) => dst.push_str(&kind.js_ty()),
         AdapterType::Option { ty, kind } => {
             adapter2ts(ty, position, dst, refs, name_map, typed_array_buffers);
@@ -4538,8 +4378,7 @@ pub(crate) fn adapter2ts(
 
 #[test]
 fn encoded_slice_layout_matches_repr_c() {
-    let words = |words: &[AdapterType]| CellLayout::Words(words.to_vec());
-    let layout = |tys: &[AdapterType]| encoded_slice_layout(&words(tys)).unwrap();
+    let layout = |words: &[AdapterType]| encoded_slice_layout(words).unwrap();
     assert_eq!(layout(&[AdapterType::I32]), (vec![(0, "Int32")], 4, 4));
     assert_eq!(
         layout(&[AdapterType::F64, AdapterType::F64]),
@@ -4548,15 +4387,5 @@ fn encoded_slice_layout_matches_repr_c() {
     assert_eq!(
         layout(&[AdapterType::I32, AdapterType::F64]),
         (vec![(0, "Int32"), (8, "Float64")], 16, 8)
-    );
-    // `{ { x, n }, m }` keeps the inner record's padding, where the flat run
-    // of its words would be 16 bytes.
-    let record = CellLayout::Record(vec![
-        CellLayout::Record(vec![words(&[AdapterType::F64]), words(&[AdapterType::I32])]),
-        words(&[AdapterType::I32]),
-    ]);
-    assert_eq!(
-        encoded_slice_layout(&record).unwrap(),
-        (vec![(0, "Float64"), (8, "Int32"), (16, "Int32")], 24, 8)
     );
 }

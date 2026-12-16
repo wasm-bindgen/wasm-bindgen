@@ -9,7 +9,7 @@
 
 use crate::descriptor::{Descriptor, SeqValue, SequenceCell};
 use crate::wit::{AdapterType, Instruction, InstructionBuilder, OptionKind, StackChange};
-use crate::wit::{CellCount, CellLayout, InstructionData, StoredCheck};
+use crate::wit::{InstructionData, StoredCheck};
 use anyhow::{bail, format_err, Error};
 use walrus::ValType;
 
@@ -193,12 +193,6 @@ impl InstructionBuilder<'_, '_> {
                     },
                     &[ptr_ty.clone(), ptr_ty],
                 );
-            }
-
-            // A bare tuple is wider than the primitives, so it
-            // spills to a single cell, which crosses as its address.
-            Descriptor::Tuple(_) => {
-                return self.incoming_cells(arg, false, OptionKind::Option, CellCount::One)
             }
 
             // Can't be passed from JS to Rust yet
@@ -688,17 +682,6 @@ impl InstructionBuilder<'_, '_> {
             self.instruction(&[ty], instr, &[ptr_ty.clone(), ptr_ty]);
             return Ok(());
         }
-        self.incoming_cells(elem, optional, option_kind, CellCount::Word)
-    }
-
-    /// The buffer of `count` cells that values of `elem` cross in.
-    fn incoming_cells(
-        &mut self,
-        elem: &Descriptor,
-        optional: bool,
-        option_kind: OptionKind,
-        count: CellCount,
-    ) -> Result<(), Error> {
         let array = !matches!(
             elem,
             Descriptor::Char
@@ -706,15 +689,9 @@ impl InstructionBuilder<'_, '_> {
                 | Descriptor::Enum { .. }
                 | Descriptor::StringEnum { .. }
         );
-        let (ty, layout, elem) = self.incoming_cell(elem)?;
+        let (ty, words, elem) = self.incoming_cell(elem)?;
+        let ty = AdapterType::Array(Box::new(ty));
         let ptr_ty = self.incoming_internal_word_ty();
-        let (ty, words) = match count {
-            CellCount::Word => (
-                AdapterType::Array(Box::new(ty)),
-                vec![ptr_ty.clone(), ptr_ty],
-            ),
-            CellCount::One => (ty, vec![ptr_ty]),
-        };
         let malloc = self.cx.malloc()?;
         let free = self.cx.free()?;
         let mem = self.cx.memory()?;
@@ -725,7 +702,7 @@ impl InstructionBuilder<'_, '_> {
                 ty
             }],
             Instruction::EncodedSliceStore {
-                layout,
+                words,
                 elem,
                 array,
                 malloc,
@@ -733,9 +710,8 @@ impl InstructionBuilder<'_, '_> {
                 mem,
                 optional,
                 option_kind,
-                count,
             },
-            &words,
+            &[ptr_ty.clone(), ptr_ty],
         );
         Ok(())
     }
@@ -746,10 +722,7 @@ impl InstructionBuilder<'_, '_> {
     fn incoming_cell(
         &mut self,
         elem: &Descriptor,
-    ) -> Result<(AdapterType, CellLayout, Vec<InstructionData>), Error> {
-        if let Descriptor::Tuple(parts) = elem {
-            return self.incoming_tuple_cell(parts);
-        }
+    ) -> Result<(AdapterType, Vec<AdapterType>, Vec<InstructionData>), Error> {
         let mut encode = InstructionBuilder {
             input: Vec::new(),
             output: Vec::new(),
@@ -773,53 +746,7 @@ impl InstructionBuilder<'_, '_> {
             instructions,
             ..
         } = encode;
-        Ok((input.remove(0), CellLayout::Words(words), instructions))
-    }
-
-    /// A tuple's cell is the record of its parts' cells, each
-    /// lowered by the part's own instructions. The parts are split onto the
-    /// stack first part on top, and each one after the first is rolled up
-    /// past the words of the parts before it, so the cell's words come out
-    /// in order.
-    fn incoming_tuple_cell(
-        &mut self,
-        parts: &[Descriptor],
-    ) -> Result<(AdapterType, CellLayout, Vec<InstructionData>), Error> {
-        let n = parts.len();
-        let mut tys = Vec::with_capacity(n);
-        let mut layouts = Vec::with_capacity(n);
-        let mut instructions = vec![InstructionData {
-            instr: Instruction::TupleSplit { n },
-            stack_change: StackChange::Modified {
-                popped: 1,
-                pushed: n,
-            },
-        }];
-        let mut words = 0;
-        for (k, part) in parts.iter().enumerate() {
-            let (ty, layout, part) = self.incoming_cell(part)?;
-            if k > 0 {
-                instructions.push(InstructionData {
-                    instr: Instruction::Roll {
-                        depth: words + 1,
-                        count: 1,
-                    },
-                    stack_change: StackChange::Modified {
-                        popped: words + 1,
-                        pushed: words + 1,
-                    },
-                });
-            }
-            words += layout.words().len();
-            instructions.extend(part);
-            tys.push(ty);
-            layouts.push(layout);
-        }
-        Ok((
-            AdapterType::Tuple(tys),
-            CellLayout::Record(layouts),
-            instructions,
-        ))
+        Ok((input.remove(0), words, instructions))
     }
 
     /// A stored value is checked where an argument is only in a debug build:

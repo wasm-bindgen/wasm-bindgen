@@ -48,12 +48,6 @@
   single value is, and typed as `Union[]`.
   [#5471](https://github.com/wasm-bindgen/wasm-bindgen/pull/5471)
 
-* A 2-tuple `(A, B)` crosses as a JS array `[a, b]`, typed `[A, B]`, as an
-  argument, a return (including `Result<(A, B), E>`) and a `Vec` / `Box<[T]>`
-  element, in both directions, and holding another tuple. A JS value that
-  isn't an array of two is rejected.
-  [#5471](https://github.com/wasm-bindgen/wasm-bindgen/pull/5471)
-
 * Added `aarch64-pc-windows-msvc` release artifacts.
   [#5439](https://github.com/wasm-bindgen/wasm-bindgen/pull/5439)
 
