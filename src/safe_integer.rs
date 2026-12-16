@@ -385,6 +385,29 @@ impl<T: SafeIntegerPrimitive> NullableIntoWasmAbi for &SafeInteger<T> {
     }
 }
 
+// Its optional ABI is wider than its own, so `&&T`'s is spelled out as the
+// numbers' is.
+impl<T: SafeIntegerPrimitive> MaybeIntoWasmAbi for &&SafeInteger<T> {
+    type MaybeAbi = <f64 as MaybeIntoWasmAbi>::MaybeAbi;
+
+    #[inline]
+    fn into_maybe_abi(self) -> Self::MaybeAbi {
+        (**self).into_maybe_abi()
+    }
+
+    #[inline]
+    fn none() -> Self::MaybeAbi {
+        <f64 as MaybeIntoWasmAbi>::none()
+    }
+}
+
+impl<T: SafeIntegerPrimitive> NullableIntoWasmAbi for &&SafeInteger<T> {
+    #[inline]
+    fn null() -> Self::MaybeAbi {
+        <f64 as NullableIntoWasmAbi>::null()
+    }
+}
+
 // Vectors cross as `Float64Array`s. `SafeInteger<T>` has the size and
 // alignment of `f64`, so each element is converted in place and the
 // allocation is handed over as-is.
