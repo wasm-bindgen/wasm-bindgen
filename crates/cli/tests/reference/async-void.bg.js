@@ -78,7 +78,7 @@ export function __wbg_run_5d165842aa3f43db(arg0, arg1, arg2) {
     }
 }
 export function __wbg_static_accessor_CREATE_TASK_45d716e1f7bbe15f() {
-    const ret = typeof console === 'undefined' ? undefined : console?.createTask;
+    const ret = (o => o == null ? undefined : o.createTask)(typeof console === 'undefined' ? undefined : console);
     return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
 }
 export function __wbg_static_accessor_GLOBAL_THIS_003ee833af9699fc() {
@@ -179,7 +179,8 @@ function debugString(val) {
 
             const toStringOutput = toString.call(val);
             // Test for built-in
-            const className = /\[object ([^\]]+)\]/.exec(toStringOutput)?.[1];
+            // Avoid optional chaining for compatibility with older engines.
+            const className = (/\[object ([^\]]+)\]/.exec(toStringOutput) || [])[1];
 
             // Failed to match the standard '[object ClassName]'
             if (className === undefined) {
