@@ -16,6 +16,10 @@ exports.asyncTryEcho = async function(x, fail) {
   return x;
 };
 
+exports.asyncThrowSync = function(x) {
+  throw new TypeError(String(x));
+};
+
 exports.asyncRecord = async function(x) {
   await null;
   log.push(x);

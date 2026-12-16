@@ -104,6 +104,13 @@ const _: () = {
     #[cfg(all(target_os = "emscripten", wasm_bindgen_unstable_jspi))]
     #[link_section = "__wasm_bindgen_emscripten_jspi_marker"]
     static __WASM_BINDGEN_EMSCRIPTEN_JSPI_MARKER: [u8; 1] = [1];
+
+    /// A custom data section telling the CLI that the runtime was built with
+    /// `panic=abort`. The CLI can't tell from the module itself because the
+    /// sysroot includes exception handling instructions.
+    #[cfg(all(target_os = "emscripten", panic = "abort"))]
+    #[link_section = "__wasm_bindgen_emscripten_panic_abort_marker"]
+    static __WASM_BINDGEN_EMSCRIPTEN_PANIC_ABORT_MARKER: [u8; 1] = [1];
 };
 
 macro_rules! externs {

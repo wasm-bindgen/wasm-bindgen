@@ -217,6 +217,75 @@ as a separate `&Symbol` overload. There are no singleton traits; use
 other singleton cases. Like `experimental_generic_mono`, the union traits may
 change or be removed while the feature evolves.
 
+### Buffer source bounds
+
+`js_sys::BufferSourceLike` is TypeScript's `BufferSource`
+(`ArrayBuffer | ArrayBufferView`) as an argument bound. Each form crosses as
+itself: `&[u8]` as a view of Wasm memory, `Vec<u8>` as a copy, and an
+`ArrayBuffer`, `DataView` or typed array, owned or borrowed, as that handle:
+
+```rust
+use js_sys::BufferSourceLike;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(experimental_generic_mono)]
+    fn write(chunk: impl BufferSourceLike);
+}
+
+write(&bytes[..]);
+write(&array_buffer);
+```
+
+`Option<impl BufferSourceLike>` works under the same bound.
+
+### Typed array bounds
+
+A parameter declared as one typed array, such as TypeScript's `Uint8Array`,
+needs a narrower bound than `BufferSourceLike`, which also takes an
+`ArrayBuffer`, a `DataView` and every other typed array. `js-sys` provides
+one per typed array, named after it. `js_sys::Uint8ArrayLike` takes the
+`Uint8Array` handle, owned or borrowed, a `&[u8]` as a view of Wasm memory
+and a `Vec<u8>` as a copy, each arriving in JS as a `Uint8Array`:
+
+```rust
+use js_sys::Uint8ArrayLike;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(experimental_generic_mono)]
+    fn send(data: impl Uint8ArrayLike);
+}
+
+send(&bytes[..]);
+send(&uint8_array);
+```
+
+Each trait takes its handle, and the slice and `Vec` of the one element type
+that crosses as that array:
+
+| trait | Rust element type |
+|-------|-------------------|
+| `Int8ArrayLike` | `i8` |
+| `Int16ArrayLike` | `i16` |
+| `Int32ArrayLike` | `i32` |
+| `Uint8ArrayLike` | `u8` |
+| `Uint8ClampedArrayLike` | none |
+| `Uint16ArrayLike` | `u16` |
+| `Uint32ArrayLike` | `u32` |
+| `Float16ArrayLike` | none |
+| `Float32ArrayLike` | `f32` |
+| `Float64ArrayLike` | `f64` |
+| `BigInt64ArrayLike` | `i64` |
+| `BigUint64ArrayLike` | `u64` |
+
+`Uint8ClampedArrayLike` and `Float16ArrayLike` take the handle alone. A
+`&[u8]` arrives as a `Uint8Array`, and `Clamped<&[u8]>`, which does arrive
+as a `Uint8ClampedArray`, has no optional form for the `Option` position the
+bound covers. No Rust number is a `Float16Array` element.
+
+`Option<impl Uint8ArrayLike>` works as it does under `BufferSourceLike`.
+
 ## `impl Trait` arguments
 
 Argument-position `impl Trait` is supported. It is desugared into a synthesized

@@ -86,14 +86,7 @@ greet("World!");
   import JavaScript modules. Future compatible with [WebAssembly modules and
   ECMAScript modules integration][wasm-es-modules].
 
-* **Designed with the ["Web IDL bindings" proposal][webidl-bindings] in mind.**
-  Eventually, there won't be any JavaScript shims between Rust-generated wasm
-  functions and native DOM methods. Because the Wasm functions are statically
-  type checked, some of those native methods' dynamic type checks should become
-  unnecessary, promising to unlock even-faster-than-JavaScript DOM access.
-
 [wasm-es-modules]: https://github.com/WebAssembly/esm-integration
-[webidl-bindings]: https://github.com/WebAssembly/proposals/issues/8
 
 ## Guide
 

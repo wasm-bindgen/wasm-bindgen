@@ -5130,6 +5130,157 @@ fn emscripten_user_imports_are_prefixed() {
 }
 
 #[test]
+fn emscripten_end_to_end_panic_abort_js_exception_aborts() {
+    if !require_emcc("emscripten_end_to_end_panic_abort_js_exception_aborts") {
+        return;
+    }
+
+    let mut project = Project::new("emscripten_end_to_end_panic_abort_js_exception_aborts");
+    project.target("wasm32-unknown-emscripten");
+    project
+        .file(
+            "Cargo.toml",
+            &format!(
+                r#"
+                [package]
+                name = "emscripten_end_to_end_panic_abort_js_exception_aborts"
+                version = "0.0.0"
+                edition = "2021"
+
+                [dependencies]
+                wasm-bindgen = {{ path = "{root}" }}
+
+                [workspace]
+                "#,
+                root = REPO_ROOT.display(),
+            ),
+        )
+        .file(
+            ".cargo/config.toml",
+            r#"
+            [target.wasm32-unknown-emscripten]
+            rustflags = [
+              "-Cpanic=abort",
+              "-Cllvm-args=-enable-emscripten-cxx-exceptions=0",
+              "-Crelocation-model=static",
+              "-Clink-arg=-sWASM_BINDGEN",
+              "-Clink-arg=-sMODULARIZE",
+              "-Clink-arg=-sEXPORT_ES6",
+            ]
+            "#,
+        )
+        .file(
+            "src/main.rs",
+            r#"
+            use wasm_bindgen::prelude::*;
+
+            #[wasm_bindgen]
+            extern "C" {
+                #[wasm_bindgen(js_name = "jsThrows")]
+                fn js_throws(); // no `catch`
+                #[wasm_bindgen(js_name = "jsOnAbort")]
+                fn js_on_abort();
+            }
+
+            #[wasm_bindgen]
+            pub fn do_the_thing() {
+                js_throws();
+            }
+
+            #[wasm_bindgen]
+            pub fn exit_now() {
+                std::process::exit(3);
+            }
+
+            fn on_abort() {
+                js_on_abort();
+            }
+
+            pub fn main() {
+                wasm_bindgen::handler::set_on_abort(on_abort);
+            }
+            "#,
+        );
+
+    // emcc resolves `wasm-bindgen` from PATH: put this workspace's CLI first.
+    project.cargo_cmd.env("PATH", path_with_workspace_cli());
+
+    let wasm = project.build();
+    let js = wasm.with_extension("js");
+    assert!(
+        js.is_file(),
+        "emcc should emit {} next to the wasm",
+        js.display()
+    );
+
+    let out_dir = project.root.join("pkg");
+    fs::create_dir_all(&out_dir).unwrap();
+    fs::copy(
+        &js,
+        out_dir.join("emscripten_end_to_end_panic_abort_js_exception_aborts.js"),
+    )
+    .unwrap();
+    fs::copy(
+        &wasm,
+        out_dir.join("emscripten_end_to_end_panic_abort_js_exception_aborts.wasm"),
+    )
+    .unwrap();
+    fs::write(out_dir.join("package.json"), r#"{ "type": "module" }"#).unwrap();
+    fs::write(
+        out_dir.join("run.mjs"),
+        r#"
+        import Module from './emscripten_end_to_end_panic_abort_js_exception_aborts.js';
+        const mode = process.argv[2];
+        const original = new Error("oops!");
+        let m, abortCause, handlerCalls = 0;
+        globalThis.jsOnAbort = () => { handlerCalls++; };
+        globalThis.jsThrows = () => {
+            // Emscripten's control flow exceptions are not errors.
+            if (mode === 'exit') m.exit_now();
+            if (mode === 'unwind') throw 'unwind';
+            throw original;
+        };
+        m = await Module({
+            onAbort(what) {
+                abortCause = what;
+            }
+        });
+        // Emscripten's abort() runs onAbort and then traps, so the call
+        // itself always throws.
+        let err;
+        try { m.do_the_thing(); } catch (e) { err = e; }
+        console.log("threw RuntimeError", err instanceof WebAssembly.RuntimeError);
+        console.log("threw ExitStatus", err?.name === 'ExitStatus' && err.status === 3);
+        console.log("threw unwind", err === 'unwind');
+        console.log("onAbort got original", abortCause === original);
+        console.log("set_on_abort calls", handlerCalls);
+        // exit() sets the exit code.
+        process.exitCode = 0;
+        "#,
+    )
+    .unwrap();
+
+    for (mode, threw, aborted) in [
+        ("throw", "threw RuntimeError true", true),
+        ("exit", "threw ExitStatus true", false),
+        ("unwind", "threw unwind true", false),
+    ] {
+        Command::new("node")
+            .arg("run.mjs")
+            .arg(mode)
+            .current_dir(&out_dir)
+            .assert()
+            .success()
+            .stdout(str::contains(threw))
+            .stdout(str::contains(format!("onAbort got original {aborted}")))
+            .stdout(str::contains(format!(
+                "set_on_abort calls {}",
+                u32::from(aborted)
+            )));
+    }
+}
+
+#[test]
 fn generated_paths_survive_shadowed_core_alloc_std() {
     let mut project = Project::new("generated_paths_survive_shadowed_core_alloc_std");
     project.dep("wasm-bindgen-futures = { path = '{root}/crates/futures' }");
