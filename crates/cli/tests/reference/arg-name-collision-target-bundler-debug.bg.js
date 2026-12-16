@@ -24,8 +24,9 @@ export class Foo {
      */
     add(value) {
         if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
+        _assertNum(this.__wbg_ptr);
         _assertNum(value);
-        const ret = wasm.foo_add(this.__wbg_ptr, _clampInt(value, 0, 4294967295));
+        const ret = wasm.foo_add(this.__wbg_ptr, value);
         return ret >>> 0;
     }
     /**
@@ -36,8 +37,16 @@ export class Foo {
     consume(ptr2) {
         if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         _assertNum(ptr2);
-        const ptr = this.__destroy_into_raw();
-        const ret = wasm.foo_consume(ptr, _clampInt(ptr2, 0, 4294967295));
+        const val1 = +ptr2;
+        let ptr;
+        try {
+            ptr = this.__destroy_into_raw();
+            _assertNum(ptr);
+        } catch (e) {
+            if (ptr) wasm.__wbg_foo_free(ptr, 1);
+            throw e;
+        }
+        const ret = wasm.foo_consume(ptr, val1);
         return ret >>> 0;
     }
     /**
@@ -45,7 +54,7 @@ export class Foo {
      */
     constructor(value) {
         _assertNum(value);
-        const ret = wasm.foo_new(_clampInt(value, 0, 4294967295));
+        const ret = wasm.foo_new(value);
         this.__wbg_ptr = ret;
         FooFinalization.register(this, this.__wbg_ptr, this);
         return this;
@@ -78,7 +87,7 @@ export function global_args(isLikeNone2, undefined2) {
         _assertNum(isLikeNone2);
     }
     _assertNum(undefined2);
-    const ret = wasm.global_args(isLikeNone(isLikeNone2) ? Number.MAX_SAFE_INTEGER : _clampInt(isLikeNone2, 0, 4294967295), _clampInt(undefined2, 0, 4294967295));
+    const ret = wasm.global_args(isLikeNone(isLikeNone2) ? Number.MAX_SAFE_INTEGER : (isLikeNone2) >>> 0, undefined2);
     return ret === Number.MAX_SAFE_INTEGER ? undefined : ret;
 }
 
@@ -90,20 +99,22 @@ export function global_args(isLikeNone2, undefined2) {
  * @returns {string}
  */
 export function local_args(ptr02, len02, ret2) {
-    let deferred2_0;
-    let deferred2_1;
+    let deferred4_0;
+    let deferred4_1;
     try {
         if (typeof(ptr02) !== 'string') throw new TypeError(`expected a string argument, found ${typeof(ptr02)}`);
         _assertNum(len02);
         _assertNum(ret2);
+        const val2 = +len02;
+        const val3 = +ret2;
         const ptr0 = passStringToWasm0(ptr02, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.local_args(ptr0, len0, _clampInt(len02, 0, 4294967295), _clampInt(ret2, 0, 4294967295));
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
+        const ret = wasm.local_args(ptr0, len0, val2, val3);
+        deferred4_0 = ret[0];
+        deferred4_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
     }
 }
 
@@ -114,19 +125,20 @@ export function local_args(ptr02, len02, ret2) {
  * @returns {string}
  */
 export function wasm_args(wasm3, wasm2) {
-    let deferred2_0;
-    let deferred2_1;
+    let deferred3_0;
+    let deferred3_1;
     try {
         _assertArrayLike(wasm3, 'Uint8Array');
         _assertNum(wasm2);
+        const val2 = +wasm2;
         const ptr0 = passArray8ToWasm0(wasm3, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.wasm_args(ptr0, len0, _clampInt(wasm2, 0, 4294967295));
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
+        const ret = wasm.wasm_args(ptr0, len0, val2);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 
@@ -168,12 +180,6 @@ function _assertClass(instance, klass) {
 
 function _assertNum(n) {
     if (typeof(n) !== 'number') throw new TypeError(`expected a number argument, found ${typeof(n)}`);
-}
-
-function _clampInt(n, min, max) {
-    if (n <= min) return min;
-    if (n >= max) return max;
-    return n < 0 ? n | 0 : n >>> 0;
 }
 
 function getStringFromWasm0(ptr, len) {

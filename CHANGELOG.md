@@ -52,9 +52,7 @@
 * Added `SafeInteger<u64>` and `SafeInteger<i64>` (aliased `SafeU64` and
   `SafeI64`), which cross the boundary as a JS `number` instead of a
   `BigInt`, in every position including `catch`, `Option`, `Vec`, closures,
-  `async` imports and `experimental_generic_mono` generics. Values from JS truncate and
-  saturate into the safe integer range like Rust float-to-integer `as` casts;
-  values constructed in Rust are checked under debug assertions.
+  `async` imports and `experimental_generic_mono` generics. The safe integer range is checked under debug assertions.
   [#5455](https://github.com/wasm-bindgen/wasm-bindgen/pull/5455)
 
 * `panic=unwind` is now supported across the `wasm-bindgen` boundary on
@@ -90,12 +88,8 @@
 
 ### Changed
 
-* **Breaking:** In `--debug` builds (and untrusted release boundaries once
-  #5521 lands), `f32`/`f64` now require `typeof === 'number'`, `i64`/`u64`
-  accept `bigint` or `number`, and integer conversions (`i8`..`u32`, `i64`/`u64`,
-  `SafeInteger`) truncate fractional parts toward zero (`NaN -> 0`) and saturate
-  out-of-range values to `MIN`/`MAX` instead of wrapping via two's complement.
-  `SafeInteger::from_f64` saturates and truncates in all builds.
+* `--debug` builds now require `f32`/`f64` values from JS to be `number`s,
+  throwing `TypeError` otherwise, as they already do for integers.
   [#5526](https://github.com/wasm-bindgen/wasm-bindgen/pull/5526)
 
 * **Breaking:** JS argument and return validation failures now throw

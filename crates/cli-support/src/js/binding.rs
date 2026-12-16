@@ -188,9 +188,6 @@ struct InstrState {
 enum Value {
     /// A JS argument as the caller passed it.
     Param(String),
-    /// An internal glue-owned pointer (class receiver `this.__wbg_ptr` or
-    /// closure state `a`/`b`) that is never a user-supplied JS value.
-    Internal(String),
     /// A local the prelude bound.
     Local(String),
     /// An expression that throws neither when evaluated nor when Wasm
@@ -209,7 +206,6 @@ impl Value {
     fn expr(&self) -> &str {
         match self {
             Value::Param(e)
-            | Value::Internal(e)
             | Value::Local(e)
             | Value::Safe(e)
             | Value::Alloc(e)
@@ -220,7 +216,6 @@ impl Value {
     fn into_expr(self) -> String {
         match self {
             Value::Param(e)
-            | Value::Internal(e)
             | Value::Local(e)
             | Value::Safe(e)
             | Value::Alloc(e)
@@ -1055,7 +1050,7 @@ impl<'p> BodyParams<'p> {
                 );
             }
             match receiver {
-                Receiver::Expr(expr) => js.args.push(Value::Internal(expr.clone())),
+                Receiver::Expr(expr) => js.args.push(Value::Safe(expr.clone())),
                 Receiver::Consumed => {
                     if let Some(guard) = self.consumes_self_subclass_guard {
                         js.prelude(guard);
@@ -1067,7 +1062,7 @@ impl<'p> BodyParams<'p> {
                         js.release(format!("if ({ptr}) {free}({ptr}, 1);"));
                     }
                     js.end_instr();
-                    js.args.push(Value::Internal(ptr));
+                    js.args.push(Value::Local(ptr));
                 }
             }
         }
@@ -1076,7 +1071,7 @@ impl<'p> BodyParams<'p> {
         js.args
             .extend(arg_names.iter().enumerate().map(|(i, name)| {
                 if i < state {
-                    Value::Internal(name.clone())
+                    Value::Safe(name.clone())
                 } else {
                     Value::Param(name.clone())
                 }
@@ -1415,10 +1410,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         let mut args = Vec::with_capacity(values.len());
         for (value, ty) in values.into_iter().zip(params) {
             let (expr, pure) = match value {
-                Value::Internal(expr)
-                | Value::Local(expr)
-                | Value::Safe(expr)
-                | Value::Alloc(expr) => {
+                Value::Local(expr) | Value::Safe(expr) | Value::Alloc(expr) => {
                     args.push(expr);
                     continue;
                 }
@@ -1563,15 +1555,6 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         value.into_expr()
     }
 
-    fn pop_with_internal(&mut self) -> (String, bool) {
-        let value = self.pop_value();
-        let internal = matches!(value, Value::Internal(_));
-        if matches!(value, Value::Local(_) | Value::Expr { pure: false, .. }) {
-            self.instr.reads_local = true;
-        }
-        (value.into_expr(), internal)
-    }
-
     /// Pushes `arg`; an argument or local pushed back unchanged stays one.
     fn push(&mut self, arg: String) {
         let value = if let Some(value) = self.args.iter().find(|a| a.expr() == arg) {
@@ -1711,14 +1694,6 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         self.check(&format!("_assertBigInt({arg});"));
     }
 
-    fn assert_bigint_or_num(&mut self, arg: &str) {
-        if !self.validate_args() {
-            return;
-        }
-        self.cx.expose_assert_bigint_or_num();
-        self.check(&format!("_assertBigIntOrNum({arg});"));
-    }
-
     fn assert_bool(&mut self, arg: &str) {
         if !self.validate_args() {
             return;
@@ -1819,15 +1794,6 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         let some = self.is_some(arg, kind);
         self.cx.expose_assert_bigint();
         self.check(&format!("if ({some}) {{\n_assertBigInt({arg});\n}}"));
-    }
-
-    fn assert_optional_bigint_or_num(&mut self, arg: &str, kind: OptionKind) {
-        if !self.validate_args() {
-            return;
-        }
-        let some = self.is_some(arg, kind);
-        self.cx.expose_assert_bigint_or_num();
-        self.check(&format!("if ({some}) {{\n_assertBigIntOrNum({arg});\n}}"));
     }
 
     fn assert_optional_bool(&mut self, arg: &str, kind: OptionKind) {
@@ -2217,29 +2183,10 @@ fn instruction(
             }
         }
 
-        Instruction::Int32ToWasm { kind } => {
-            let (val, internal) = js.pop_with_internal();
-            if internal {
-                js.stack.push(Value::Internal(val));
-            } else if js.validate_args() {
-                js.assert_number(&val);
-                let (min, max) = kind.bounds();
-                js.cx.expose_clamp_int();
-                js.push_safe(format!("_clampInt({val}, {min}, {max})"));
-            } else {
-                js.push(val);
-            }
-        }
-        Instruction::FloatToWasm => {
-            let (val, internal) = js.pop_with_internal();
-            if internal {
-                js.stack.push(Value::Internal(val));
-            } else if js.validate_args() {
-                js.assert_number(&val);
-                js.push_safe(val);
-            } else {
-                js.push(val);
-            }
+        Instruction::Int32ToWasm | Instruction::FloatToWasm => {
+            let val = js.pop();
+            js.assert_number(&val);
+            js.push(val);
         }
         Instruction::WasmToInt32 { unsigned_32 } => {
             let val = js.pop();
@@ -2253,15 +2200,10 @@ fn instruction(
             }
         }
 
-        Instruction::Int64ToWasm { signed } => {
+        Instruction::Int64ToWasm => {
             let val = js.pop();
-            if js.validate_args() {
-                js.assert_bigint_or_num(&val);
-                js.cx.expose_clamp_bigint();
-                js.push_safe(format!("_clampBigInt({val}, {signed})"));
-            } else {
-                js.push(val);
-            }
+            js.assert_bigint(&val);
+            js.push(val);
         }
         Instruction::WasmToInt64 { unsigned } => {
             let val = js.pop();
@@ -2433,11 +2375,7 @@ fn instruction(
             let val = js.pop();
             js.assert_bool(&val);
             // JS will already coerce booleans into numbers for us
-            if js.validate_args() {
-                js.push_safe(val);
-            } else {
-                js.push(val);
-            }
+            js.push(val);
         }
 
         Instruction::I32FromStringFirstChar => {
@@ -2567,25 +2505,11 @@ fn instruction(
             js.push_alloc(abi);
         }
 
-        Instruction::I32FromOptionU32Sentinel { kind, int } => {
+        Instruction::I32FromOptionU32Sentinel { kind } => {
             let val = js.pop();
-            if js.validate_args() {
-                js.assert_optional_number(&val, *kind);
-                let (min, max) = int.bounds();
-                js.cx.expose_clamp_int();
-                let clamped = format!("_clampInt({val}, {min}, {max})");
-                let abi = js.option_abi(
-                    &val,
-                    *kind,
-                    U32_OPTION_SENTINEL,
-                    U32_NULL_SENTINEL,
-                    &clamped,
-                );
-                js.push_safe(abi);
-            } else {
-                let abi = js.option_abi(&val, *kind, U32_OPTION_SENTINEL, U32_NULL_SENTINEL, &val);
-                js.push(abi);
-            }
+            js.assert_optional_number(&val, *kind);
+            let abi = js.option_abi(&val, *kind, U32_OPTION_SENTINEL, U32_NULL_SENTINEL, &val);
+            js.push(abi);
         }
 
         Instruction::I32FromOptionBool { kind } => {
@@ -2640,33 +2564,32 @@ fn instruction(
 
         Instruction::F64FromOptionSentinelInt { signed, kind } => {
             let val = js.pop();
-            if js.validate_args() {
-                js.assert_optional_number(&val, *kind);
-                let (min, max) = if *signed {
-                    (i32::MIN as i64, i32::MAX as i64)
-                } else {
-                    (u32::MIN as i64, u32::MAX as i64)
-                };
-                js.cx.expose_clamp_int();
-                let abi = js.option_abi(
-                    &val,
-                    *kind,
-                    F64_OPTION_SENTINEL,
-                    F64_NULL_SENTINEL,
-                    &format!("_clampInt({val}, {min}, {max})"),
-                );
-                js.push_safe(abi);
-            } else {
-                let op = if *signed { ">>" } else { ">>>" };
-                let abi = js.option_abi(
-                    &val,
-                    *kind,
-                    F64_OPTION_SENTINEL,
-                    F64_NULL_SENTINEL,
-                    &format!("({val}) {op} 0"),
-                );
-                js.push(abi);
-            }
+            js.assert_optional_number(&val, *kind);
+
+            // We need to convert the given number to a 32-bit integer before
+            // passing it to the ABI for 2 reasons:
+            // 1. Rust's behavior for `value_f64 as i32/u32` is different from
+            //    the WebAssembly behavior for values outside the 32-bit range.
+            //    We could implement this behavior in Rust too, but it's easier
+            //    to do it in JS.
+            // 2. If we allowed values outside the 32-bit range, the sentinel
+            //    value itself would be allowed. This would make it impossible
+            //    to distinguish between the sentinel value and a valid value.
+            //
+            // To perform the actual conversion, we use JS bit shifts. Handily,
+            // >> and >>> perform a conversion to i32 and u32 respectively
+            // to apply the bit shift, so we can use e.g. x >>> 0 to convert to
+            // u32.
+
+            let op = if *signed { ">>" } else { ">>>" };
+            let abi = js.option_abi(
+                &val,
+                *kind,
+                F64_OPTION_SENTINEL,
+                F64_NULL_SENTINEL,
+                &format!("({val}) {op} 0"),
+            );
+            js.push(abi);
         }
         Instruction::F64FromOptionSentinelNumber { kind } => {
             // Used when the underlying integer spans the full f64-safe range
@@ -2680,11 +2603,7 @@ fn instruction(
                 F64_NULL_SENTINEL,
                 &format!("Number({val})"),
             );
-            if js.validate_args() {
-                js.push_safe(abi);
-            } else {
-                js.push(abi);
-            }
+            js.push(abi);
         }
         Instruction::F64FromOptionSentinelF32 { kind } => {
             let val = js.pop();
@@ -2702,39 +2621,29 @@ fn instruction(
                 F64_NULL_SENTINEL,
                 &format!("Math.fround({val})"),
             );
-            if js.validate_args() {
-                js.push_safe(abi);
-            } else {
-                js.push(abi);
-            }
+            js.push(abi);
         }
 
-        Instruction::FromOptionNative { ty, kind, signed } => {
+        Instruction::FromOptionNative { ty, kind } => {
             let val = js.pop();
-            let none = js.is_none(&val, *kind);
-            let tag = js.option_tag(&val, *kind);
             if *ty == ValType::I64 {
-                if js.validate_args() {
-                    js.assert_optional_bigint_or_num(&val, *kind);
-                    js.cx.expose_clamp_bigint();
-                    js.push_safe(tag);
-                    js.push_safe(format!(
-                        "{none} ? BigInt(0) : _clampBigInt({val}, {signed})"
-                    ));
-                } else {
-                    js.push_safe(tag);
-                    js.push(format!("{none} ? BigInt(0) : {val}"));
-                }
+                js.assert_optional_bigint(&val, *kind);
             } else {
                 js.assert_optional_number(&val, *kind);
-                js.push_safe(tag);
-                let expr = format!("{none} ? 0 : {val}");
-                if js.validate_args() {
-                    js.push_safe(expr);
-                } else {
-                    js.push(expr);
-                }
             }
+            let none = js.is_none(&val, *kind);
+            let tag = js.option_tag(&val, *kind);
+            js.push_safe(tag);
+            js.push(format!(
+                "{none} ? {zero} : {val}",
+                zero = if *ty == ValType::I64 {
+                    // We can't use bigint literals for now. See:
+                    // https://github.com/wasm-bindgen/wasm-bindgen/issues/4246
+                    "BigInt(0)"
+                } else {
+                    "0"
+                }
+            ));
         }
 
         Instruction::VectorToMemory {

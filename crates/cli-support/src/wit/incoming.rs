@@ -9,7 +9,7 @@
 
 use crate::descriptor::{Descriptor, SeqValue, SequenceCell};
 use crate::wit::InstructionData;
-use crate::wit::{AdapterType, Instruction, InstructionBuilder, IntKind, OptionKind, StackChange};
+use crate::wit::{AdapterType, Instruction, InstructionBuilder, OptionKind, StackChange};
 use anyhow::{bail, format_err, Error};
 use walrus::ValType;
 
@@ -84,14 +84,14 @@ impl InstructionBuilder<'_, '_> {
                     &[ptr_ty],
                 );
             }
-            Descriptor::I8 => self.number_i32(AdapterType::S8, IntKind::I8),
-            Descriptor::U8 => self.number_i32(AdapterType::U8, IntKind::U8),
-            Descriptor::I16 => self.number_i32(AdapterType::S16, IntKind::I16),
-            Descriptor::U16 => self.number_i32(AdapterType::U16, IntKind::U16),
-            Descriptor::I32 => self.number_i32(AdapterType::S32, IntKind::I32),
-            Descriptor::U32 => self.number_i32(AdapterType::U32, IntKind::U32),
-            Descriptor::I64 => self.number_i64(AdapterType::S64, true),
-            Descriptor::U64 => self.number_i64(AdapterType::U64, false),
+            Descriptor::I8 => self.number_i32(AdapterType::S8),
+            Descriptor::U8 => self.number_i32(AdapterType::U8),
+            Descriptor::I16 => self.number_i32(AdapterType::S16),
+            Descriptor::U16 => self.number_i32(AdapterType::U16),
+            Descriptor::I32 => self.number_i32(AdapterType::S32),
+            Descriptor::U32 => self.number_i32(AdapterType::U32),
+            Descriptor::I64 => self.number_i64(AdapterType::S64),
+            Descriptor::U64 => self.number_i64(AdapterType::U64),
             Descriptor::I64AsF64 | Descriptor::U64AsF64 => {
                 self.number_f64(AdapterType::F64);
             }
@@ -99,7 +99,7 @@ impl InstructionBuilder<'_, '_> {
                 if self.cx.memory64() {
                     self.number_f64(AdapterType::F64);
                 } else {
-                    self.number_i32(AdapterType::U32, IntKind::U32);
+                    self.number_i32(AdapterType::U32);
                 }
             }
             Descriptor::I128 => {
@@ -352,23 +352,18 @@ impl InstructionBuilder<'_, '_> {
                     &[AdapterType::I32],
                 );
             }
-            Descriptor::I8 => self.in_option_sentinel32(AdapterType::S8, option_kind, IntKind::I8),
-            Descriptor::U8 => self.in_option_sentinel32(AdapterType::U8, option_kind, IntKind::U8),
-            Descriptor::I16 => {
-                self.in_option_sentinel32(AdapterType::S16, option_kind, IntKind::I16)
-            }
-            Descriptor::U16 => {
-                self.in_option_sentinel32(AdapterType::U16, option_kind, IntKind::U16)
-            }
+            Descriptor::I8 => self.in_option_sentinel32(AdapterType::S8, option_kind),
+            Descriptor::U8 => self.in_option_sentinel32(AdapterType::U8, option_kind),
+            Descriptor::I16 => self.in_option_sentinel32(AdapterType::S16, option_kind),
+            Descriptor::U16 => self.in_option_sentinel32(AdapterType::U16, option_kind),
             Descriptor::I32 => self.in_option_sentinel64_int(AdapterType::I32, true, option_kind),
             Descriptor::U32 => self.in_option_sentinel64_int(AdapterType::U32, false, option_kind),
             Descriptor::F32 => self.in_option_sentinel64_f32(AdapterType::F32, option_kind),
-            Descriptor::F64 => self.in_option_native(ValType::F64, false, option_kind),
+            Descriptor::F64 => self.in_option_native(ValType::F64, option_kind),
             Descriptor::I64AsF64 | Descriptor::U64AsF64 => {
                 self.in_option_sentinel64_number(option_kind)
             }
-            Descriptor::I64 => self.in_option_native(ValType::I64, true, option_kind),
-            Descriptor::U64 => self.in_option_native(ValType::I64, false, option_kind),
+            Descriptor::I64 | Descriptor::U64 => self.in_option_native(ValType::I64, option_kind),
             Descriptor::I128 => {
                 self.instruction(
                     &[AdapterType::S128.option_kind(option_kind)],
@@ -581,44 +576,32 @@ impl InstructionBuilder<'_, '_> {
         self.output.extend_from_slice(outputs);
     }
 
-    fn number_i32(&mut self, input: AdapterType, kind: IntKind) {
-        self.instruction(
-            &[input],
-            Instruction::Int32ToWasm { kind },
-            &[AdapterType::I32],
-        );
+    fn number_i32(&mut self, input: AdapterType) {
+        self.instruction(&[input], Instruction::Int32ToWasm, &[AdapterType::I32]);
     }
-    fn number_i64(&mut self, input: AdapterType, signed: bool) {
-        self.instruction(
-            &[input],
-            Instruction::Int64ToWasm { signed },
-            &[AdapterType::I64],
-        );
+    fn number_i64(&mut self, input: AdapterType) {
+        self.instruction(&[input], Instruction::Int64ToWasm, &[AdapterType::I64]);
     }
     fn number_f64(&mut self, input: AdapterType) {
         self.instruction(&[input], Instruction::FloatToWasm, &[AdapterType::F64]);
     }
 
-    fn in_option_native(&mut self, wasm: ValType, signed: bool, option_kind: OptionKind) {
+    fn in_option_native(&mut self, wasm: ValType, option_kind: OptionKind) {
         let ty = AdapterType::from_wasm(wasm).unwrap();
         self.instruction(
             &[ty.clone().option_kind(option_kind)],
             Instruction::FromOptionNative {
                 ty: wasm,
                 kind: option_kind,
-                signed,
             },
             &[AdapterType::I32, ty],
         );
     }
 
-    fn in_option_sentinel32(&mut self, ty: AdapterType, option_kind: OptionKind, int: IntKind) {
+    fn in_option_sentinel32(&mut self, ty: AdapterType, option_kind: OptionKind) {
         self.instruction(
             &[ty.option_kind(option_kind)],
-            Instruction::I32FromOptionU32Sentinel {
-                kind: option_kind,
-                int,
-            },
+            Instruction::I32FromOptionU32Sentinel { kind: option_kind },
             &[AdapterType::I32],
         );
     }

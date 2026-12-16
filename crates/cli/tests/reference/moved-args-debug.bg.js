@@ -38,6 +38,7 @@ export class Item {
         let ptr, ptr0, ptr1 = 0;
         try {
             ptr = this.__destroy_into_raw();
+            _assertNum(ptr);
             if (other.__wbg_ptr === 0) {
                 throw new TypeError('Attempt to use a moved value');
             }
@@ -87,6 +88,10 @@ function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {
         throw new TypeError(`expected instance of ${klass.name}`);
     }
+}
+
+function _assertNum(n) {
+    if (typeof(n) !== 'number') throw new TypeError(`expected a number argument, found ${typeof(n)}`);
 }
 
 function getStringFromWasm0(ptr, len) {
