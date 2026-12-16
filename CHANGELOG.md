@@ -76,6 +76,11 @@
   `BufferSourceLike`.
   [#5444](https://github.com/wasm-bindgen/wasm-bindgen/pull/5444)
 
+* `#[wasm_bindgen(readonly)]` can now be placed on an exported struct to mark
+  all of its `pub` fields read-only, instead of repeating the attribute on
+  each field.
+  [#4754](https://github.com/wasm-bindgen/wasm-bindgen/issues/4754)
+
 ### Changed
 
 * CLI MSRV bumped from 1.86 to 1.88, which `walrus` 0.29 requires.

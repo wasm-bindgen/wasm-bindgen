@@ -37,3 +37,17 @@ console.log(foo.first);
 // Can only get `second`.
 console.log(foo.second);
 ```
+
+The attribute can also be applied to the struct itself, which marks every
+`pub` field as read-only:
+
+```rust
+#[wasm_bindgen(readonly)]
+pub struct Point {
+    pub x: u32,
+    pub y: u32,
+}
+```
+
+This is equivalent to placing `#[wasm_bindgen(readonly)]` on each `pub`
+field: `x` and `y` are readable from JavaScript but have no setters.
