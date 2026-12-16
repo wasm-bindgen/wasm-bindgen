@@ -27,7 +27,6 @@ export function driver() {
  * @returns {(number | undefined)[]}
  */
 export function maybe_bytes(v) {
-    if (v.length > 536870911) throw new Error('invalid malloc request');
     let len0, ptr0;
     try {
         len0 = v.length >>> 0;
@@ -65,7 +64,6 @@ export function maybe_bytes(v) {
  * @returns {(any | undefined)[]}
  */
 export function maybe_foos(v) {
-    if (v.length > 536870911) throw new Error('invalid malloc request');
     let j0 = 0, len0, ptr0;
     try {
         len0 = v.length >>> 0;
@@ -122,13 +120,6 @@ export function maybe_foos(v) {
  * @returns {(string | undefined)[] | undefined}
  */
 export function maybe_names(v) {
-    if (!isLikeNone(v) && v.length > 268435455) throw new Error('invalid malloc request');
-    if (!isLikeNone(v)) {
-        for (let n0 = 0; n0 < v.length; n0++) {
-            const e0 = v[n0];
-            if (!(isLikeNone(e0)) && typeof e0 !== 'string') throw new Error('array contains a value of the wrong type');
-        }
-    }
     let j0 = 0, ptr0 = 0, len0 = 0;
     try {
         if (!isLikeNone(v)) {
@@ -204,14 +195,6 @@ export function maybe_names(v) {
  * @returns {(Point | null | undefined)[]}
  */
 export function maybe_nullable_points(v) {
-    if (v.length > 536870911) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < v.length; n0++) {
-        const e0 = v[n0];
-        if (!isLikeNone(e0)) {
-            _assertClass(e0, Point);
-            if (!e0.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-        }
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = v.length >>> 0;
@@ -279,14 +262,6 @@ export function maybe_nullable_points(v) {
  * @returns {(Point | undefined)[]}
  */
 export function maybe_points(v) {
-    if (v.length > 536870911) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < v.length; n0++) {
-        const e0 = v[n0];
-        if (!isLikeNone(e0)) {
-            _assertClass(e0, Point);
-            if (!e0.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-        }
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = v.length >>> 0;
@@ -354,11 +329,6 @@ export function maybe_points(v) {
  * @returns {string[]}
  */
 export function names(v) {
-    if (v.length > 268435455) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < v.length; n0++) {
-        const e0 = v[n0];
-        if (typeof e0 !== 'string') throw new Error('array contains a value of the wrong type');
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = v.length >>> 0;
@@ -425,12 +395,6 @@ export function names(v) {
  * @returns {((any | undefined)[] | undefined)[]}
  */
 export function nested_maybe_foos(v) {
-    if (v.length > 268435455) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < v.length; n0++) {
-        const e0 = v[n0];
-        if (!isLikeNone(e0) && !Array.isArray(e0) && !ArrayBuffer.isView(e0)) throw new Error('array contains a value of the wrong type');
-        if (!isLikeNone(e0) && e0.length > 536870911) throw new Error('invalid malloc request');
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = v.length >>> 0;
@@ -547,16 +511,6 @@ export function nested_maybe_foos(v) {
  * @returns {(string[])[]}
  */
 export function nested_names(v) {
-    if (v.length > 268435455) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < v.length; n0++) {
-        const e0 = v[n0];
-        if (!Array.isArray(e0) && !ArrayBuffer.isView(e0)) throw new Error('array contains a value of the wrong type');
-        if (e0.length > 268435455) throw new Error('invalid malloc request');
-        for (let n1 = 0; n1 < e0.length; n1++) {
-            const e1 = e0[n1];
-            if (typeof e1 !== 'string') throw new Error('array contains a value of the wrong type');
-        }
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = v.length >>> 0;
@@ -681,7 +635,6 @@ export function nested_names(v) {
  * @returns {(any | null)[]}
  */
 export function nullable_foos(v) {
-    if (v.length > 536870911) throw new Error('invalid malloc request');
     let j0 = 0, len0, ptr0;
     try {
         len0 = v.length >>> 0;
@@ -738,14 +691,6 @@ export function nullable_foos(v) {
  * @returns {(Point | null)[]}
  */
 export function nullable_points(v) {
-    if (v.length > 536870911) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < v.length; n0++) {
-        const e0 = v[n0];
-        if (e0 !== null) {
-            _assertClass(e0, Point);
-            if (!e0.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-        }
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = v.length >>> 0;
@@ -823,7 +768,6 @@ export function __wbg_js_maybe_foos_0a6988fff2da253a(arg0, arg1, arg2) {
         const ret = js_maybe_foos(v0);
         let j3 = 0, len3, ptr3;
         try {
-            if (ret.length > 536870911) throw new Error('invalid malloc request');
             len3 = ret.length >>> 0;
             if (len3 > 536870911) throw new Error('invalid malloc request');
             ptr3 = wasm.__wbindgen_malloc(len3 * 4, 4) >>> 0;
@@ -877,14 +821,6 @@ export function __wbg_js_maybe_points_a502c96988d34bc0(arg0, arg1, arg2) {
         const ret = js_maybe_points(v0);
         let j4 = 0, len4, ptr4;
         try {
-            if (ret.length > 536870911) throw new Error('invalid malloc request');
-            for (let n4 = 0; n4 < ret.length; n4++) {
-                const e4 = ret[n4];
-                if (!isLikeNone(e4)) {
-                    _assertClass(e4, Point);
-                    if (!e4.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-                }
-            }
             len4 = ret.length >>> 0;
             if (len4 > 536870911) throw new Error('invalid malloc request');
             ptr4 = wasm.__wbindgen_malloc(len4 * 4, 4) >>> 0;
@@ -946,11 +882,6 @@ export function __wbg_js_names_8202f1528d646c9a(arg0, arg1, arg2) {
         const ret = js_names(v0);
         let j3 = 0, len3, ptr3;
         try {
-            if (ret.length > 268435455) throw new Error('invalid malloc request');
-            for (let n3 = 0; n3 < ret.length; n3++) {
-                const e3 = ret[n3];
-                if (typeof e3 !== 'string') throw new Error('array contains a value of the wrong type');
-            }
             len3 = ret.length >>> 0;
             if (len3 > 268435455) throw new Error('invalid malloc request');
             ptr3 = wasm.__wbindgen_malloc(len3 * 8, 4) >>> 0;

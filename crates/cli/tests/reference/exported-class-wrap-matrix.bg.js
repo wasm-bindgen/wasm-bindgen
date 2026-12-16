@@ -368,12 +368,6 @@ nsa.Widget = nsa__Widget;
  * @returns {number}
  */
 export function readAnimals(animals) {
-    if (animals.length > 536870911) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < animals.length; n0++) {
-        const e0 = animals[n0];
-        if (!(e0 instanceof Animal) || !e0.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-        if (e0.__wbg_ptr !== e0.__wbg_ptr_Animal) { throw new TypeError('expected exact instance of Animal; a wasm-bindgen descendant cannot be consumed by-value as its ancestor'); }
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = animals.length >>> 0;
@@ -412,12 +406,6 @@ export function readAnimals(animals) {
  * @returns {number}
  */
 export function readBases(bases) {
-    if (bases.length > 536870911) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < bases.length; n0++) {
-        const e0 = bases[n0];
-        if (!(e0 instanceof zoo__Base) || !e0.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-        if (e0.__wbg_ptr !== e0.__wbg_ptr_zoo__Base) { throw new TypeError('expected exact instance of zoo__Base; a wasm-bindgen descendant cannot be consumed by-value as its ancestor'); }
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = bases.length >>> 0;
@@ -456,12 +444,6 @@ export function readBases(bases) {
  * @returns {number}
  */
 export function readCars(cars) {
-    if (cars.length > 536870911) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < cars.length; n0++) {
-        const e0 = cars[n0];
-        if (!(e0 instanceof Car) || !e0.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-        if (e0.__wbg_ptr !== e0.__wbg_ptr_Car) { throw new TypeError('expected exact instance of Car; a wasm-bindgen descendant cannot be consumed by-value as its ancestor'); }
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = cars.length >>> 0;
@@ -500,12 +482,6 @@ export function readCars(cars) {
  * @returns {number}
  */
 export function readDeriveds(deriveds) {
-    if (deriveds.length > 536870911) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < deriveds.length; n0++) {
-        const e0 = deriveds[n0];
-        if (!(e0 instanceof garden__Derived) || !e0.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-        if (e0.__wbg_ptr !== e0.__wbg_ptr_garden__Derived) { throw new TypeError('expected exact instance of garden__Derived; a wasm-bindgen descendant cannot be consumed by-value as its ancestor'); }
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = deriveds.length >>> 0;
@@ -556,12 +532,6 @@ export function readDog(d) {
  * @returns {number}
  */
 export function readDogs(dogs) {
-    if (dogs.length > 536870911) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < dogs.length; n0++) {
-        const e0 = dogs[n0];
-        if (!(e0 instanceof Dog) || !e0.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-        if (e0.__wbg_ptr !== e0.__wbg_ptr_Dog) { throw new TypeError('expected exact instance of Dog; a wasm-bindgen descendant cannot be consumed by-value as its ancestor'); }
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = dogs.length >>> 0;
@@ -600,12 +570,6 @@ export function readDogs(dogs) {
  * @returns {number}
  */
 export function readHabitats(habitats) {
-    if (habitats.length > 536870911) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < habitats.length; n0++) {
-        const e0 = habitats[n0];
-        if (!(e0 instanceof wild__Habitat) || !e0.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-        if (e0.__wbg_ptr !== e0.__wbg_ptr_wild__Habitat) { throw new TypeError('expected exact instance of wild__Habitat; a wasm-bindgen descendant cannot be consumed by-value as its ancestor'); }
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = habitats.length >>> 0;
@@ -644,12 +608,6 @@ export function readHabitats(habitats) {
  * @returns {number}
  */
 export function readReserves(reserves) {
-    if (reserves.length > 536870911) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < reserves.length; n0++) {
-        const e0 = reserves[n0];
-        if (!(e0 instanceof Reserve) || !e0.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-        if (e0.__wbg_ptr !== e0.__wbg_ptr_Reserve) { throw new TypeError('expected exact instance of Reserve; a wasm-bindgen descendant cannot be consumed by-value as its ancestor'); }
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = reserves.length >>> 0;
@@ -688,12 +646,6 @@ export function readReserves(reserves) {
  * @returns {number}
  */
 export function readVehicles(vehicles) {
-    if (vehicles.length > 536870911) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < vehicles.length; n0++) {
-        const e0 = vehicles[n0];
-        if (!(e0 instanceof Vehicle) || !e0.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-        if (e0.__wbg_ptr !== e0.__wbg_ptr_Vehicle) { throw new TypeError('expected exact instance of Vehicle; a wasm-bindgen descendant cannot be consumed by-value as its ancestor'); }
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = vehicles.length >>> 0;
@@ -743,11 +695,6 @@ export function readWidget(w) {
  * @returns {number}
  */
 export function readWidgets(widgets) {
-    if (widgets.length > 536870911) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < widgets.length; n0++) {
-        const e0 = widgets[n0];
-        if (!(e0 instanceof nsa__Widget) || !e0.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = widgets.length >>> 0;

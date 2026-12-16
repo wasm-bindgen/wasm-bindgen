@@ -14,99 +14,6 @@ function assertFlat(memory, f) {
 const live = () => wasm.Kept.liveCount();
 const wrongType = /array contains a value of the wrong type/;
 
-exports.rejectedArguments = (memory) => {
-    const before = live();
-    const a = new wasm.Kept(1);
-    const b = new wasm.Kept(2);
-    const kept = () => {
-        assert.strictEqual(a.value, 1);
-        assert.strictEqual(b.value, 2);
-        assert.strictEqual(live(), before + 2);
-    };
-
-    // An element that is rejected leaves the ones before it with JS.
-    assert.throws(() => wasm.rejected_points([a, b, {}]), wrongType);
-    kept();
-    assert.throws(() => wasm.rejected_maybe_points([a, undefined, b, 'x']), /expected instance of Kept/);
-    kept();
-    assert.throws(() => wasm.rejected_nested_points([[a], [], [b, 1]]), wrongType);
-    kept();
-
-    // An instance without a pointer isn't one.
-    const empty = Object.create(wasm.Kept.prototype);
-    assert.throws(() => wasm.rejected_points([a, empty, b]), wrongType);
-    assert.throws(() => wasm.rejected_maybe_points([a, empty, b]), wrongType);
-    assert.throws(() => wasm.rejected_nested_points([[a], [empty, b]]), wrongType);
-    kept();
-
-    // As does an argument, or an element of one, after an argument.
-    assert.throws(() => wasm.rejected_point_then_point(a, {}), /expected instance of Kept/);
-    kept();
-    assert.throws(() => wasm.rejected_point_then_maybe_point(a, 1), /expected instance of Kept/);
-    kept();
-    assert.throws(() => wasm.rejected_point_then_names(a, ['x', Symbol()]), wrongType);
-    kept();
-    assert.throws(() => wasm.rejected_point_then_nested(a, [['x'], ['y', 1]]), wrongType);
-    kept();
-    assert.throws(() => a.consumeWith(['x', 1]), wrongType);
-    kept();
-
-    // A character is checked ahead of the points being taken.
-    for (const c of ['\uD800', 5, {}]) {
-        assert.throws(() => wasm.rejected_points_then_chars([a], b, ['x', c]));
-        assert.throws(() => wasm.rejected_points_then_maybe_chars([a], [undefined, c]));
-        kept();
-    }
-    assert.throws(() => wasm.rejected_points_then_chars([a], b, [undefined]));
-    kept();
-
-    assert.throws(() => wasm.rejected_point_then_nested(a, [['x'], 5]), wrongType);
-    assert.throws(() => wasm.rejected_point_then_nested(a, [['x'], 'yz']), wrongType);
-    assert.throws(() => wasm.rejected_point_then_nested(a, [undefined]), wrongType);
-    kept();
-    assert.throws(() => wasm.rejected_maybe_nested([['x'], {}]), wrongType);
-    assert.strictEqual(wasm.rejected_maybe_nested([['x'], undefined, null]), 3);
-    assert.throws(() => wasm.rejected_nested_numbers([[1], 2]), wrongType);
-    assert.strictEqual(wasm.rejected_nested_numbers([[1], new Uint32Array(2), []]), 3);
-
-    // Nothing was allocated for the values ahead of the one rejected.
-    assertFlat(memory, () =>
-        assert.throws(() => wasm.rejected_names_then_point([big, big], {})));
-    assertFlat(memory, () =>
-        assert.throws(() => wasm.rejected_point_then_nested(a, [[big, big], [big, 1]])));
-    kept();
-
-    a.free();
-    b.free();
-    assert.strictEqual(live(), before);
-};
-
-exports.rejectedInstances = () => {
-    const before = live();
-    // An instance that was freed isn't one any more, which leaves the rest
-    // with JS.
-    const a = new wasm.Kept(1);
-    const c = new wasm.Kept(3);
-    a.free();
-    assert.throws(() => wasm.rejected_points([a, c]), wrongType);
-    assert.throws(() => wasm.rejected_maybe_points([c, a]), wrongType);
-    assert.throws(() => wasm.rejected_nested_points([[c], [a]]), wrongType);
-    assert.strictEqual(c.value, 3);
-
-    // The same instance twice is only seen where it's taken a second time,
-    // which frees the ones taken and leaves the rest with JS.
-    const b = new wasm.Kept(2);
-    assert.throws(() => wasm.rejected_points([b, b, c]), wrongType);
-    assert.strictEqual(b.__wbg_ptr, 0);
-    assert.strictEqual(c.value, 3);
-    assert.strictEqual(live(), before + 1);
-    const d = new wasm.Kept(4);
-    assert.throws(() => wasm.rejected_nested_points([[d], [c, d]]), wrongType);
-    assert.strictEqual(d.__wbg_ptr, 0);
-    assert.strictEqual(c.__wbg_ptr, 0);
-    assert.strictEqual(live(), before);
-};
-
 exports.rejectedByRust = () => {
     const before = live();
     // Only Rust knows an instance it has borrowed, and it's then handed
@@ -126,40 +33,6 @@ exports.rejectedByRust = () => {
         assert.strictEqual(c.__wbg_ptr, 0);
         assert.strictEqual(live(), before);
     }
-};
-
-// A function that returns through the stack takes its space there, which a
-// rejected value mustn't leave taken or give back untaken.
-exports.rejectedKeepsTheStack = () => {
-    const before = live();
-    const a = new wasm.Kept(1);
-    const b = new wasm.Kept(2);
-    const freed = new wasm.Kept(3);
-    freed.free();
-    const stack = wasm.rejected_stack();
-    for (let i = 0; i < 8; i++) {
-        assert.throws(() => a.merge({}));
-        assert.throws(() => a.mergeAll([b, {}], ['x']));
-        assert.throws(() => a.mergeAll([b], ['x', 1]));
-        assert.throws(() => a.mergeMaybe(1));
-        assert.throws(() => a.label({}));
-        assert.throws(() => wasm.Kept.join(a, ['x', 1]));
-        assert.throws(() => wasm.rejected_named(a, [1]));
-        assert.throws(() => wasm.rejected_named({}, ['x']));
-        assert.throws(() => wasm.Kept.prototype.merge.call({}, b));
-        // Only a debug build's glue knows the receiver was freed. Rust
-        // otherwise throws from its own frames, which keep their stack.
-        if (process.env.WASM_BINDGEN_NO_DEBUG == null) {
-            assert.throws(() => freed.label(a));
-            assert.throws(() => freed.merge(b));
-        }
-    }
-    assert.strictEqual(wasm.rejected_stack(), stack);
-    assert.strictEqual(a.value, 1);
-    assert.strictEqual(b.value, 2);
-    a.free();
-    b.free();
-    assert.strictEqual(live(), before);
 };
 
 // A debug build's glue knows an instance that an argument ahead of it has
@@ -198,45 +71,6 @@ exports.rejectedMoved = () => {
     assert.strictEqual(live(), before);
 };
 
-// What holds the values is read again to take them, and may answer
-// differently then: a value is checked where it's taken too.
-exports.rejectedChangedValues = (memory) => {
-    const before = live();
-    const b = new wasm.Kept(2);
-    const changed = (values, index, then) => {
-        let reads = 0;
-        return new Proxy(values, {
-            get: (target, key) =>
-                key === String(index) && reads++ > 0 ? then : target[key],
-        });
-    };
-    for (const then of [42, ['x'], undefined, {}]) {
-        assertFlat(memory, () => assert.throws(
-            () => wasm.rejected_names_then_point(changed([big, big, 'c'], 2, then), b),
-            wrongType,
-        ));
-        assertFlat(memory, () => assert.throws(
-            () => wasm.rejected_nested_names_then_point(
-                [[big], changed([big, 'c'], 1, then)], b),
-            wrongType,
-        ));
-    }
-    for (const then of [42, 'x', undefined]) {
-        assertFlat(memory, () => assert.throws(
-            () => wasm.rejected_nested_names_then_point(changed([[big], ['c']], 1, then), b),
-            wrongType,
-        ));
-    }
-    // An instance taken before the one that changed is Rust's by then, and
-    // is freed.
-    const a = new wasm.Kept(1);
-    assert.throws(() => wasm.rejected_points_then_point(changed([a, b], 1, {}), b), wrongType);
-    assert.strictEqual(a.__wbg_ptr, 0);
-    assert.strictEqual(b.value, 2);
-    b.free();
-    assert.strictEqual(live(), before);
-};
-
 // A debug build's glue rejects what isn't an array, where a string would
 // otherwise be taken as its characters and a number as no values.
 exports.rejectedNotArrays = () => {
@@ -271,88 +105,22 @@ exports.takenNotArrays = () => {
 };
 
 // A sequence whose cells come to more bytes than can be allocated is
-// rejected before anything is taken, where the size would otherwise wrap to
-// one that can.
+// rejected, where the size would otherwise wrap to one that can.
 exports.rejectedSizes = () => {
     const tooBig = /invalid malloc request/;
-    const a = new wasm.Kept(1);
+    const before = live();
     for (const length of [2 ** 28, 2 ** 29, 2 ** 32 - 1]) {
         const huge = new Array(length);
         assert.throws(() => wasm.rejected_maybe_strings(huge), tooBig);
         assert.throws(() => wasm.rejected_maybe_maybe_strings(huge), tooBig);
         assert.throws(() => wasm.rejected_nested_maybe_strings([['a'], huge]), tooBig);
-        assert.throws(() => wasm.rejected_named(a, huge), tooBig);
-        assert.strictEqual(a.value, 1);
+        assert.throws(() => wasm.rejected_named(new wasm.Kept(1), huge), tooBig);
     }
-    a.free();
+    assert.strictEqual(live(), before);
     assert.strictEqual(wasm.rejected_maybe_strings(['a', undefined]), 2);
     assert.strictEqual(wasm.rejected_maybe_maybe_strings(['a', undefined]), 2);
     assert.strictEqual(wasm.rejected_nested_maybe_strings([['a'], [undefined]]), 2);
 };
-
-// `values`, answering `then` for their length once each was read and the
-// reading stopped at the length they have.
-function grown(values, then) {
-    let read = 0;
-    return new Proxy(values, {
-        get(target, key) {
-            if (key === 'length') {
-                if (read > 1) return then;
-                if (read) read++;
-                return target.length;
-            }
-            if (key === String(target.length - 1)) read = read || 1;
-            if (Number(key) >= target.length) throw new Error('read past the values');
-            return target[key];
-        },
-    });
-}
-
-// The length is read again where the values are taken, and what it is then
-// is what is allocated for.
-exports.rejectedChangedLengths = (memory) => {
-    const tooBig = /invalid malloc request/;
-    const before = live();
-    for (const then of [2 ** 28, 2 ** 29, 2 ** 32 - 1]) {
-        assertFlat(memory, () => assert.throws(
-            () => wasm.rejected_maybe_strings(grown([big, undefined], then)),
-            tooBig,
-        ));
-        assertFlat(memory, () => assert.throws(
-            () => wasm.rejected_maybe_maybe_strings(grown([big, undefined], then)),
-            tooBig,
-        ));
-        assertFlat(memory, () => assert.throws(
-            () => wasm.rejected_nested_maybe_strings([[big], grown([big, undefined], then)]),
-            tooBig,
-        ));
-        // What was taken ahead of them is Rust's by then, and is freed.
-        const a = new wasm.Kept(1);
-        assert.throws(() => wasm.rejected_named(a, grown(['x'], then)), tooBig);
-        assert.strictEqual(a.__wbg_ptr, 0);
-        assert.strictEqual(live(), before);
-    }
-    // An array an earlier argument's getter lengthens, the second time it's
-    // read.
-    assertFlat(memory, () => {
-        const numbers = [1n, undefined];
-        const names = [big];
-        let reads = 0;
-        Object.defineProperty(names, 0, {
-            get() {
-                if (++reads === 2) numbers.length = 2 ** 28;
-                return big;
-            },
-        });
-        assert.throws(() => wasm.rejected_names_then_maybe_numbers(names, numbers), tooBig);
-    });
-    assert.strictEqual(wasm.rejected_returned_long_names(), true);
-    // A length that isn't a whole number takes the values below it.
-    assert.strictEqual(wasm.rejected_maybe_strings({ length: 1.5, 0: 'a', 1: 'b' }), 1);
-    assert.throws(() => wasm.rejected_maybe_strings({ length: -1, 0: 'a' }), tooBig);
-};
-
-exports.jsLongNames = () => grown(['a', undefined], 2 ** 29);
 
 function seeded(a) {
     return () => {
@@ -490,8 +258,6 @@ exports.jsNotNames = () => 'notarray';
 
 exports.jsTakesMixed = (points) => points.forEach(point => point.free());
 
-let returned = [];
-
 exports.jsTakesOwned = (a, b) => {
     a.free();
     b.free();
@@ -499,25 +265,9 @@ exports.jsTakesOwned = (a, b) => {
 
 exports.jsBadNames = () => ['a', 5];
 
-exports.jsBadPoints = () => {
-    returned = [new wasm.Kept(1), new wasm.Kept(2)];
-    return [...returned, {}];
-};
+exports.jsBadPoints = () => [new wasm.Kept(1), new wasm.Kept(2), {}];
 
-exports.jsBadNestedPoints = () => {
-    returned = [new wasm.Kept(1), new wasm.Kept(2)];
-    return [[returned[0]], [returned[1], 1]];
-};
-
-exports.jsFreeKept = () => {
-    let sum = 0;
-    for (const point of returned) {
-        sum += point.value;
-        point.free();
-    }
-    returned = [];
-    return sum;
-};
+exports.jsBadNestedPoints = () => [[new wasm.Kept(1)], [new wasm.Kept(2), 1]];
 
 // Runs `f` with `object[name]` throwing on its `nth` call.
 function failing(object, name, nth, f) {

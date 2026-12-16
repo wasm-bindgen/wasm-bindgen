@@ -223,11 +223,9 @@ export function echo_option_string(a) {
  * @returns {Foo | undefined}
  */
 export function echo_option_struct(a) {
-    if (!isLikeNone(a)) {
-        _assertClass(a, Foo);
-    }
     let ptr0 = 0;
     if (!isLikeNone(a)) {
+        _assertClass(a, Foo);
         ptr0 = a.__destroy_into_raw();
     }
     const ret = wasm.echo_option_struct(ptr0);
@@ -357,13 +355,6 @@ export function echo_option_vec_i8(a) {
  * @returns {string[] | undefined}
  */
 export function echo_option_vec_string(a) {
-    if (!isLikeNone(a) && a.length > 268435455) throw new Error('invalid malloc request');
-    if (!isLikeNone(a)) {
-        for (let n0 = 0; n0 < a.length; n0++) {
-            const e0 = a[n0];
-            if (typeof e0 !== 'string') throw new Error('array contains a value of the wrong type');
-        }
-    }
     let j0 = 0, ptr0 = 0, len0 = 0;
     try {
         if (!isLikeNone(a)) {
@@ -435,13 +426,6 @@ export function echo_option_vec_string(a) {
  * @returns {Foo[] | undefined}
  */
 export function echo_option_vec_struct(a) {
-    if (!isLikeNone(a) && a.length > 536870911) throw new Error('invalid malloc request');
-    if (!isLikeNone(a)) {
-        for (let n0 = 0; n0 < a.length; n0++) {
-            const e0 = a[n0];
-            if (!(e0 instanceof Foo) || !e0.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-        }
-    }
     let j0 = 0, ptr0 = 0, len0 = 0;
     try {
         if (!isLikeNone(a)) {
@@ -838,11 +822,6 @@ export function echo_vec_i8(a) {
  * @returns {string[]}
  */
 export function echo_vec_string(a) {
-    if (a.length > 268435455) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < a.length; n0++) {
-        const e0 = a[n0];
-        if (typeof e0 !== 'string') throw new Error('array contains a value of the wrong type');
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = a.length >>> 0;
@@ -909,11 +888,6 @@ export function echo_vec_string(a) {
  * @returns {Foo[]}
  */
 export function echo_vec_struct(a) {
-    if (a.length > 536870911) throw new Error('invalid malloc request');
-    for (let n0 = 0; n0 < a.length; n0++) {
-        const e0 = a[n0];
-        if (!(e0 instanceof Foo) || !e0.__wbg_ptr) throw new Error('array contains a value of the wrong type');
-    }
     let j0 = 0, len0, ptr0;
     try {
         len0 = a.length >>> 0;

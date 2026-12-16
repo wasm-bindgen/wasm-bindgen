@@ -1,6 +1,5 @@
-//! A value JS passes that its glue rejects leaves every other value of the
-//! call with JS, and a sequence Rust gives is released however far JS got in
-//! reading it.
+//! A value JS passes that its glue rejects leaks nothing, and a sequence
+//! Rust gives is released however far JS got in reading it.
 
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_test::*;
@@ -35,18 +34,6 @@ impl Kept {
         f.call0(&JsValue::NULL)
     }
 
-    #[wasm_bindgen(js_name = consumeWith)]
-    pub fn consume_with(self, _names: Vec<String>) {}
-
-    pub fn merge(self, _other: Kept) -> String {
-        String::new()
-    }
-
-    #[wasm_bindgen(js_name = mergeAll)]
-    pub fn merge_all(self, _others: Vec<Kept>, _names: Vec<String>) -> String {
-        String::new()
-    }
-
     #[wasm_bindgen(js_name = mergeMaybe)]
     pub fn merge_maybe(self, _other: Option<Kept>) -> String {
         String::new()
@@ -55,14 +42,6 @@ impl Kept {
     /// How many instances it was given.
     pub fn eat(self, _other: Kept, third: Option<Kept>) -> u32 {
         2 + third.is_some() as u32
-    }
-
-    pub fn label(&self, _other: &Kept) -> String {
-        String::new()
-    }
-
-    pub fn join(_a: Kept, _names: Vec<String>) -> String {
-        String::new()
     }
 }
 
@@ -96,11 +75,6 @@ pub fn rejected_nested_points(_v: Vec<Vec<Kept>>) {}
 #[wasm_bindgen]
 pub fn rejected_maybe_nested(_v: Vec<Option<Vec<String>>>) -> usize {
     _v.len()
-}
-
-#[wasm_bindgen]
-pub fn rejected_nested_numbers(v: Vec<Vec<u32>>) -> usize {
-    v.len()
 }
 
 #[wasm_bindgen]
@@ -193,11 +167,6 @@ pub fn rejected_names_then_maybe_numbers(_a: Vec<String>, v: Vec<Option<i64>>) -
 }
 
 #[wasm_bindgen]
-pub fn rejected_returned_long_names() -> bool {
-    js_long_names().is_err()
-}
-
-#[wasm_bindgen]
 pub fn rejected_returned_names() -> bool {
     js_not_names().is_err()
 }
@@ -205,13 +174,6 @@ pub fn rejected_returned_names() -> bool {
 #[wasm_bindgen]
 pub fn rejected_named(_a: Kept, _names: Vec<String>) -> String {
     String::new()
-}
-
-/// Where the shadow stack is, by a frame of the same size each call.
-#[wasm_bindgen]
-pub fn rejected_stack() -> u32 {
-    let frame = [0u8; 64];
-    core::hint::black_box(frame.as_ptr()) as u32
 }
 
 #[wasm_bindgen]
@@ -279,28 +241,16 @@ pub fn given_owned() -> bool {
 
 #[wasm_bindgen(module = "tests/wasm/rejected_values.js")]
 extern "C" {
-    #[wasm_bindgen(js_name = rejectedArguments)]
-    fn rejected_arguments(memory: JsValue);
-    #[wasm_bindgen(js_name = rejectedInstances)]
-    fn rejected_instances();
     #[wasm_bindgen(js_name = rejectedByRust)]
     fn rejected_by_rust();
-    #[wasm_bindgen(js_name = rejectedKeepsTheStack)]
-    fn rejected_keeps_the_stack();
     #[wasm_bindgen(js_name = rejectedMoved)]
     fn rejected_moved();
-    #[wasm_bindgen(js_name = rejectedChangedValues)]
-    fn rejected_changed_values(memory: JsValue);
     #[wasm_bindgen(js_name = rejectedNotArrays)]
     fn rejected_not_arrays();
     #[wasm_bindgen(js_name = rejectedSizes)]
     fn rejected_sizes();
-    #[wasm_bindgen(js_name = rejectedChangedLengths)]
-    fn rejected_changed_lengths(memory: JsValue);
     #[wasm_bindgen(js_name = rejectedChanging)]
     fn rejected_changing(memory: JsValue);
-    #[wasm_bindgen(catch, js_name = jsLongNames)]
-    fn js_long_names() -> Result<Vec<Option<String>>, JsValue>;
     #[wasm_bindgen(js_name = takenNotArrays)]
     fn taken_not_arrays();
     #[wasm_bindgen(catch, js_name = jsNotNames)]
@@ -324,19 +274,6 @@ extern "C" {
     fn js_bad_points() -> Result<Vec<Kept>, JsValue>;
     #[wasm_bindgen(catch, js_name = jsBadNestedPoints)]
     fn js_bad_nested_points() -> Result<Vec<Vec<Kept>>, JsValue>;
-    /// The sum of the points the last return left with JS, which it frees.
-    #[wasm_bindgen(js_name = jsFreeKept)]
-    fn js_free_kept() -> u32;
-}
-
-#[wasm_bindgen_test]
-fn arguments() {
-    rejected_arguments(wasm_bindgen::memory());
-}
-
-#[wasm_bindgen_test]
-fn arguments_freed_or_repeated() {
-    rejected_instances();
 }
 
 #[wasm_bindgen_test]
@@ -345,18 +282,8 @@ fn arguments_rust_rejects() {
 }
 
 #[wasm_bindgen_test]
-fn arguments_keep_the_stack() {
-    rejected_keeps_the_stack();
-}
-
-#[wasm_bindgen_test]
 fn arguments_moved() {
     rejected_moved();
-}
-
-#[wasm_bindgen_test]
-fn arguments_read_again() {
-    rejected_changed_values(wasm_bindgen::memory());
 }
 
 #[wasm_bindgen_test]
@@ -376,15 +303,7 @@ fn arguments_too_long() {
     rejected_sizes();
 }
 
-// As is a length that is one by the time its values are taken.
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen_test]
-fn arguments_grown() {
-    rejected_changed_lengths(wasm_bindgen::memory());
-}
-
-// And whatever else of a call changes between its values being checked and
-// taken.
+// Whatever of a call changes while its values are taken.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen_test]
 fn arguments_changing() {
@@ -397,15 +316,12 @@ fn returns() {
     // error.
     assert!(js_bad_names().is_err());
 
+    // The points taken ahead of the rejected value are freed.
     let live = Kept::live_count();
     assert!(js_bad_points().is_err());
-    assert_eq!(Kept::live_count(), live + 2);
-    assert_eq!(js_free_kept(), 3);
     assert_eq!(Kept::live_count(), live);
 
     assert!(js_bad_nested_points().is_err());
-    assert_eq!(Kept::live_count(), live + 2);
-    assert_eq!(js_free_kept(), 3);
     assert_eq!(Kept::live_count(), live);
 }
 
