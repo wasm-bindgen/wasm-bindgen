@@ -763,7 +763,7 @@ jobs:
       matrix:
         rust:
           - 1.81
-          - 1.86
+          - 1.88
         target:
           - x86_64-unknown-linux-gnu
           - wasm32-unknown-unknown
@@ -791,7 +791,7 @@ jobs:
         working-directory: crates/msrv/cli
     steps:
     - uses: actions/checkout@v7
-    - uses: dtolnay/rust-toolchain@1.86
+    - uses: dtolnay/rust-toolchain@1.88
     - run: cargo build
 
 
