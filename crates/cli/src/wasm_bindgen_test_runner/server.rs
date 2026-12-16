@@ -128,7 +128,7 @@ function __wbg_install_worker_console_shim(sendToParent) {{
                 // with a data: URL is blocked by CSP in most browser
                 // configurations, so this path silently skips shimming for
                 // data: URLs. Only blob: and http(s): URLs are fully supported.
-                const isModule = options?.type === 'module';
+                const isModule = options && options.type === 'module';
                 const wrapper = isModule
                     ? __wbg_bootstrap + 'await import(' + JSON.stringify(scriptUrl) + ');'
                     : __wbg_bootstrap + 'importScripts(' + JSON.stringify(scriptUrl) + ');';
@@ -283,7 +283,7 @@ function __wbg_wrap_worker_url(url, shim, options) {{
             scriptUrl = wrapperUrl;
         }}
     }} else if (typeof scriptUrl === 'string') {{
-        const isModule = options?.type === 'module';
+        const isModule = options && options.type === 'module';
         const wrapper = isModule
             ? shim + 'await import(' + JSON.stringify(scriptUrl) + ');'
             : shim + 'importScripts(' + JSON.stringify(scriptUrl) + ');';

@@ -4869,16 +4869,13 @@ if (require('worker_threads').isMainThread) {{
         if optional {
             name = format!("typeof {name} === 'undefined' ? undefined : {name}");
 
+            // NOTE: Optional chaining (`?.`) would have made this simpler, but
+            // it causes a syntax error on older browsers.
             for field in import.fields.iter() {
-                let access = property_accessor(field);
-                // `.foo` -> `?.foo`; `[..]` -> `?.[..]`.
-                if access.starts_with('.') {
-                    name.push('?');
-                    name.push_str(&access);
-                } else {
-                    name.push_str("?.");
-                    name.push_str(&access);
-                }
+                name = format!(
+                    "(o => o == null ? undefined : o{})({name})",
+                    property_accessor(field)
+                );
             }
         } else {
             for field in import.fields.iter() {
@@ -7283,7 +7280,7 @@ if (require('worker_threads').isMainThread) {{
 
                         const toStringOutput = toString.call(val);
                         // Test for built-in
-                        const className = /\\[object ([^\\]]+)\\]/.exec(toStringOutput)?.[1];
+                        const className = (/\\[object ([^\\]]+)\\]/.exec(toStringOutput) || [])[1];
 
                         // Failed to match the standard '[object ClassName]'
                         if (className === undefined) {
