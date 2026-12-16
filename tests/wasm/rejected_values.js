@@ -122,6 +122,59 @@ exports.rejectedSizes = () => {
     assert.strictEqual(wasm.rejected_nested_maybe_strings([['a'], [undefined]]), 2);
 };
 
+// A sequence of `()` is only a length, bounded by the most an `Array` holds,
+// with nothing allocated for it. A rejected one leaks nothing beside the
+// call's other arguments.
+exports.rejectedUnits = (memory) => {
+    const tooBig = /invalid malloc request/;
+    const before = live();
+    const a = new wasm.Kept(1);
+
+    assert.strictEqual(wasm.rejected_units([undefined, undefined]), 2);
+    assert.strictEqual(wasm.rejected_units({ length: 2 }), 2);
+    // A length that isn't a whole number takes the values below it, and one
+    // that isn't a number is no values.
+    assert.strictEqual(wasm.rejected_units({ length: 1.5 }), 1);
+    for (const length of [NaN, -0.5]) {
+        assert.strictEqual(wasm.rejected_units({ length }), 0);
+    }
+    assert.strictEqual(wasm.rejected_maybe_units(undefined), -1);
+    assert.strictEqual(wasm.rejected_maybe_units(null), -1);
+    assert.strictEqual(wasm.rejected_maybe_units([]), 0);
+
+    // A length below none, or above the most an `Array` has, is rejected.
+    for (const length of [-(2 ** 31), -1, 2 ** 32, 2 ** 53, Infinity]) {
+        assert.throws(() => wasm.rejected_units({ length }), tooBig);
+        assert.throws(() => wasm.rejected_maybe_units({ length }), tooBig);
+        // Ahead of the instance and the names, which are left with JS.
+        assertFlat(memory, () => assert.throws(
+            () => wasm.rejected_units_then_point_names({ length }, a, [big]),
+            tooBig,
+        ));
+        assert.strictEqual(a.value, 1);
+        // After them, which are released.
+        assertFlat(memory, () => assert.throws(
+            () => wasm.rejected_point_names_then_units(new wasm.Kept(2), [big, big], { length }),
+            tooBig,
+        ));
+        assert.strictEqual(live(), before + 1);
+    }
+
+    // Anything but `undefined` is rejected, in every build.
+    for (const bad of [[undefined, null], [1], [''], [[]]]) {
+        assert.throws(() => wasm.rejected_units(bad), wrongType);
+        assert.throws(() => wasm.rejected_maybe_units(bad), wrongType);
+        assertFlat(memory, () => assert.throws(
+            () => wasm.rejected_point_names_then_units(new wasm.Kept(2), [big, big], bad),
+            wrongType,
+        ));
+        assert.strictEqual(live(), before + 1);
+    }
+
+    a.free();
+    assert.strictEqual(live(), before);
+};
+
 function seeded(a) {
     return () => {
         a = (a + 0x6D2B79F5) | 0;

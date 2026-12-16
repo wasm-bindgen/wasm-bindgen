@@ -167,6 +167,27 @@ pub fn rejected_names_then_maybe_numbers(_a: Vec<String>, v: Vec<Option<i64>>) -
 }
 
 #[wasm_bindgen]
+pub fn rejected_units(v: Vec<()>) -> usize {
+    v.len()
+}
+
+/// The length of the list, or -1 for none.
+#[wasm_bindgen]
+pub fn rejected_maybe_units(v: Option<Vec<()>>) -> i32 {
+    v.map_or(-1, |v| v.len() as i32)
+}
+
+#[wasm_bindgen]
+pub fn rejected_point_names_then_units(_a: Kept, _names: Vec<String>, v: Vec<()>) -> usize {
+    v.len()
+}
+
+#[wasm_bindgen]
+pub fn rejected_units_then_point_names(v: Vec<()>, _a: Kept, _names: Vec<String>) -> usize {
+    v.len()
+}
+
+#[wasm_bindgen]
 pub fn rejected_returned_names() -> bool {
     js_not_names().is_err()
 }
@@ -249,6 +270,8 @@ extern "C" {
     fn rejected_not_arrays();
     #[wasm_bindgen(js_name = rejectedSizes)]
     fn rejected_sizes();
+    #[wasm_bindgen(js_name = rejectedUnits)]
+    fn rejected_unit_values(memory: JsValue);
     #[wasm_bindgen(js_name = rejectedChanging)]
     fn rejected_changing(memory: JsValue);
     #[wasm_bindgen(js_name = takenNotArrays)]
@@ -301,6 +324,11 @@ fn arguments_not_arrays_taken() {
 #[wasm_bindgen_test]
 fn arguments_too_long() {
     rejected_sizes();
+}
+
+#[wasm_bindgen_test]
+fn units() {
+    rejected_unit_values(wasm_bindgen::memory());
 }
 
 // Whatever of a call changes while its values are taken.
