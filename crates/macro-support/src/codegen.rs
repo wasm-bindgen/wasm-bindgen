@@ -5866,11 +5866,17 @@ fn extern_fn(
     abi_argument_names: &[Ident],
     abi_ret: TokenStream,
 ) -> TokenStream {
+    // `C-unwind`, as a JS import without `catch` can throw, and with
+    // `panic=unwind` that exception unwinds through the Rust frames that
+    // called it, dropping their locals. Unwinding out of a `"C"` call is
+    // undefined behavior, and rustc treats a function that only makes such
+    // calls as unable to unwind (rust-lang/rust#166841), so its callers lose
+    // the cleanup that drops their locals.
     quote! {
         #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
         #(#attrs)*
         #[link(wasm_import_module = "__wbindgen_placeholder__")]
-        extern "C" {
+        extern "C-unwind" {
             fn #import_name(#(#abi_arguments),*) -> #abi_ret;
         }
 
