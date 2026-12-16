@@ -27,6 +27,18 @@ exports.js_trigger_generic_unwind_test = () => {
   wasm.rust_call_throwing_generic_js();
 };
 
+// Reading `value` throws, for the imported static
+exports.throwing_static = {
+  get value() {
+    throw new Error('JS throw for unwind test');
+  },
+};
+
+// The same, through the imported static
+exports.js_trigger_static_unwind_test = () => {
+  wasm.rust_read_throwing_static();
+};
+
 // How far `__stack_pointer` moves across `n` calls to `f`, each expected to
 // throw. Both readings are taken from JS, with no wasm frame live: an
 // enclosing wasm frame restores the pointer to the value it saved on entry

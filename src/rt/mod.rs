@@ -88,9 +88,12 @@ pub fn wbg_cast<From: IntoWasmAbi, To: FromWasmAbi>(value: From) -> To {
     //   descriptors, what we get is actually a general JS cast going via
     //   Rust input type -> ABI -> JS value -> Rust output type chain.
 
+    // `C-unwind`, as the CLI redirects calls to this shim to a JS conversion,
+    // which can throw. As a Rust function, it needs no `cfg(panic)`: under
+    // `panic=abort`, calls to it get no landing pad.
     #[inline(never)]
     #[cfg_attr(wasm_bindgen_unstable_test_coverage, coverage(off))]
-    unsafe extern "C" fn breaks_if_inlined<From: IntoWasmAbi, To: FromWasmAbi>(
+    unsafe extern "C-unwind" fn breaks_if_inlined<From: IntoWasmAbi, To: FromWasmAbi>(
         prim1: <From::Abi as WasmAbi>::Prim1,
         prim2: <From::Abi as WasmAbi>::Prim2,
         prim3: <From::Abi as WasmAbi>::Prim3,
