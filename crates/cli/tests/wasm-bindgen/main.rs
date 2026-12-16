@@ -5643,6 +5643,36 @@ fn source_map() {
         out
     }
 
+    /// Decode the names of the variables (`D` items) in a source's scopes:
+    /// signed name indices, each relative to the previous variable's.
+    fn variable_names(scopes: &str, names: &[serde_json::Value]) -> Vec<String> {
+        let (mut out, mut index) = (Vec::new(), 0i64);
+        for item in scopes.split(',') {
+            let Some(item) = item.strip_prefix('D') else {
+                continue;
+            };
+            let (mut value, mut shift) = (0i64, 0);
+            for c in item.bytes() {
+                let digit = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+                    .iter()
+                    .position(|&b| b == c)
+                    .unwrap() as i64;
+                value |= (digit & 31) << shift;
+                shift += 5;
+                if digit & 32 == 0 {
+                    index += if value & 1 == 1 {
+                        -(value >> 1)
+                    } else {
+                        value >> 1
+                    };
+                    out.push(names[index as usize].as_str().unwrap().to_string());
+                    (value, shift) = (0, 0);
+                }
+            }
+        }
+        out
+    }
+
     /// Decode the mappings of a Wasm source map into module offsets and, for
     /// each, the source index and 0-based line it maps to, if any.
     fn mappings(map: &serde_json::Value) -> Vec<(u64, Option<(usize, u64)>)> {
@@ -5739,6 +5769,60 @@ fn source_map() {
         .collect();
     let call = (line("double(a)"), column("double(a)"));
     assert!(calls.contains(&call), "{call:?} in {calls:?}");
+
+    // Without `--source-map-variables`, the scopes list no variables (`D`
+    // items) and the ranges bind none (`G` items).
+    let items = |s: &serde_json::Value| -> Vec<char> {
+        s.as_str()
+            .unwrap()
+            .split(',')
+            .filter_map(|item| item.chars().next())
+            .collect()
+    };
+    let has_variables = |map: &serde_json::Value| {
+        let scopes = map["scopes"].as_array().unwrap();
+        let ranges = map["ranges"].as_array().unwrap();
+        scopes
+            .iter()
+            .filter(|s| s.is_string())
+            .any(|s| items(s).contains(&'D'))
+            || ranges.iter().any(|r| items(r).contains(&'G'))
+    };
+    assert!(!has_variables(&map));
+
+    // With it, from the dev profile's full DWARF, the scopes list `add`'s `a`
+    // and `b`, and the ranges bind them to expressions that read them in a
+    // paused frame. The module is the same either way.
+    let out_dir = project
+        .wasm_bindgen("--target web --source-map --source-map-variables")
+        .unwrap();
+    let with_variables = fs::read(out_dir.join("source_map_bg.wasm")).unwrap();
+    assert_eq!(code_section(&main).1, code_section(&with_variables).1);
+    let map: serde_json::Value =
+        serde_json::from_slice(&fs::read(out_dir.join("source_map_bg.wasm.map")).unwrap()).unwrap();
+    assert!(has_variables(&map));
+    let lib_rs = map["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|source| source.as_str().unwrap().ends_with("src/lib.rs"))
+        .expect("`src/lib.rs` is a source");
+    let names = map["names"].as_array().unwrap();
+    let variables = variable_names(map["scopes"][lib_rs].as_str().unwrap(), names);
+    for name in ["a", "b"] {
+        assert!(
+            variables.iter().any(|v| v == name),
+            "{name} in {variables:?}"
+        );
+    }
+    assert!(names
+        .iter()
+        .any(|n| n.as_str().unwrap().contains("locals[")));
+
+    // `--source-map-variables` requires `--source-map`.
+    assert!(project
+        .wasm_bindgen("--target web --source-map-variables")
+        .is_err());
 
     // The map describes the same code as the module built with the DWARF.
     let out_dir = project.wasm_bindgen("--target web --keep-debug").unwrap();

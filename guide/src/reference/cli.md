@@ -110,6 +110,14 @@ Set the URL that `--source-map` records in the main file. The default is the
 file name of the source map, which resolves relative to the URL of the main
 file. This option requires `--source-map`.
 
+### `--source-map-variables`
+
+Also list each function's parameters and variables in the scopes of the
+source map, with how to read their values in a paused frame, so Chrome's
+developer tools can show them in the Scope pane. Only full DWARF (`debug = 2`,
+the default of Cargo's dev profile) describes variables, and they make the map
+larger. This option requires `--source-map`.
+
 ### `--browser`
 
 When generating bundler-compatible code (see the section on [deployment]) this

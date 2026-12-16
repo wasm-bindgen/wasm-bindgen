@@ -48,6 +48,7 @@ pub struct Bindgen {
     debug_info_url: Option<String>,
     source_map: bool,
     source_map_url: Option<String>,
+    source_map_variables: bool,
     remove_name_section: bool,
     remove_producers_section: bool,
     omit_default_module_path: bool,
@@ -134,6 +135,7 @@ impl Bindgen {
             debug_info_url: None,
             source_map: false,
             source_map_url: None,
+            source_map_variables: false,
             remove_name_section: false,
             remove_producers_section: false,
             emit_start: true,
@@ -334,6 +336,17 @@ impl Bindgen {
         self
     }
 
+    /// With `source_map`, also describes each function's parameters and
+    /// variables in the map's scopes, with the expressions that read their
+    /// values in a paused frame, so Chrome's developer tools can show them.
+    /// Only full DWARF (`debug = 2`) describes variables, and they make the
+    /// map larger. It applies when the input is parsed, so not to a module
+    /// given to [`Bindgen::input_module`].
+    pub fn source_map_variables(&mut self, source_map_variables: bool) -> &mut Bindgen {
+        self.source_map_variables = source_map_variables;
+        self
+    }
+
     pub fn remove_name_section(&mut self, remove: bool) -> &mut Bindgen {
         self.remove_name_section = remove;
         self
@@ -408,6 +421,9 @@ impl Bindgen {
         }
         if self.source_map_url.is_some() && !self.source_map {
             bail!("cannot specify `source_map_url` without `source_map`");
+        }
+        if self.source_map_variables && !self.source_map {
+            bail!("cannot specify `source_map_variables` without `source_map`");
         }
         let mut module = match self.input {
             Input::None => bail!("must have an input by now"),
@@ -696,6 +712,7 @@ impl Bindgen {
             .strict_validate(false)
             .generate_dwarf(self.keep_debug || self.split_debug_info)
             .generate_source_map(self.source_map)
+            .source_map_variables(self.source_map_variables)
             .generate_name_section(!self.remove_name_section)
             .generate_producers_section(!self.remove_producers_section)
             .parse(bytes)
