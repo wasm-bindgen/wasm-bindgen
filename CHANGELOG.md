@@ -76,6 +76,14 @@
   `BufferSourceLike`.
   [#5444](https://github.com/wasm-bindgen/wasm-bindgen/pull/5444)
 
+* `--experimental-reset-state-function` also generates
+  `__wbg_destroy_instance()`, which releases the instance and its linear
+  memory without creating a new instance. Objects and closures of the destroyed
+  instance throw when used, and no longer keep its memory alive. A later call
+  to the init function (`--target web`) or to `__wbg_reset_state()` creates a
+  new instance.
+  [#5488](https://github.com/wasm-bindgen/wasm-bindgen/pull/5488)
+
 ### Changed
 
 * CLI MSRV bumped from 1.86 to 1.88, which `walrus` 0.29 requires.
