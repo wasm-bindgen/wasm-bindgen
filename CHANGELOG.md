@@ -14,7 +14,7 @@
   function's parameters and variables in the source map's scopes, with how to
   read their values in a paused frame, so Chrome's developer tools can show
   them. Only full DWARF (`debug = 2`) describes variables.
-  [#PR](https://github.com/wasm-bindgen/wasm-bindgen/pull/PR)
+  [#5530](https://github.com/wasm-bindgen/wasm-bindgen/pull/5530)
 
 * `wasm_bindgen::handler::set_on_abort` now fires on Emscripten: the generated
   glue hooks `Module.onAbort` at startup (wrapping an embedder-provided one,
