@@ -162,10 +162,12 @@
 ### Fixed
 
 * With `panic=unwind`, an exception thrown by a JS import without `catch`
-  drops the locals of the Rust frames it unwinds through again. Imports are
-  now declared `extern "C-unwind"` rather than `extern "C"`, which rustc
-  nightlies since 2026-12-11 (rust-lang/rust#166841) treat as unable to
-  unwind, skipping that cleanup.
+  now drops the locals of the Rust frames it unwinds through. Imports, and
+  the shims that `experimental_generic_mono` imports call them through, are
+  declared `extern "C-unwind"` rather than `extern "C"`, as a `"C"` call is
+  treated as unable to unwind: optimized builds skipped that cleanup, and
+  since rust-lang/rust#166841 (nightlies from 2026-12-11) unoptimized builds
+  of plain imports did too.
   [#5529](https://github.com/wasm-bindgen/wasm-bindgen/pull/5529)
 
 * Dropping a pending `JsFuture` now releases the waker it was last polled

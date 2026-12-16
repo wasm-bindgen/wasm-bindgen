@@ -22,6 +22,11 @@ exports.js_trigger_unwind_test = () => {
   wasm.rust_call_throwing_js();
 };
 
+// The same, through the `experimental_generic_mono` import
+exports.js_trigger_generic_unwind_test = () => {
+  wasm.rust_call_throwing_generic_js();
+};
+
 // How far `__stack_pointer` moves across `n` calls to `f`, each expected to
 // throw. Both readings are taken from JS, with no wasm frame live: an
 // enclosing wasm frame restores the pointer to the value it saved on entry

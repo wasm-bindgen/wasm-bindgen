@@ -4276,6 +4276,8 @@ impl ast::ImportFunction {
         // placed on the function's name rather than the `#[wasm_bindgen]`
         // attribute.
         let shim_wasm_bindgen = respan_path(wasm_bindgen, fn_span);
+        // `C-unwind` for the same reason as `extern_fn`: the CLI turns the
+        // shim's call into a call to the JS binding, which can throw.
         let shim = quote_spanned! { fn_span =>
             // Route through `__wbindgen_coverage!` rather than writing
             // `#[cfg_attr(wasm_bindgen_unstable_test_coverage, ..)]` here:
@@ -4285,7 +4287,7 @@ impl ast::ImportFunction {
             // needs the `allow_internal_unstable` that the macro carries.
             #shim_wasm_bindgen::__wbindgen_coverage! {
             #[inline(never)]
-            unsafe extern "C" fn breaks_if_inlined<#(#shim_generic_params),*>(
+            unsafe extern "C-unwind" fn breaks_if_inlined<#(#shim_generic_params),*>(
                 #(#shim_abi_args),*
             ) -> #shim_ret_ty
             #shim_where_clause
@@ -5869,9 +5871,9 @@ fn extern_fn(
     // `C-unwind`, as a JS import without `catch` can throw, and with
     // `panic=unwind` that exception unwinds through the Rust frames that
     // called it, dropping their locals. Unwinding out of a `"C"` call is
-    // undefined behavior, and rustc treats a function that only makes such
-    // calls as unable to unwind (rust-lang/rust#166841), so its callers lose
-    // the cleanup that drops their locals.
+    // undefined behavior, and such calls are treated as unable to unwind, so
+    // their callers lose the cleanup that drops their locals: in optimized
+    // builds, and since rust-lang/rust#166841 in unoptimized builds too.
     quote! {
         #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
         #(#attrs)*
