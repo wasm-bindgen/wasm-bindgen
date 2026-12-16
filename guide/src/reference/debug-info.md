@@ -35,4 +35,5 @@ lists each function's parameters and variables, with how to read their values
 in a paused frame, so Chrome's developer tools show them in the Scope pane.
 Only full DWARF (`debug = 2`, the default of Cargo's dev profile) describes
 variables, and a variable whose location or type isn't translated exactly
-shows as unavailable. Variables make the map larger.
+shows as unavailable. Variables make the map larger, and `wasm-opt` drops
+them, Binaryen 134 included, so the Scope pane shows none after it runs.
