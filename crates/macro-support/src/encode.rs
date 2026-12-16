@@ -218,6 +218,7 @@ fn shared_export<'a>(
             ast::StartKind::Public => StartKind::Public,
             ast::StartKind::Private => StartKind::Private,
         },
+        trusted: export.trusted,
     })
 }
 
@@ -391,6 +392,7 @@ fn shared_import_function<'a>(
         method,
         assert_no_shim: i.assert_no_shim,
         suspending: i.suspending,
+        trusted: i.trusted,
         structural: i.structural,
         function: shared_function(&i.function, intern),
         variadic: i.variadic,
@@ -406,6 +408,7 @@ fn shared_import_static<'a>(i: &'a ast::ImportStatic, intern: &'a Interner) -> I
     ImportStatic {
         name: &i.js_name,
         shim: intern.intern(&i.shim),
+        trusted: i.trusted,
     }
 }
 
@@ -501,6 +504,7 @@ fn shared_struct_field<'a>(s: &'a ast::StructField, _intern: &'a Interner) -> St
         comments: s.comments.iter().map(|s| &**s).collect(),
         generate_typescript: s.generate_typescript,
         generate_jsdoc: s.generate_jsdoc,
+        trusted: s.trusted,
     }
 }
 

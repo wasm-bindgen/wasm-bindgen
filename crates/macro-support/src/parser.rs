@@ -150,6 +150,10 @@ macro_rules! attrgen {
             // JSPI attributes
             (jspi, false, Jspi(Span)),
             (suspending, false, Suspending(Span)),
+
+            // Validation trust attributes
+            (trusted, false, Trusted(Span)),
+            (untrusted, false, Untrusted(Span)),
         }
     };
 }
@@ -674,6 +678,7 @@ impl ConvertToAst<&ast::Program> for &mut syn::ItemStruct {
 
         let is_inspectable = attrs.inspectable().is_some();
         let getter_with_clone = attrs.getter_with_clone();
+        let struct_trust = parse_trust_attr(&attrs)?;
         let js_namespace = attrs.js_namespace().map(|(ns, _)| ns.0);
         let qualified_name = wasm_bindgen_shared::qualified_name(js_namespace.as_deref(), &js_name);
         let mut parent_count = 0usize;
@@ -724,6 +729,9 @@ impl ConvertToAst<&ast::Program> for &mut syn::ItemStruct {
                 comments,
                 generate_typescript: field_attrs.skip_typescript().is_none(),
                 generate_jsdoc: field_attrs.skip_jsdoc().is_none(),
+                trusted: parse_trust_attr(&field_attrs)?
+                    .or(struct_trust)
+                    .unwrap_or(false),
                 getter_with_clone: field_attrs
                     .getter_with_clone()
                     .or(getter_with_clone)
@@ -947,6 +955,7 @@ impl<'a>
         &'a Option<ast::ImportModule>,
         SeqValues,
         bool,
+        Option<bool>,
         &'a mut Option<Vec<String>>,
         &'a BlockTypes,
     )> for syn::ForeignItemFn
@@ -961,6 +970,7 @@ impl<'a>
             module,
             block_seq_values,
             block_generic_per_mono,
+            block_trust,
             js_namespace,
             block_types,
         ): (
@@ -969,6 +979,7 @@ impl<'a>
             &'a Option<ast::ImportModule>,
             SeqValues,
             bool,
+            Option<bool>,
             &'a mut Option<Vec<String>>,
             &'a BlockTypes,
         ),
@@ -1179,6 +1190,9 @@ impl<'a>
             }
         }
 
+        let explicit_trust = parse_trust_attr(&opts)?.or(block_trust);
+        let trusted = explicit_trust.unwrap_or_else(|| default_import_trust(module));
+
         let shim = {
             let ns = match kind {
                 ast::ImportFunctionKind::Normal => (0, "n"),
@@ -1206,6 +1220,7 @@ impl<'a>
                 variadic,
                 r#final: opts.r#final().is_some(),
                 suspending: opts.suspending().is_some(),
+                explicit_trust,
                 generic_per_mono,
                 method_kind: match &kind {
                     ast::ImportFunctionKind::Method {
@@ -1330,6 +1345,7 @@ impl<'a>
             function: wasm,
             assert_no_shim,
             suspending,
+            trusted,
             kind,
             js_ret,
             catch,
@@ -1459,17 +1475,19 @@ impl<'a>
         BindgenAttrs,
         &'a Option<ast::ImportModule>,
         Option<&'a [String]>,
+        Option<bool>,
     )> for syn::ForeignItemStatic
 {
     type Target = ast::ImportKind;
 
     fn convert(
         self,
-        (program, opts, module, js_namespace): (
+        (program, opts, module, js_namespace, block_trust): (
             &ast::Program,
             BindgenAttrs,
             &'a Option<ast::ImportModule>,
             Option<&'a [String]>,
+            Option<bool>,
         ),
     ) -> Result<Self::Target, Diagnostic> {
         if let syn::StaticMutability::Mut(_) = self.mutability {
@@ -1489,15 +1507,24 @@ impl<'a>
             .unwrap_or(&default_name)
             .to_string();
         let unraw_ident = self.ident.unraw();
+        let explicit_trust = parse_trust_attr(&opts)?.or(block_trust);
+        let trusted = explicit_trust.unwrap_or_else(|| default_import_trust(module));
         // As for functions above, the resolved `js_namespace` and the
         // `inline_js` snippet are only hashed when present. A static has no
         // call style: its binding just reads `js_name` from its module and
         // namespace.
-        let hash = match (js_namespace, inline_js_snippet(program, module)) {
-            (None, None) => ShortHash((&js_name, module, &unraw_ident)).to_string(),
-            (Some(ns), None) => ShortHash((&js_name, module, &unraw_ident, ns)).to_string(),
-            (ns, Some(snippet)) => {
+        let hash = match (
+            js_namespace,
+            inline_js_snippet(program, module),
+            explicit_trust,
+        ) {
+            (None, None, None) => ShortHash((&js_name, module, &unraw_ident)).to_string(),
+            (Some(ns), None, None) => ShortHash((&js_name, module, &unraw_ident, ns)).to_string(),
+            (ns, Some(snippet), None) => {
                 ShortHash((&js_name, module, &unraw_ident, ns, snippet)).to_string()
+            }
+            (ns, snippet, Some(explicit_trust)) => {
+                ShortHash((&js_name, module, &unraw_ident, ns, snippet, explicit_trust)).to_string()
             }
         };
         let shim = format!("__wbg_static_accessor_{unraw_ident}_{hash}");
@@ -1513,6 +1540,7 @@ impl<'a>
             shim: Ident::new(&shim, Span::call_site()),
             wasm_bindgen: program.wasm_bindgen.clone(),
             thread_local,
+            trusted,
         }))
     }
 }
@@ -2242,6 +2270,7 @@ impl<'a> MacroParse<(Option<BindgenAttrs>, &'a mut TokenStream)> for syn::Item {
                 }
 
                 let js_namespace = opts.js_namespace().map(|(ns, _)| ns.0);
+                let trusted = parse_trust_attr(&opts)?.unwrap_or(false);
                 program.exports.push(ast::Export {
                     comments,
                     function: f.convert((opts, args_attrs))?,
@@ -2252,6 +2281,7 @@ impl<'a> MacroParse<(Option<BindgenAttrs>, &'a mut TokenStream)> for syn::Item {
                     rust_class: None,
                     rust_name,
                     start,
+                    trusted,
                     wasm_bindgen: program.wasm_bindgen.clone(),
                     wasm_bindgen_futures: program.wasm_bindgen_futures.clone(),
                     js_sys: program.js_sys.clone(),
@@ -2343,8 +2373,14 @@ impl MacroParse<BindgenAttrs> for &mut syn::ItemImpl {
             ),
         };
         let mut errors = Vec::new();
+        let impl_trusted = parse_trust_attr(&opts)
+            .unwrap_or_else(|e| {
+                errors.push(e);
+                None
+            })
+            .unwrap_or(false);
         for item in self.items.iter_mut() {
-            if let Err(e) = prepare_for_impl_recursion(item, name, program, &opts) {
+            if let Err(e) = prepare_for_impl_recursion(item, name, program, &opts, impl_trusted) {
                 errors.push(e);
             }
         }
@@ -2367,6 +2403,7 @@ fn prepare_for_impl_recursion(
     class: &syn::Path,
     program: &ast::Program,
     impl_opts: &BindgenAttrs,
+    impl_trusted: bool,
 ) -> Result<(), Diagnostic> {
     let method = match item {
         syn::ImplItem::Fn(m) => m,
@@ -2439,6 +2476,11 @@ fn prepare_for_impl_recursion(
     } else {
         quote::quote! { , js_namespace = [ #(#js_namespace_lits),* ] }
     };
+    let trusted_tokens = if impl_trusted {
+        quote::quote! { , trusted }
+    } else {
+        quote::quote! {}
+    };
 
     let wasm_bindgen = &program.wasm_bindgen;
     let wasm_bindgen_futures = &program.wasm_bindgen_futures;
@@ -2449,7 +2491,7 @@ fn prepare_for_impl_recursion(
             pound_token: Default::default(),
             style: syn::AttrStyle::Outer,
             bracket_token: Default::default(),
-            meta: syn::parse_quote! { #wasm_bindgen::prelude::__wasm_bindgen_class_marker(#class = #js_class #js_namespace_tokens, wasm_bindgen = #wasm_bindgen, wasm_bindgen_futures = #wasm_bindgen_futures, js_sys = #js_sys) },
+            meta: syn::parse_quote! { #wasm_bindgen::prelude::__wasm_bindgen_class_marker(#class = #js_class #js_namespace_tokens #trusted_tokens, wasm_bindgen = #wasm_bindgen, wasm_bindgen_futures = #wasm_bindgen_futures, js_sys = #js_sys) },
         },
     );
 
@@ -2464,6 +2506,7 @@ impl MacroParse<&ClassMarker> for &mut syn::ImplItemFn {
             class,
             js_class,
             js_namespace,
+            trusted: impl_trusted,
             wasm_bindgen,
             wasm_bindgen_futures,
             js_sys,
@@ -2489,6 +2532,7 @@ impl MacroParse<&ClassMarker> for &mut syn::ImplItemFn {
 
         let opts = BindgenAttrs::find(&mut self.attrs)?;
         Diagnostic::from_vec(export_seq_mode_errors(&opts))?;
+        let trusted = parse_trust_attr(&opts)?.unwrap_or(*impl_trusted);
 
         if opts.this().is_some() {
             bail_span!(
@@ -2569,6 +2613,7 @@ impl MacroParse<&ClassMarker> for &mut syn::ImplItemFn {
             rust_class: Some(class.clone()),
             rust_name: self.sig.ident.clone(),
             start: ast::StartKind::None,
+            trusted,
             wasm_bindgen: program.wasm_bindgen.clone(),
             wasm_bindgen_futures: program.wasm_bindgen_futures.clone(),
             js_sys: program.js_sys.clone(),
@@ -3006,6 +3051,10 @@ impl MacroParse<BindgenAttrs> for syn::ItemForeignMod {
             [None; 2]
         });
         let generic_per_mono = opts.experimental_generic_mono().is_some();
+        let block_trust = parse_trust_attr(&opts).unwrap_or_else(|diagnostic| {
+            errors.push(diagnostic);
+            None
+        });
         let block_types = block_types(&self.items);
         for item in self.items.into_iter() {
             let ctx = ForeignItemCtx {
@@ -3013,6 +3062,7 @@ impl MacroParse<BindgenAttrs> for syn::ItemForeignMod {
                 js_namespace: js_namespace.clone(),
                 seq_values,
                 generic_per_mono,
+                block_trust,
                 block_types: &block_types,
             };
             if let Err(e) = item.macro_parse(program, ctx) {
@@ -3171,6 +3221,9 @@ struct ForeignItemCtx<'a> {
     /// being rejected. That lets one block hold both generic and non-generic
     /// imports.
     generic_per_mono: bool,
+    /// Block-level `trusted` / `untrusted` flag inherited by foreign functions
+    /// inside the `extern "C"` block. A per-fn attribute overrides it.
+    block_trust: Option<bool>,
     /// The types imported by the `extern "C"` block, see [`BlockTypes`].
     block_types: &'a BlockTypes,
 }
@@ -3226,6 +3279,7 @@ impl<'a> MacroParse<ForeignItemCtx<'a>> for syn::ForeignItem {
         let module = ctx.module;
         let block_seq_values = ctx.seq_values;
         let block_generic_per_mono = ctx.generic_per_mono;
+        let block_trust = ctx.block_trust;
         let reexport = item_opts.reexport().cloned();
 
         // Symbol-form `js_name` on a free imported function only makes sense
@@ -3258,15 +3312,20 @@ impl<'a> MacroParse<ForeignItemCtx<'a>> for syn::ForeignItem {
                 &module,
                 block_seq_values,
                 block_generic_per_mono,
+                block_trust,
                 &mut js_namespace,
                 ctx.block_types,
             ))?,
             syn::ForeignItem::Type(t) => {
                 t.convert((program, item_opts, &module, js_namespace.as_deref()))?
             }
-            syn::ForeignItem::Static(s) => {
-                s.convert((program, item_opts, &module, js_namespace.as_deref()))?
-            }
+            syn::ForeignItem::Static(s) => s.convert((
+                program,
+                item_opts,
+                &module,
+                js_namespace.as_deref(),
+                block_trust,
+            ))?,
             _ => panic!("only foreign functions/types allowed for now"),
         };
 
@@ -3398,6 +3457,7 @@ struct ImportCallStyle<'a> {
     variadic: bool,
     r#final: bool,
     suspending: bool,
+    explicit_trust: Option<bool>,
     generic_per_mono: bool,
     /// The kind of method, unless this is a plain function or method call.
     method_kind: Option<&'a ast::MethodKind>,
@@ -3420,6 +3480,7 @@ impl Hash for ImportCallStyle<'_> {
             variadic,
             r#final,
             suspending,
+            explicit_trust,
             generic_per_mono,
             method_kind,
             slice_to_array,
@@ -3437,6 +3498,9 @@ impl Hash for ImportCallStyle<'_> {
             js_name,
         )
             .hash(state);
+        if let Some(trusted) = explicit_trust {
+            trusted.hash(state);
+        }
         if !seq_modes.is_empty() {
             seq_modes.hash(state);
         }
@@ -3451,6 +3515,7 @@ impl ImportCallStyle<'_> {
             variadic,
             r#final,
             suspending,
+            explicit_trust,
             generic_per_mono,
             method_kind,
             slice_to_array,
@@ -3458,10 +3523,33 @@ impl ImportCallStyle<'_> {
             js_name,
         } = self;
         !(*catch || *variadic || *r#final || *suspending || *generic_per_mono)
+            && explicit_trust.is_none()
             && method_kind.is_none()
             && slice_to_array.is_empty()
             && seq_modes.is_empty()
             && js_name.is_none()
+    }
+}
+
+fn parse_trust_attr(opts: &BindgenAttrs) -> Result<Option<bool>, Diagnostic> {
+    match (opts.trusted(), opts.untrusted()) {
+        (Some(_), Some(span)) => Err(Diagnostic::span_error(
+            *span,
+            "cannot specify both `trusted` and `untrusted`",
+        )),
+        (Some(_), None) => Ok(Some(true)),
+        (None, Some(_)) => Ok(Some(false)),
+        (None, None) => Ok(None),
+    }
+}
+
+fn default_import_trust(module: &Option<ast::ImportModule>) -> bool {
+    match module {
+        None => true,
+        Some(ast::ImportModule::Inline(_)) => false,
+        Some(
+            ast::ImportModule::Named(specifier, _) | ast::ImportModule::RawNamed(specifier, _),
+        ) => wasm_bindgen_shared::is_trusted_module_specifier(specifier),
     }
 }
 
@@ -3986,5 +4074,160 @@ mod tests {
             quote::quote! { pub fn set_renamed(value: u32) {} },
         );
         assert_eq!(export, 1);
+    }
+
+    fn import_trusts(
+        block_opts: proc_macro2::TokenStream,
+        block: syn::ItemForeignMod,
+    ) -> Result<Vec<bool>, super::Diagnostic> {
+        use super::{ast, BindgenAttrs, MacroParse};
+
+        let opts: BindgenAttrs = syn::parse2(block_opts).unwrap();
+        let mut program = ast::Program::default();
+        block.macro_parse(&mut program, opts)?;
+        Ok(program
+            .imports
+            .into_iter()
+            .filter_map(|import| match import.kind {
+                ast::ImportKind::Function(f) => Some(f.trusted),
+                ast::ImportKind::Static(s) => Some(s.trusted),
+                _ => None,
+            })
+            .collect())
+    }
+
+    #[test]
+    fn import_trust_defaults_and_overrides() {
+        assert_eq!(
+            import_trusts(
+                quote::quote! {},
+                syn::parse_quote! {
+                    extern "C" {
+                        fn global_fn();
+                        #[wasm_bindgen(untrusted)]
+                        fn untrusted_global_fn();
+                        static GLOBAL_STATIC: u32;
+                    }
+                },
+            )
+            .unwrap(),
+            vec![true, false, true]
+        );
+
+        assert_eq!(
+            import_trusts(
+                quote::quote! { module = "node:fs" },
+                syn::parse_quote! {
+                    extern "C" {
+                        fn read_file();
+                        #[wasm_bindgen(untrusted)]
+                        fn untrusted_node();
+                    }
+                },
+            )
+            .unwrap(),
+            vec![true, false]
+        );
+
+        assert_eq!(
+            import_trusts(
+                quote::quote! { module = "lodash" },
+                syn::parse_quote! {
+                    extern "C" {
+                        fn pkg_fn();
+                        #[wasm_bindgen(trusted)]
+                        fn trusted_pkg_fn();
+                        static PKG_STATIC: u32;
+                    }
+                },
+            )
+            .unwrap(),
+            vec![false, true, false]
+        );
+
+        assert_eq!(
+            import_trusts(
+                quote::quote! { raw_module = "https://example.com/mod.js", trusted },
+                syn::parse_quote! {
+                    extern "C" {
+                        fn inherited_trusted();
+                        #[wasm_bindgen(untrusted)]
+                        fn overridden_untrusted();
+                        static INHERITED_STATIC: u32;
+                    }
+                },
+            )
+            .unwrap(),
+            vec![true, false, true]
+        );
+
+        assert_eq!(
+            import_trusts(
+                quote::quote! { inline_js = "export function f() {}" },
+                syn::parse_quote! {
+                    extern "C" {
+                        fn f();
+                    }
+                },
+            )
+            .unwrap(),
+            vec![false]
+        );
+    }
+
+    #[test]
+    fn export_and_struct_trust_attrs() {
+        use super::{ast, BindgenAttrs, ConvertToAst, MacroParse};
+
+        let mut tokens = proc_macro2::TokenStream::new();
+        let mut program = ast::Program::default();
+        let item: syn::Item = syn::parse_quote! { pub fn default_export(x: u32) {} };
+        item.macro_parse(&mut program, (Some(BindgenAttrs::default()), &mut tokens))
+            .unwrap();
+        let item: syn::Item = syn::parse_quote! { pub fn trusted_export(x: u32) {} };
+        let opts: BindgenAttrs = syn::parse2(quote::quote! { trusted }).unwrap();
+        item.macro_parse(&mut program, (Some(opts), &mut tokens))
+            .unwrap();
+        assert_eq!(
+            program
+                .exports
+                .iter()
+                .map(|e| e.trusted)
+                .collect::<Vec<_>>(),
+            vec![false, true]
+        );
+
+        let program = ast::Program::default();
+        let mut item: syn::ItemStruct = syn::parse_quote! {
+            #[wasm_bindgen(trusted)]
+            pub struct S {
+                pub a: u32,
+                #[wasm_bindgen(untrusted)]
+                pub b: u32,
+            }
+        };
+        let converted: ast::Struct = (&mut item).convert(&program).unwrap();
+        assert_eq!(
+            converted
+                .fields
+                .iter()
+                .map(|f| f.trusted)
+                .collect::<Vec<_>>(),
+            vec![true, false]
+        );
+    }
+
+    #[test]
+    fn conflicting_trusted_and_untrusted_is_rejected() {
+        let err = crate::expand(
+            quote::quote! { trusted, untrusted },
+            quote::quote! { pub fn f(x: u32) {} },
+        )
+        .unwrap_err();
+        let msg = format!("{err:?}");
+        assert!(
+            msg.contains("cannot specify both `trusted` and `untrusted`"),
+            "unexpected error: {msg}"
+        );
     }
 }

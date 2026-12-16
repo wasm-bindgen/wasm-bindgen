@@ -649,6 +649,7 @@ impl InstructionBuilder<'_, '_> {
             // The element is pushed onto the stack by the loop, not fetched
             // as an argument.
             return_position: true,
+            import_trusted: false,
             seq_value: SeqValue::View,
         };
         // Every element that isn't in place reaches here, so this is what

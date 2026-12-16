@@ -63,6 +63,8 @@ pub struct WasmBindgenAux {
     pub imports_with_variadic: HashSet<AdapterId>,
     pub imports_with_assert_no_shim: HashSet<AdapterId>,
     pub imports_with_suspending: HashSet<AdapterId>,
+    /// Adapters (exports, closures, or imports) whose JS boundary is trusted.
+    pub trusted_adapters: HashSet<AdapterId>,
 
     /// Auxiliary information to go into JS/TypeScript bindings describing the
     /// exported enums from Rust.

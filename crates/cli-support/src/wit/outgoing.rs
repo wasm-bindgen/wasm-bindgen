@@ -199,7 +199,7 @@ impl InstructionBuilder<'_, '_> {
 
             Descriptor::Function(descriptor) => {
                 // By-value &dyn Fn(...) (immutable)
-                self.outgoing_function(false, descriptor, None)?;
+                self.outgoing_function(false, descriptor, None, self.import_trusted)?;
             }
 
             Descriptor::Slice(_) => {
@@ -222,7 +222,7 @@ impl InstructionBuilder<'_, '_> {
             }
 
             Descriptor::Closure(d) => {
-                self.outgoing_function(d.mutable, &d.function, Some(d.owned))?
+                self.outgoing_function(d.mutable, &d.function, Some(d.owned), d.trusted)?
             }
 
             Descriptor::SeqMode(mode, d) => {
@@ -283,7 +283,7 @@ impl InstructionBuilder<'_, '_> {
             }
 
             Descriptor::Function(descriptor) => {
-                self.outgoing_function(mutable, descriptor, None)?;
+                self.outgoing_function(mutable, descriptor, None, self.import_trusted)?;
             }
 
             // A borrowed borrow or scalar crosses as the value itself, by copy.
@@ -319,7 +319,7 @@ impl InstructionBuilder<'_, '_> {
             // a reentrancy guard is needed in the JS wrapper.
             Descriptor::RefMut(inner) => match inner.as_ref() {
                 Descriptor::Function(descriptor) => {
-                    self.outgoing_function(true, descriptor, None)?;
+                    self.outgoing_function(true, descriptor, None, self.import_trusted)?;
                 }
                 _ => bail!(
                     "unsupported reference argument type for calling JS function from Rust: {arg:?}"
@@ -368,6 +368,7 @@ impl InstructionBuilder<'_, '_> {
         mutable: bool,
         descriptor: &Function,
         owned_closure: Option<bool>,
+        trusted: bool,
     ) -> Result<(), Error> {
         let mut descriptor = descriptor.clone();
         // Synthesize the a/b arguments that aren't present in the
@@ -384,7 +385,7 @@ impl InstructionBuilder<'_, '_> {
             Some(false) => ClosureDtor::Borrowed,
             Some(true) => ClosureDtor::OwnClosure,
         };
-        let adapter = self.cx.export_adapter(shim, descriptor)?;
+        let adapter = self.cx.export_adapter(shim, descriptor, trusted)?;
         let ptr_ty = self.ptr_ty();
         self.instruction(
             &[ptr_ty.clone(), ptr_ty],
@@ -819,6 +820,7 @@ impl InstructionBuilder<'_, '_> {
             // `WasmWord` is in memory on memory64, so the words' layout
             // matches the Rust ABI types in the buffer.
             return_position: true,
+            import_trusted: self.import_trusted,
             seq_value: SeqValue::View,
         };
         // Every element that isn't in place reaches here, so this is what

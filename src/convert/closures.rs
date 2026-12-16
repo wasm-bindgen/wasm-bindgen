@@ -61,6 +61,35 @@ macro_rules! closures {
         $(<$ty>::describe();)*
     };
 
+    (@into_js_function $ctor:ident, $this:ident, $FnArgs:tt, $($var:ident)*) => {{
+        use alloc::rc::Rc;
+        use crate::__rt::WasmRefCell;
+
+        let rc1 = Rc::new(WasmRefCell::new(None));
+        let rc2 = rc1.clone();
+
+        let closure = Closure::$ctor(closures!(@closure $FnArgs $($var)* {
+            let result = $this($($var),*);
+
+            // And then drop the `Rc` holding this function's `Closure`
+            // alive.
+            debug_assert_eq!(Rc::strong_count(&rc2), 1);
+            let option_closure = rc2.borrow_mut().take();
+            debug_assert!(option_closure.is_some());
+            drop(option_closure);
+
+            result
+        }));
+
+        let js_val = closure.as_ref().clone();
+
+        *rc1.borrow_mut() = Some(closure);
+        debug_assert_eq!(Rc::strong_count(&rc1), 2);
+        drop(rc1);
+
+        js_val
+    }};
+
     // This silly helper is because by default Rust infers `|var_with_ref_type| ...` closure
     // as `impl Fn(&'outer_lifetime A)` instead of `impl for<'temp_lifetime> Fn(&'temp_lifetime A)`
     // while `|var_with_ref_type: &A|` makes it use the higher-order generic as expected.
@@ -232,32 +261,11 @@ macro_rules! closures {
             }
 
             fn into_js_function(self) -> JsValue {
-                use alloc::rc::Rc;
-                use crate::__rt::WasmRefCell;
+                closures!(@into_js_function once, self, $FnArgs, $($var)*)
+            }
 
-                let rc1 = Rc::new(WasmRefCell::new(None));
-                let rc2 = rc1.clone();
-
-                let closure = Closure::once(closures!(@closure $FnArgs $($var)* {
-                    let result = self($($var),*);
-
-                    // And then drop the `Rc` holding this function's `Closure`
-                    // alive.
-                    debug_assert_eq!(Rc::strong_count(&rc2), 1);
-                    let option_closure = rc2.borrow_mut().take();
-                    debug_assert!(option_closure.is_some());
-                    drop(option_closure);
-
-                    result
-                }));
-
-                let js_val = closure.as_ref().clone();
-
-                *rc1.borrow_mut() = Some(closure);
-                debug_assert_eq!(Rc::strong_count(&rc1), 2);
-                drop(rc1);
-
-                js_val
+            unsafe fn into_js_function_trusted(self) -> JsValue {
+                unsafe { closures!(@into_js_function once_trusted, self, $FnArgs, $($var)*) }
             }
         }
 
@@ -282,33 +290,8 @@ macro_rules! closures {
             }
 
             fn into_js_function(self) -> JsValue {
-                use alloc::rc::Rc;
-                use crate::__rt::WasmRefCell;
-
-                let rc1 = Rc::new(WasmRefCell::new(None));
-                let rc2 = rc1.clone();
-
                 // TODO: Unwind safety for FnOnce
-                let closure = Closure::once_aborting(closures!(@closure $FnArgs $($var)* {
-                    let result = self($($var),*);
-
-                    // And then drop the `Rc` holding this function's `Closure`
-                    // alive.
-                    debug_assert_eq!(Rc::strong_count(&rc2), 1);
-                    let option_closure = rc2.borrow_mut().take();
-                    debug_assert!(option_closure.is_some());
-                    drop(option_closure);
-
-                    result
-                }));
-
-                let js_val = closure.as_ref().clone();
-
-                *rc1.borrow_mut() = Some(closure);
-                debug_assert_eq!(Rc::strong_count(&rc1), 2);
-                drop(rc1);
-
-                js_val
+                closures!(@into_js_function once_aborting, self, $FnArgs, $($var)*)
             }
         }
     };
