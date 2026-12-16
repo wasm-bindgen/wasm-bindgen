@@ -95,6 +95,7 @@ pub mod try_from_js_value;
 pub mod unwind;
 pub mod usize;
 pub mod validate_prt;
+pub mod validation;
 pub mod variadic;
 pub mod vec_elements;
 pub mod vendor_prefix;

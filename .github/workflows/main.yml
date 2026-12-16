@@ -155,6 +155,8 @@ jobs:
             run: cargo test --target wasm32-unknown-unknown --features enable-interning
           - name: no-debug
             run: WASM_BINDGEN_NO_DEBUG=1 cargo test --target wasm32-unknown-unknown
+          - name: validate-untrusted
+            run: WASM_BINDGEN_NO_DEBUG=1 WASM_BINDGEN_VALIDATE=untrusted cargo test --target wasm32-unknown-unknown --test wasm validation
     name: "Run wasm-bindgen crate tests (${{ matrix.runs.name }})"
     runs-on: ubuntu-latest
     env:

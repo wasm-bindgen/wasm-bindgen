@@ -117,12 +117,14 @@ impl InstructionBuilder<'_, '_> {
                 );
             }
             Descriptor::F32 => {
-                self.get(AdapterType::F32);
-                self.output.push(AdapterType::F32);
+                self.instruction(
+                    &[AdapterType::F32],
+                    Instruction::FloatToWasm,
+                    &[AdapterType::F32],
+                );
             }
             Descriptor::F64 => {
-                self.get(AdapterType::F64);
-                self.output.push(AdapterType::F64);
+                self.number_f64(AdapterType::F64);
             }
             Descriptor::Enum { name, .. } => {
                 self.instruction(
@@ -581,8 +583,7 @@ impl InstructionBuilder<'_, '_> {
         self.instruction(&[input], Instruction::Int64ToWasm, &[AdapterType::I64]);
     }
     fn number_f64(&mut self, input: AdapterType) {
-        self.get(input);
-        self.output.push(AdapterType::F64);
+        self.instruction(&[input], Instruction::FloatToWasm, &[AdapterType::F64]);
     }
 
     fn in_option_native(&mut self, wasm: ValType, option_kind: OptionKind) {

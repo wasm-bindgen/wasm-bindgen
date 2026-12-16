@@ -28,6 +28,8 @@ export class HoldsNumber {
     readonly inner: number;
 }
 
+export function classless_this(): boolean;
+
 /**
  * Description for fn_with_attr
  * @param firstArg - some number

@@ -19,7 +19,7 @@ exports.rejectedArguments = () => {
     assert.throws(() => wasm.rejected_point_then_char(a, '\uD800'));
     kept();
     if (process.env.WASM_BINDGEN_NO_DEBUG == null) {
-        assert.throws(() => wasm.rejected_point_then_string(a, 123), /expected a string argument/);
+        assert.throws(() => wasm.rejected_point_then_string(a, 123), /^TypeError: expected a string argument/);
         kept();
     }
 
@@ -41,12 +41,8 @@ exports.rejectedKeepsTheStack = () => {
         assert.throws(() => a.mergeMaybe(1));
         assert.throws(() => a.label({}));
         assert.throws(() => wasm.Kept.prototype.merge.call({}, b));
-        // Only a debug build's glue knows the receiver was freed. Rust
-        // otherwise throws from its own frames, which keep their stack.
-        if (process.env.WASM_BINDGEN_NO_DEBUG == null) {
-            assert.throws(() => freed.label(a));
-            assert.throws(() => freed.merge(b));
-        }
+        assert.throws(() => freed.label(a), /^TypeError: Attempt to use a moved value$/);
+        assert.throws(() => freed.merge(b), /^TypeError: Attempt to use a moved value$/);
     }
     assert.strictEqual(wasm.rejected_stack(), stack);
     assert.strictEqual(a.value, 1);
@@ -56,22 +52,16 @@ exports.rejectedKeepsTheStack = () => {
     assert.strictEqual(live(), before);
 };
 
-// A debug build's glue knows an instance that an argument ahead of it has
-// taken, where it comes to take it again.
+// Pre-call moved checks run in all builds so a duplicate owned argument fails
+// with TypeError instead of passing a null pointer to Rust.
 exports.rejectedMoved = () => {
     const before = live();
-    const moved = /Attempt to use a moved value/;
+    const moved = /^TypeError: Attempt to use a moved value$/;
     let a = new wasm.Kept(1);
     let b = new wasm.Kept(2);
     assert.strictEqual(a.eat(b, new wasm.Kept(3)), 3);
     a = new wasm.Kept(1);
     b = new wasm.Kept(2);
-    if (process.env.WASM_BINDGEN_NO_DEBUG != null) {
-        // Rust is otherwise given it as no instance.
-        assert.strictEqual(a.eat(b, b), 2);
-        assert.strictEqual(live(), before);
-        return;
-    }
     assert.throws(() => a.eat(b, b), moved);
     assert.strictEqual(a.__wbg_ptr, 0);
     assert.strictEqual(b.__wbg_ptr, 0);

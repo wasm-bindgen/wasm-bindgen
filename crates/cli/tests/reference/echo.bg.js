@@ -231,6 +231,9 @@ export function echo_option_string(a) {
 export function echo_option_struct(a) {
     if (!isLikeNone(a)) {
         _assertClass(a, Foo);
+        if (a.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
     }
     let ptr0 = 0;
     if (!isLikeNone(a)) {
@@ -607,6 +610,9 @@ export function echo_string(a) {
  */
 export function echo_struct(a) {
     _assertClass(a, Foo);
+    if (a.__wbg_ptr === 0) {
+        throw new TypeError('Attempt to use a moved value');
+    }
     var ptr0 = a.__destroy_into_raw();
     const ret = wasm.echo_struct(ptr0);
     return Foo.__wrap(ret);
@@ -942,12 +948,12 @@ function addToExternrefTable0(obj) {
 }
 
 function _assertChar(c) {
-    if (typeof(c) === 'number' && (c >= 0x110000 || (c >= 0xD800 && c < 0xE000))) throw new Error(`expected a valid Unicode scalar value, found ${c}`);
+    if (typeof(c) === 'number' && (c >= 0x110000 || (c >= 0xD800 && c < 0xE000))) throw new TypeError(`expected a valid Unicode scalar value, found ${c}`);
 }
 
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {
-        throw new Error(`expected instance of ${klass.name}`);
+        throw new TypeError(`expected instance of ${klass.name}`);
     }
 }
 

@@ -38,6 +38,7 @@ pub struct Bindgen {
     out_name: Option<String>,
     mode: OutputMode,
     debug: bool,
+    validation: Option<Validation>,
     typescript: bool,
     omit_imports: bool,
     demangle: bool,
@@ -101,6 +102,19 @@ enum Input {
     None,
 }
 
+/// Which JS-to-Wasm boundaries get JS type validation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Validation {
+    /// Validate untrusted boundaries only.
+    Untrusted,
+    /// Validate every boundary, trusted or not (the `--debug` default).
+    All,
+    /// Skip type validation everywhere, treating every boundary as trusted
+    /// (the release default). Values convert as Wasm converts them, and
+    /// memory-safety checks (e.g. moved-value checks) still run.
+    None,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub enum EncodeInto {
     Test,
@@ -120,6 +134,7 @@ impl Bindgen {
                 browser_only: false,
             },
             debug: false,
+            validation: None,
             typescript: false,
             omit_imports: false,
             demangle: true,
@@ -268,6 +283,21 @@ impl Bindgen {
     pub fn debug(&mut self, debug: bool) -> &mut Bindgen {
         self.debug = debug;
         self
+    }
+
+    /// Sets which boundaries get JS type validation, overriding the default
+    /// implied by [`Bindgen::debug`].
+    pub fn validation(&mut self, validation: Validation) -> &mut Bindgen {
+        self.validation = Some(validation);
+        self
+    }
+
+    fn validation_mode(&self) -> Validation {
+        self.validation.unwrap_or(if self.debug {
+            Validation::All
+        } else {
+            Validation::None
+        })
     }
 
     pub fn typescript(&mut self, typescript: bool) -> &mut Bindgen {

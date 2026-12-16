@@ -23,6 +23,7 @@ export class HoldsNumber {
      * @returns {number}
      */
     get inner() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.holdsnumber_get_inner(this.__wbg_ptr);
         return ret;
     }
@@ -33,6 +34,7 @@ export class HoldsNumber {
      * @returns {number} returns arg1 if arg2 is true, or holding value of self if arg2 is undefined or false
      */
     method_with_attr(firstArg, secondArg) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.holdsnumber_method_with_attr(this.__wbg_ptr, firstArg, secondArg);
         return ret;
     }
@@ -48,6 +50,14 @@ export class HoldsNumber {
     }
 }
 if (Symbol.dispose) HoldsNumber.prototype[Symbol.dispose] = HoldsNumber.prototype.free;
+
+/**
+ * @returns {boolean}
+ */
+export function classless_this() {
+    const ret = wasm.classless_this(this);
+    return ret !== 0;
+}
 
 /**
  * Description for fn_with_attr
@@ -76,6 +86,11 @@ export function __wbg___wbindgen_is_falsy_d864b623500ae65d(arg0) {
 }
 export function __wbg___wbindgen_is_function_741ff2bb612836f5(arg0) {
     const ret = typeof(arg0) === 'function';
+    return ret;
+}
+export function __wbg___wbindgen_is_object_8b968c3ab8e96595(arg0) {
+    const val = arg0;
+    const ret = typeof(val) === 'object' && val !== null;
     return ret;
 }
 export function __wbg___wbindgen_is_undefined_be5b34249ff1fc15(arg0) {

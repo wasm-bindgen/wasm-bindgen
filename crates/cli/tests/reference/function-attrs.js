@@ -5,5 +5,5 @@ import { __wbg_set_wasm } from "./reference_test_bg.js";
 __wbg_set_wasm(wasm);
 wasm.__wbindgen_start();
 export {
-    HoldsNumber, fn_with_attr
+    HoldsNumber, classless_this, fn_with_attr
 } from "./reference_test_bg.js";

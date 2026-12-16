@@ -3055,7 +3055,7 @@ if (require('worker_threads').isMainThread) {{
         self.intrinsic("assert_num".into(), "_assertNum".into(),
             "
             function _assertNum(n) {
-                if (typeof(n) !== 'number') throw new Error(`expected a number argument, found ${typeof(n)}`);
+                if (typeof(n) !== 'number') throw new TypeError(`expected a number argument, found ${typeof(n)}`);
             }
             ".into(),
             &[],
@@ -3066,7 +3066,7 @@ if (require('worker_threads').isMainThread) {{
         self.intrinsic("assert_bigint".into(), "_assertBigInt".into(),
             "
             function _assertBigInt(n) {
-                if (typeof(n) !== 'bigint') throw new Error(`expected a bigint argument, found ${typeof(n)}`);
+                if (typeof(n) !== 'bigint') throw new TypeError(`expected a bigint argument, found ${typeof(n)}`);
             }
             ".into(),
             &[],
@@ -3080,7 +3080,7 @@ if (require('worker_threads').isMainThread) {{
             "
             function _assertBoolean(n) {
                 if (typeof(n) !== 'boolean') {
-                    throw new Error(`expected a boolean argument, found ${typeof(n)}`);
+                    throw new TypeError(`expected a boolean argument, found ${typeof(n)}`);
                 }
             }
             "
@@ -3098,7 +3098,7 @@ if (require('worker_threads').isMainThread) {{
                 if (typeof(n) !== 'object' || n === null || typeof(n.length) !== 'number') {
                     const expected = typedArray === undefined ? 'an array' : `an array or ${typedArray}`;
                     const found = n === null ? 'null' : typeof(n) === 'object' ? Object.prototype.toString.call(n).slice(8, -1) : typeof(n);
-                    throw new Error(`expected ${expected}, found ${found}`);
+                    throw new TypeError(`expected ${expected}, found ${found}`);
                 }
             }
             "
@@ -3115,7 +3115,7 @@ if (require('worker_threads').isMainThread) {{
             function _assertTypedArray(n, typedArray, size) {
                 const found = n === null ? 'null' : typeof(n) === 'object' ? Object.prototype.toString.call(n).slice(8, -1) : typeof(n);
                 if (!ArrayBuffer.isView(n) || n.BYTES_PER_ELEMENT !== size || found.startsWith('Float') !== typedArray.startsWith('Float')) {
-                    throw new Error(`expected ${typedArray}, found ${found}`);
+                    throw new TypeError(`expected ${typedArray}, found ${found}`);
                 }
             }
             "
@@ -3161,8 +3161,10 @@ if (require('worker_threads').isMainThread) {{
         let is_emscripten = matches!(self.config.mode, OutputMode::Emscripten);
         let mem_formatted = mem.access(is_emscripten);
 
-        let debug = if self.config.debug {
-            "if (typeof(arg) !== 'string') throw new Error(`expected a string argument, found ${typeof(arg)}`);\n"
+        // Validated adapters check the type themselves, so the shared encoder
+        // only checks when every boundary is validated.
+        let debug = if self.config.validation_mode() == crate::Validation::All {
+            "if (typeof(arg) !== 'string') throw new TypeError(`expected a string argument, found ${typeof(arg)}`);\n"
         } else {
             ""
         };
@@ -4037,7 +4039,7 @@ if (require('worker_threads').isMainThread) {{
                 "
             function _assertClass(instance, klass) {
                 if (!(instance instanceof klass)) {
-                    throw new Error(`expected instance of ${klass.name}`);
+                    throw new TypeError(`expected instance of ${klass.name}`);
                 }
             }
             "
@@ -4357,7 +4359,7 @@ if (require('worker_threads').isMainThread) {{
         self.intrinsic("assert_non_null".into(), "_assertNonNull".into(), {
             "
             function _assertNonNull(n) {
-                if (typeof(n) !== 'number' || n === 0) throw new Error(`expected a number argument that is not 0, found ${n}`);
+                if (typeof(n) !== 'number' || n === 0) throw new TypeError(`expected a number argument that is not 0, found ${n}`);
             }
             ".into()
         }, &[]);
@@ -4367,7 +4369,7 @@ if (require('worker_threads').isMainThread) {{
         self.intrinsic("assert_char".into(), "_assertChar".into(), {
             "
             function _assertChar(c) {
-                if (typeof(c) === 'number' && (c >= 0x110000 || (c >= 0xD800 && c < 0xE000))) throw new Error(`expected a valid Unicode scalar value, found ${c}`);
+                if (typeof(c) === 'number' && (c >= 0x110000 || (c >= 0xD800 && c < 0xE000))) throw new TypeError(`expected a valid Unicode scalar value, found ${c}`);
             }
             ".into()
         }, &[]);
@@ -5466,20 +5468,26 @@ if (require('worker_threads').isMainThread) {{
         let is_suspending = matches!(kind, ContextAdapterKind::Import(_))
             && self.aux.imports_with_suspending.contains(&id);
 
+        let validation = self.config.validation_mode();
+        let trusted = self.aux.trusted_adapters.contains(&id);
         if let ContextAdapterKind::Import(core) = kind {
             // Suspending imports must never take the direct-import path: they
             // need the `WebAssembly.Suspending` wrapper emitted below.
+            let validate_return = match validation {
+                crate::Validation::None => false,
+                crate::Validation::Untrusted => !trusted,
+                crate::Validation::All => !self.aux.imports_with_assert_no_shim.contains(&id),
+            };
             if !catch
                 && !needs_jstag_wrap
                 && !is_suspending
-                && self.attempt_direct_import(core, instrs)?
+                && self.attempt_direct_import(core, instrs, validate_return)?
             {
                 return Ok(());
             }
         }
         // Construct a JS shim builder, and configure it based on the kind of
         // export that we're generating.
-        let trusted = self.aux.trusted_adapters.contains(&id);
         let mut builder = binding::Builder::new(self);
         builder.trusted(trusted);
         builder.log_error(match kind {
@@ -5930,6 +5938,7 @@ if (require('worker_threads').isMainThread) {{
         &mut self,
         id: ImportId,
         instrs: &[InstructionData],
+        validate_return: bool,
     ) -> Result<bool, Error> {
         // Emscripten resolves wasm imports only against its `env` library, so
         // (unlike bundler/web/nodejs, which wire a direct module import via
@@ -5988,7 +5997,7 @@ if (require('worker_threads').isMainThread) {{
         // Ensure that every single instruction can be represented without JS
         // glue being generated, aka it's covered by the JS ECMAScript bindings
         // for wasm.
-        if !self.representable_without_js_glue(instrs) {
+        if !self.representable_without_js_glue(instrs, validate_return) {
             return Ok(false);
         }
 
@@ -6065,7 +6074,11 @@ if (require('worker_threads').isMainThread) {{
         Ok(true)
     }
 
-    fn representable_without_js_glue(&self, instrs: &[InstructionData]) -> bool {
+    fn representable_without_js_glue(
+        &self,
+        instrs: &[InstructionData],
+        validate_return: bool,
+    ) -> bool {
         use Instruction::*;
 
         let mut last_arg = None;
@@ -6090,21 +6103,19 @@ if (require('worker_threads').isMainThread) {{
                 // needed.
                 CallAdapter(_) => saw_call = true,
 
-                // Conversions to Wasm integers are always supported since
-                // they're coerced into i32/f32/f64 appropriately.
-                Int32ToWasm => {}
-                Int64ToWasm => {}
-                F64FromEnum => {}
+                // Conversions to Wasm numbers/bools can bypass JS glue only
+                // when the import's return value does not need validation.
+                Int32ToWasm | Int64ToWasm | FloatToWasm | F64FromEnum | I32FromBool => {
+                    if validate_return {
+                        return false;
+                    }
+                }
 
                 // Converting into a u32 isn't supported because we
                 // need to generate glue to change the sign.
                 WasmToInt32 { unsigned_32: false } => {}
                 // A Wasm `i64` is already a signed JS BigInt, so no glue needed.
                 WasmToInt64 { unsigned: false } => {}
-
-                // JS spec automatically coerces boolean values to i32 of 0 or 1
-                // depending on true/false
-                I32FromBool => {}
 
                 _ => return false,
             }

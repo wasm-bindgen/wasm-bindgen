@@ -8,7 +8,7 @@ test("member function (void) -> void", () => {
   a.free();
   expect(() => {
     a.ret_bool();
-  }).toThrow(/null pointer passed to rust/);
+  }).toThrow(/Attempt to use a moved value/);
 });
 
 test("function with parameters", () => {

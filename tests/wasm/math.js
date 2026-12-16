@@ -34,4 +34,10 @@ exports.test_js_roundtrip = () => {
   assert.strictEqual(wasm.rust_roundtrip_u32(0x80000000), 2147483648);
   assert.strictEqual(wasm.rust_roundtrip_u32(0x7fffffff), 2147483647);
   assert.strictEqual(wasm.rust_roundtrip_u32(0xffffffff), 4294967295);
+
+  if (process.env.WASM_BINDGEN_NO_DEBUG == null) {
+    assert.throws(() => wasm.math('1', 2.0), /^TypeError: expected a number argument/);
+    assert.throws(() => wasm.math(1.0, '2'), /^TypeError: expected a number argument/);
+    assert.throws(() => wasm.math(1.0), /^TypeError: expected a number argument/);
+  }
 };

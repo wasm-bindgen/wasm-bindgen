@@ -125,7 +125,7 @@ fn moved_assert(arg: &str) -> String {
     format!(
         "\
         if ({arg}.__wbg_ptr === 0) {{
-            throw new Error('Attempt to use a moved value');
+            throw new TypeError('Attempt to use a moved value');
         }}\n"
     )
 }
@@ -510,7 +510,7 @@ impl<'a, 'b> Builder<'a, 'b> {
             })
         } else if self.classless_this {
             let _ = params.next();
-            Some(Receiver::Expr("this".to_string()))
+            Some(Receiver::ClasslessThis)
         } else {
             None
         };
@@ -957,11 +957,13 @@ impl<'a, 'b> Builder<'a, 'b> {
 
 /// The first argument of a method: the pointer of the receiver.
 enum Receiver {
-    /// An expression reading the pointer off `this`, or `this` itself for
-    /// `classless_this` functions.
+    /// An expression reading the pointer off `this`.
     Expr(String),
     /// `self` is consumed, so the pointer is taken out of `this` first.
     Consumed,
+    /// A `#[wasm_bindgen(this)]` function: `this` is an arbitrary JS value,
+    /// not a Rust class instance.
+    ClasslessThis,
 }
 
 /// What a function body is generated from besides its argument names.
@@ -998,22 +1000,23 @@ impl<'p> BodyParams<'p> {
             js.prelude("if (arguments[0] === __wbgSuperSkip) return;");
         }
         if let Some(receiver) = self.receiver {
-            if js.cx.generate_reinit {
+            if !matches!(receiver, Receiver::ClasslessThis) {
+                if js.cx.generate_reinit {
+                    js.prelude(
+                        "
+                        if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
+                            throw new Error('Invalid stale object from previous Wasm instance');
+                        }
+                        ",
+                    );
+                }
                 js.prelude(
-                    "
-                    if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
-                        throw new Error('Invalid stale object from previous Wasm instance');
-                    }
-                    ",
-                );
-            }
-            if js.cx.config.debug {
-                js.prelude(
-                    "if (this.__wbg_ptr == 0) throw new Error('Attempt to use a moved value');",
+                    "if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');",
                 );
             }
             match receiver {
                 Receiver::Expr(expr) => js.args.push(Value::Safe(expr.clone())),
+                Receiver::ClasslessThis => js.args.push(Value::Param("this".to_string())),
                 Receiver::Consumed => {
                     if let Some(guard) = self.consumes_self_subclass_guard {
                         js.prelude(guard);
@@ -1231,16 +1234,13 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
 
     /// Has the check just emitted run `again` where it stood, once a value
     /// ahead of it in the call has been taken.
-    fn check_again(&mut self, again: Option<String>) {
-        if again.is_none() {
-            return;
-        }
+    fn check_again(&mut self, again: String) {
         if let Some(Stmt {
             kind: StmtKind::Check { again: slot, .. },
             ..
         }) = self.prelude.last_mut()
         {
-            *slot = again;
+            *slot = Some(again);
         }
     }
 
@@ -1538,10 +1538,18 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         self.check_again(again);
     }
 
-    /// The check a debug build's string encoder makes, ahead of anything
-    /// being taken.
+    /// Whether JS-to-Wasm type checks run for this adapter.
+    fn validate_args(&self) -> bool {
+        match self.cx.config.validation_mode() {
+            crate::Validation::None => false,
+            crate::Validation::Untrusted => !self.trusted,
+            crate::Validation::All => true,
+        }
+    }
+
+    /// Checks that `arg` is a string ahead of any allocation.
     fn assert_string(&mut self, arg: &str, kind: Option<OptionKind>) {
-        if !self.cx.config.debug {
+        if !self.validate_args() {
             return;
         }
         let some = match kind {
@@ -1549,14 +1557,8 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             None => String::new(),
         };
         self.check(&format!(
-            "if ({some}typeof({arg}) !== 'string') throw new Error(`expected a string argument, found ${{typeof({arg})}}`);"
+            "if ({some}typeof({arg}) !== 'string') throw new TypeError(`expected a string argument, found ${{typeof({arg})}}`);"
         ));
-    }
-
-    /// Whether JS-to-Wasm type checks run for this adapter.
-    fn validate_args(&self) -> bool {
-        let _ = self.trusted;
-        self.cx.config.debug
     }
 
     fn assert_number(&mut self, arg: &str) {
@@ -1744,19 +1746,15 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         self.check(&assert);
     }
 
-    /// A debug build's check that the instance `arg` wasn't moved, when
-    /// `some`, for where it's taken once an argument ahead of it has been:
-    /// the same instance has no pointer from then. A borrowed one reaches
-    /// Rust as null.
-    fn moved_again(&self, arg: &str, some: Option<&str>) -> Option<String> {
-        if !self.cx.config.debug {
-            return None;
-        }
+    /// Checks that `arg` wasn't moved, when `some`, for where it's taken once
+    /// an argument ahead of it has been: the same instance has no pointer from
+    /// then.
+    fn moved_again(&self, arg: &str, some: Option<&str>) -> String {
         let moved = moved_assert(arg);
-        Some(match some {
+        match some {
             Some(some) => lines(&format!("if ({some}) {{\n{moved}}}")),
             None => lines(&moved),
-        })
+        }
     }
 
     fn not_moved_assert(&mut self, arg: &str) -> String {
@@ -1772,10 +1770,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             )
             .unwrap();
         }
-        if self.cx.config.debug {
-            // Debug mode only checks for moved values
-            assert.push_str(&moved_assert(arg));
-        }
+        assert.push_str(&moved_assert(arg));
         assert
     }
 
@@ -2047,7 +2042,7 @@ fn instruction(
             }
         }
 
-        Instruction::Int32ToWasm => {
+        Instruction::Int32ToWasm | Instruction::FloatToWasm => {
             let val = js.pop();
             js.assert_number(&val);
             js.push(val);
@@ -3060,6 +3055,11 @@ fn instruction(
             option_kind,
         } => {
             let val = js.pop();
+            if *optional {
+                js.assert_optional_array_like(&val, &VectorKind::Externref, *option_kind);
+            } else {
+                js.assert_array_like(&val, &VectorKind::Externref);
+            }
             let i = js.tmp();
             let ptr = js.local(format!("ptr{i}"));
             let len = js.local(format!("len{i}"));

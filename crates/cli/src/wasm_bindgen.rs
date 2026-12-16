@@ -2,7 +2,7 @@ use anyhow::{bail, Error};
 use clap::{Parser, ValueEnum};
 use std::ffi::OsString;
 use std::path::PathBuf;
-use wasm_bindgen_cli_support::{Bindgen, EncodeInto};
+use wasm_bindgen_cli_support::{Bindgen, EncodeInto, Validation};
 
 #[derive(Debug, Clone, ValueEnum)]
 #[clap(rename_all = "kebab-case")]
@@ -14,6 +14,14 @@ enum Target {
     Deno,
     ExperimentalNodejsModule,
     Module,
+}
+
+#[derive(Debug, Clone, ValueEnum)]
+#[clap(rename_all = "kebab-case")]
+enum ValidateMode {
+    Untrusted,
+    All,
+    None,
 }
 
 #[derive(Debug, Parser)]
@@ -54,6 +62,14 @@ struct Args {
     out_name: Option<String>,
     #[arg(long, help = "Include otherwise-extraneous debug checks in output")]
     debug: bool,
+    #[arg(
+        long,
+        value_name = "MODE",
+        value_enum,
+        help = "Which JS boundaries get JS type validation: `none` (release default),\n\
+                `untrusted`, or `all` (`--debug` default)"
+    )]
+    validate: Option<ValidateMode>,
     #[arg(long, help = "Don't demangle Rust symbol names")]
     no_demangle: bool,
     #[arg(
@@ -200,6 +216,13 @@ fn rmain(args: &Args) -> Result<(), Error> {
         .reset_state_function(args.generate_reset_state)
         .force_enable_abort_handler(args.force_enable_abort_handler);
 
+    if let Some(mode) = &args.validate {
+        b.validation(match mode {
+            ValidateMode::Untrusted => Validation::Untrusted,
+            ValidateMode::All => Validation::All,
+            ValidateMode::None => Validation::None,
+        });
+    }
     if let Some(ref url) = args.debug_info_url {
         b.debug_info_url(url);
     }

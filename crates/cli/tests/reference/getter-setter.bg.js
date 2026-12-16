@@ -13,6 +13,7 @@ export class Foo {
      * @returns {number | undefined}
      */
     get lone_getter() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.foo_lone_getter(this.__wbg_ptr);
         return ret === Number.MAX_SAFE_INTEGER ? undefined : ret;
     }
@@ -20,6 +21,7 @@ export class Foo {
      * @param {number | null} [value]
      */
     set lone_setter(value) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.foo_set_lone_setter(this.__wbg_ptr, isLikeNone(value) ? Number.MAX_SAFE_INTEGER : (value) >>> 0);
     }
     /**
@@ -29,6 +31,7 @@ export class Foo {
      * @param {string | null} [value]
      */
     set weird(value) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         var ptr0 = isLikeNone(value) ? 0 : passStringToWasm0(value, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         var len0 = WASM_VECTOR_LEN;
         wasm.foo_set_weird(this.__wbg_ptr, ptr0, len0);
@@ -43,6 +46,7 @@ export class Foo {
      * @param {number | null} [z]
      */
     set z(z) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.foo_set_z(this.__wbg_ptr, isLikeNone(z) ? Number.MAX_SAFE_INTEGER : (z) >>> 0);
     }
     /**
@@ -50,6 +54,7 @@ export class Foo {
      * @returns {number}
      */
     get weird() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.foo_weird(this.__wbg_ptr);
         return ret >>> 0;
     }
@@ -66,6 +71,7 @@ export class Foo {
      * @returns {number | undefined}
      */
     get z() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.foo_z(this.__wbg_ptr);
         return ret === Number.MAX_SAFE_INTEGER ? undefined : ret;
     }
@@ -73,6 +79,7 @@ export class Foo {
      * @returns {number}
      */
     get x() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_foo_x(this.__wbg_ptr);
         return ret >>> 0;
     }
@@ -80,6 +87,7 @@ export class Foo {
      * @returns {number | undefined}
      */
     get y() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_foo_y(this.__wbg_ptr);
         return ret === Number.MAX_SAFE_INTEGER ? undefined : ret;
     }
@@ -87,12 +95,14 @@ export class Foo {
      * @param {number} arg0
      */
     set x(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_foo_x(this.__wbg_ptr, arg0);
     }
     /**
      * @param {number | null} [arg0]
      */
     set y(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_foo_y(this.__wbg_ptr, isLikeNone(arg0) ? Number.MAX_SAFE_INTEGER : (arg0) >>> 0);
     }
 }

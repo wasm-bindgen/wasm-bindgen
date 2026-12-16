@@ -17,6 +17,7 @@ export class Foo {
         let deferred1_0;
         let deferred1_1;
         try {
+            if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
             const ret = wasm.foo_Symbol_toPrimitive(this.__wbg_ptr);
             deferred1_0 = ret[0];
             deferred1_1 = ret[1];
@@ -33,6 +34,7 @@ export class Foo {
         let deferred1_0;
         let deferred1_1;
         try {
+            if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
             const ret = wasm.foo_to_string_tag(this.__wbg_ptr);
             deferred1_0 = ret[0];
             deferred1_1 = ret[1];

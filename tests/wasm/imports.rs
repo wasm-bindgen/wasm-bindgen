@@ -138,7 +138,7 @@ extern "C" {
     fn func_from_global_math(s: f64) -> f64;
 
     type Number;
-    #[wasm_bindgen(getter, static_method_of = Number, js_name = "NAN")]
+    #[wasm_bindgen(getter, static_method_of = Number, js_name = "NaN")]
     fn static_getter_from_global_number() -> f64;
 }
 

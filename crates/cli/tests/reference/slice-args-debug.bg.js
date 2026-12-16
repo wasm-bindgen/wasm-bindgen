@@ -119,14 +119,14 @@ function _assertArrayLike(n, typedArray) {
     if (typeof(n) !== 'object' || n === null || typeof(n.length) !== 'number') {
         const expected = typedArray === undefined ? 'an array' : `an array or ${typedArray}`;
         const found = n === null ? 'null' : typeof(n) === 'object' ? Object.prototype.toString.call(n).slice(8, -1) : typeof(n);
-        throw new Error(`expected ${expected}, found ${found}`);
+        throw new TypeError(`expected ${expected}, found ${found}`);
     }
 }
 
 function _assertTypedArray(n, typedArray, size) {
     const found = n === null ? 'null' : typeof(n) === 'object' ? Object.prototype.toString.call(n).slice(8, -1) : typeof(n);
     if (!ArrayBuffer.isView(n) || n.BYTES_PER_ELEMENT !== size || found.startsWith('Float') !== typedArray.startsWith('Float')) {
-        throw new Error(`expected ${typedArray}, found ${found}`);
+        throw new TypeError(`expected ${typedArray}, found ${found}`);
     }
 }
 
