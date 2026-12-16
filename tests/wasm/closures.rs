@@ -1273,9 +1273,11 @@ fn trusted_closures_work() {
 
     let mut count = 0u32;
     {
-        let mut f = |x: u32| {
-            count += x;
-            count
+        // &mut u32 is not UnwindSafe. Wrap before capture.
+        let mut count_ref = AssertUnwindSafe(&mut count);
+        let mut f = move |x: u32| {
+            **count_ref += x;
+            **count_ref
         };
         let scoped = unsafe { ScopedClosure::borrow_mut_trusted(&mut f) };
         let func: &js_sys::Function = scoped.as_ref().unchecked_ref();
