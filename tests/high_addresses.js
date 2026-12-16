@@ -14,7 +14,6 @@ exports.fail = () => {
 exports.sum = (v) => (v ? Array.from(v).reduce((a, b) => a + b, 0) : 0);
 exports.fill = (v) => v.fill(7);
 exports.join = (v) => v.map(String).join(',');
-exports.joinOptional = (v) => (v ? exports.join(v) : 'none');
 exports.call = (f, v) => f(v, ['a', 'b'], new Uint8Array([1, 2, 3]));
 
 exports.callExports = () => {

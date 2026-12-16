@@ -1,5 +1,5 @@
 // A lent sequence lends each element, and a reference lends as itself, so
-// what it holds may be borrowed in turn, and a borrowed vector may be absent.
+// what it holds may be borrowed in turn.
 // Only the `&[u8]` argument itself is a view: a slice that a sequence holds,
 // or that is behind a second reference, is a copy, with nothing of Rust's
 // freed but the buffers that encode a sequence.
@@ -15,9 +15,6 @@ extern "C" {
     fn byte_slices(v: &[&[u8]]);
     fn string_slices(v: &[&[String]]);
     fn opt_values(v: &[Option<&JsValue>]);
-    fn opt_byte_vec(v: Option<&Vec<u8>>);
-    fn opt_string_vec(v: Option<&Vec<String>>);
-    fn opt_vecs(v: &[Option<Vec<u32>>]);
 }
 
 #[wasm_bindgen]
@@ -30,7 +27,4 @@ pub fn use_imports(value: &JsValue) {
     byte_slices(&[&[1], &[]]);
     string_slices(&[&strings, &[]]);
     opt_values(&[Some(value), None]);
-    opt_byte_vec(Some(&vec![1]));
-    opt_string_vec(Some(&strings));
-    opt_vecs(&[Some(vec![1]), None]);
 }

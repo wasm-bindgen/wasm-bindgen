@@ -514,7 +514,6 @@ async fn an_element_lends_no_view() {
     js_fill(&held, 0xff);
     assert_eq!(bytes, [0x41; 64]);
 
-    assert!(js_holds_no_view(&vec![&bytes].into()));
     assert!(js_holds_no_view(&vec![Some(&bytes[..]), None].into()));
     assert!(js_holds_no_view(&vec![vec![&bytes[..]]].into()));
     assert!(js_holds_no_view(&vec![Clamped(&bytes[..])].into()));
@@ -525,9 +524,6 @@ async fn an_element_lends_no_view() {
 
 #[wasm_bindgen(module = "tests/wasm/slice_modes.js")]
 extern "C" {
-    fn js_keep(v: &Vec<u8>);
-    #[wasm_bindgen(js_name = js_keep)]
-    fn js_keep_boxed(v: &Box<[f64]>);
     #[wasm_bindgen(experimental_generic_mono, js_name = js_keep)]
     fn js_keep_generic<T>(v: &T)
     where
@@ -535,14 +531,6 @@ extern "C" {
     fn js_kept() -> JsValue;
     fn js_kept_is(value: f64) -> bool;
 
-    #[wasm_bindgen(js_name = kindOf)]
-    fn kind_of_vec_ref(v: &Vec<u8>) -> String;
-    #[wasm_bindgen(vec = array, js_name = kindOf)]
-    fn kind_of_array_vec_ref(v: &Vec<u8>) -> String;
-    #[wasm_bindgen(js_name = kindOf)]
-    fn kind_of_array_vec_ref_arg(#[wasm_bindgen(vec = array)] v: &Box<[f64]>) -> String;
-    #[wasm_bindgen(slice = view, js_name = isWasmMemoryView)]
-    fn is_view_under_slice_view(v: &Vec<u8>) -> bool;
     #[wasm_bindgen(experimental_generic_mono, vec = array, js_name = kindOf)]
     fn kind_of_array_generic_ref<T: RefIntoWasmAbi>(v: &T) -> String;
     #[wasm_bindgen(experimental_generic_mono, js_name = kindOf)]
@@ -551,84 +539,6 @@ extern "C" {
     ) -> String;
     #[wasm_bindgen(experimental_generic_mono, slice = view, js_name = isWasmMemoryView)]
     fn is_view_under_generic_slice_view<T: RefIntoWasmAbi>(v: &T) -> bool;
-}
-
-// A view is the unsized `&[T]` argument alone. A borrowed vector is a sized
-// type, which a generic `&T` import may keep, so it reaches JS as the vector
-// does: copied, with its storage still Rust's.
-#[wasm_bindgen_test]
-fn a_borrowed_vector_lends_no_view() {
-    fn kept_survives(drop_and_reuse: impl FnOnce(), value: f64) {
-        assert!(js_holds_no_view(&js_kept()));
-        js_fill(&js_kept(), 9);
-        drop_and_reuse();
-        assert!(js_kept_is(value));
-    }
-
-    let bytes = vec![0x41u8; 64];
-    js_keep(&bytes);
-    kept_survives(
-        || {
-            assert_eq!(bytes, [0x41; 64]);
-            drop(bytes);
-            core::hint::black_box(vec![0x11u8; 64]);
-        },
-        9.0,
-    );
-
-    let floats: Box<[f64]> = vec![1.5; 8].into_boxed_slice();
-    js_keep_boxed(&floats);
-    kept_survives(
-        || {
-            assert_eq!(*floats, [1.5; 8]);
-            drop(floats);
-            core::hint::black_box(vec![2.5f64; 8]);
-        },
-        9.0,
-    );
-
-    let bytes = vec![0x41u8; 64];
-    js_keep_generic(&bytes);
-    kept_survives(
-        || {
-            assert_eq!(bytes, [0x41; 64]);
-            drop(bytes);
-            core::hint::black_box(vec![0x11u8; 64]);
-        },
-        9.0,
-    );
-
-    let bytes = vec![1u8, 2];
-    assert_eq!(kind_of_vec_ref(&bytes), "Uint8Array");
-    assert_eq!(kind_of_array_vec_ref(&bytes), "Array");
-    assert_eq!(kind_of_array_vec_ref_arg(&vec![1.5].into()), "Array");
-    assert!(!is_view_under_slice_view(&bytes));
-
-    // A mode reaches a generic `&T` as it does the vector it stands for.
-    assert_eq!(kind_of_array_generic_ref(&bytes), "Array");
-    assert_eq!(kind_of_array_generic_ref_arg(&bytes), "Array");
-    let floats: Box<[f64]> = vec![1.5].into();
-    assert_eq!(kind_of_array_generic_ref(&floats), "Array");
-    assert_eq!(kind_of_array_generic_ref(&7u32), "Number");
-    assert!(!is_view_under_generic_slice_view(&bytes));
-}
-
-#[allow(clippy::ptr_arg, clippy::borrowed_box)]
-#[wasm_bindgen(module = "tests/wasm/slice_modes.js")]
-extern "C" {
-    #[wasm_bindgen(js_name = js_keep)]
-    fn js_keep_opt_vec(v: Option<&Vec<u8>>);
-    #[wasm_bindgen(js_name = js_keep)]
-    fn js_keep_null_boxed(v: Nullable<&Box<[u8]>>);
-    #[wasm_bindgen(js_name = js_keep)]
-    fn js_keep_opt_vecs(v: &[Option<Vec<u8>>]);
-
-    #[wasm_bindgen(vec = array, js_name = kindOf)]
-    fn kind_of_array_opt_vec_ref(v: Option<&Vec<u8>>) -> String;
-    #[wasm_bindgen(slice = array, js_name = kindOf)]
-    fn kind_of_opt_vec_ref_under_slice_array(v: Option<&Vec<u8>>) -> String;
-    #[wasm_bindgen(slice = view, js_name = isWasmMemoryView)]
-    fn is_opt_vec_view_under_slice_view(v: Option<&Vec<u8>>) -> bool;
 }
 
 /// What JS kept of `bytes` is its own: Rust's writes since don't reach it,
@@ -640,31 +550,6 @@ fn kept_is_a_copy(bytes: &mut [u8]) {
     assert!(js_kept_is(0x41.into()));
     js_fill(&js_kept(), 9);
     assert!(bytes.iter().all(|&b| b == 0x11));
-}
-
-// An optional borrowed vector is the copy that a borrowed vector is.
-#[wasm_bindgen_test]
-fn an_optional_borrowed_vector_lends_no_view() {
-    let mut bytes = vec![0x41u8; 64];
-    js_keep_opt_vec(Some(&bytes));
-    kept_is_a_copy(&mut bytes);
-
-    let mut bytes: Box<[u8]> = vec![0x41u8; 64].into();
-    js_keep_null_boxed(Nullable::Value(&bytes));
-    kept_is_a_copy(&mut bytes);
-
-    let mut held = [Some(vec![0x41u8; 64]), None];
-    js_keep_opt_vecs(&held);
-    kept_is_a_copy(held[0].as_mut().unwrap());
-
-    let bytes = vec![1u8, 2];
-    assert_eq!(kind_of_array_opt_vec_ref(Some(&bytes)), "Array");
-    assert_eq!(kind_of_array_opt_vec_ref(None), "undefined");
-    assert_eq!(
-        kind_of_opt_vec_ref_under_slice_array(Some(&bytes)),
-        "Uint8Array"
-    );
-    assert!(!is_opt_vec_view_under_slice_view(Some(&bytes)));
 }
 
 #[allow(clippy::ptr_arg)]
@@ -683,11 +568,7 @@ extern "C" {
     #[wasm_bindgen(js_name = js_keep)]
     fn js_keep_opt_slices(v: &[Option<&[u8]>]);
     #[wasm_bindgen(js_name = js_keep)]
-    fn js_keep_vec_refs(v: &[&Vec<u8>]);
-    #[wasm_bindgen(js_name = js_keep)]
     fn js_keep_deep(v: &[&[&[u8]]]);
-    #[wasm_bindgen(js_name = js_keep)]
-    fn js_keep_vec_of_slices(v: &Vec<&[u8]>);
 
     #[wasm_bindgen(js_name = kindOf)]
     fn kind_of_slice_ref(v: &&[u8]) -> String;
@@ -701,8 +582,8 @@ extern "C" {
     fn is_ref_view_under_slice_view(v: &&[u8]) -> bool;
 }
 
-// A slice behind a second reference is a sized type as a borrowed vector is,
-// which a generic `&T` import may keep, and one that a lent sequence holds is
+// A slice behind a second reference is a sized type, which a generic `&T`
+// import may keep, and one that a lent sequence holds is
 // no more tied to its lender than one a given sequence holds. Each reaches JS
 // as a copy.
 #[wasm_bindgen_test]
@@ -744,18 +625,10 @@ fn a_slice_behind_a_reference_lends_no_view() {
     kept_is_a_copy(&mut bytes);
 
     let mut bytes = vec![0x41u8; 64];
-    js_keep_vec_refs(&[&bytes, &bytes]);
-    kept_is_a_copy(&mut bytes);
-
-    let mut bytes = vec![0x41u8; 64];
     js_keep_deep(&[&[&bytes[..8], &bytes[8..]], &[]]);
     kept_is_a_copy(&mut bytes);
 
-    let mut bytes = vec![0x41u8; 64];
-    js_keep_vec_of_slices(&vec![&bytes[..]]);
-    kept_is_a_copy(&mut bytes);
-
-    // It takes the modes a borrowed vector does: `vec`, and no `slice`.
+    // It takes the modes a vector does: `vec`, and no `slice`.
     let bytes = [1u8, 2];
     assert_eq!(kind_of_slice_ref(&&bytes[..]), "Uint8Array");
     assert_eq!(kind_of_array_slice_ref(&&bytes[..]), "Array");

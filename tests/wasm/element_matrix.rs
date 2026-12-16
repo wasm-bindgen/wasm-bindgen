@@ -184,8 +184,6 @@ macro_rules! cell {
         extern "C" {
             #[wasm_bindgen(js_name = show)]
             fn show_refs(v: &[&$ty]) -> String;
-            #[wasm_bindgen(js_name = show)]
-            fn show_vec_of_refs(v: &Vec<&$ty>) -> String;
         }
 
         #[wasm_bindgen_test]
@@ -194,7 +192,6 @@ macro_rules! cell {
             let refs: Vec<&$ty> = samples.iter().collect();
             assert_eq!(show_refs(&refs), lent($view));
             assert_eq!(show_refs(&[]), "[]");
-            assert_eq!(show_vec_of_refs(&refs), lent($view));
         }
     };
 
@@ -271,7 +268,7 @@ macro_rules! matrix {
 
 // Columns, each over `Vec<E>` unless said otherwise:
 //   ea  export argument        ia  import argument     sl  import argument `&[E]`
-//   er  export return          ir  import return       rf  import argument `&[&E]`, `&Vec<&E>`
+//   er  export return          ir  import return       rf  import argument `&[&E]`
 //   jv  `JsValue::from`        op  `Option<Vec<E>>`, both ways
 //   bd  a value JS passes that is rejected, for an element that is checked,
 //       leaves the rest with JS
@@ -337,24 +334,12 @@ matrix! {
     null_union        [+  +  +  +  -  -  +  +  +]: Nullable<MatrixUnion>    = [Value(MatrixUnion::Loading), Null, Value(MatrixUnion::Count(7))] => r#"["loading",null,7]"#;
     null_opt_string   [+  +  +  +  +  +  +  +  +]: Nullable<Option<String>> = [Value(Some(s("a"))), Null, Value(None)] => r#"["a",null,undefined]"#;
 
-    vec_u32           [+  +  +  +  +  +  +  +  +]: Vec<u32>                 = [vec![1, 2], vec![], vec![3]] => "[Uint32Array[1,2],Uint32Array[],Uint32Array[3]]";
-    vec_string        [+  +  +  +  +  +  +  +  +]: Vec<String>              = [vec![s("a"), s("b")], vec![], vec![s("c")]] => r#"[["a","b"],[],["c"]]"#;
-    vec_js_string     [+  +  +  +  +  +  +  +  +]: Vec<JsString>            = [vec![js("a"), js("b")], vec![], vec![js("c")]] => r#"[["a","b"],[],["c"]]"#;
-    vec_opt_string    [+  +  +  +  +  +  +  +  +]: Vec<Option<String>>      = [vec![Some(s("a")), None], vec![], vec![None]] => r#"[["a",undefined],[],[undefined]]"#;
-}
-
-#[allow(clippy::ptr_arg, clippy::borrowed_box)]
-#[wasm_bindgen(module = "tests/wasm/element_matrix.js")]
-extern "C" {
-    #[wasm_bindgen(js_name = show)]
-    fn show_vec_ref(v: &Vec<String>) -> String;
-    #[wasm_bindgen(js_name = show)]
-    fn show_boxed_ref(v: &Box<[u32]>) -> String;
-}
-
-/// A borrowed vector on its own is lent as the slice of it is.
-#[wasm_bindgen_test]
-fn borrowed_vectors() {
-    assert_eq!(show_vec_ref(&vec![s("a"), s("b")]), r#"["a","b"]"#);
-    assert_eq!(show_boxed_ref(&vec![1, 2].into()), "Uint32Array[1,2]");
+    // hole: vec_u32 sl rf, `Vec<u32>: RefIntoWasmAbi` is not satisfied
+    vec_u32           [+  +  +  +  -  -  +  +  +]: Vec<u32>                 = [vec![1, 2], vec![], vec![3]] => "[Uint32Array[1,2],Uint32Array[],Uint32Array[3]]";
+    // hole: vec_string sl rf, `Vec<String>: RefIntoWasmAbi` is not satisfied
+    vec_string        [+  +  +  +  -  -  +  +  +]: Vec<String>              = [vec![s("a"), s("b")], vec![], vec![s("c")]] => r#"[["a","b"],[],["c"]]"#;
+    // hole: vec_js_string sl rf, `Vec<JsString>: RefIntoWasmAbi` is not satisfied
+    vec_js_string     [+  +  +  +  -  -  +  +  +]: Vec<JsString>            = [vec![js("a"), js("b")], vec![], vec![js("c")]] => r#"[["a","b"],[],["c"]]"#;
+    // hole: vec_opt_string sl rf, `Vec<Option<String>>: RefIntoWasmAbi` is not satisfied
+    vec_opt_string    [+  +  +  +  -  -  +  +  +]: Vec<Option<String>>      = [vec![Some(s("a")), None], vec![], vec![None]] => r#"[["a",undefined],[],[undefined]]"#;
 }

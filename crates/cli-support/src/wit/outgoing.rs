@@ -1031,8 +1031,8 @@ impl InstructionBuilder<'_, '_> {
     }
 
     /// What a reference behind another reference lends. A slice there is no
-    /// longer the argument itself: the reference to it is a sized type as a
-    /// borrowed vector is, so it's read as one.
+    /// longer the argument itself: the reference to it is a sized type, so
+    /// it's read as a vector is.
     fn behind_second_ref(arg: &Descriptor) -> Cow<'_, Descriptor> {
         match arg {
             Descriptor::Slice(elem) => Cow::Owned(Descriptor::Vector(elem.clone())),
@@ -1040,10 +1040,10 @@ impl InstructionBuilder<'_, '_> {
         }
     }
 
-    /// The mode a borrowed numeric vector reaches JS in. Only the unsized
-    /// `&[T]` is a view: a borrowed vector is a sized type, which a generic
-    /// `&T` can pass to JS that keeps it, so it's read as the vector is, by
-    /// copy, with nothing freed.
+    /// The mode a numeric slice behind a second reference reaches JS in. Only
+    /// the unsized `&[T]` is a view: the reference to it is a sized type,
+    /// which a generic `&T` can pass to JS that keeps it, so it's read as a
+    /// vector is, by copy, with nothing freed.
     fn borrowed_vector_mode(&self, mutable: bool) -> Result<SeqValue, Error> {
         Ok(match self.lent_mode(mutable)? {
             SeqValue::View => SeqValue::Copy,

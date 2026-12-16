@@ -318,49 +318,20 @@ impl<T: RefIntoWasmAbi> IntoWasmAbi for &[T] {
     }
 }
 
-/// A borrowed vector lends its storage as the slice of it does, so a
-/// `&[Vec<T>]` lends each of its vectors. It is described as the vector,
-/// which JS reads by copy: a view is the unsized `&[T]` alone, as a generic
-/// `&T` can pass a `&Vec<T>` to JS that keeps it.
-impl<T: RefIntoWasmAbi> IntoWasmAbi for &Vec<T> {
-    type Abi = WasmSlice;
-
+impl<'a, T> OptionIntoWasmAbi for &'a [T]
+where
+    &'a [T]: IntoWasmAbi<Abi = WasmSlice>,
+{
     #[inline]
-    fn into_abi(self) -> WasmSlice {
-        self.as_slice().into_abi()
+    fn none() -> WasmSlice {
+        null_slice()
     }
 }
 
-impl<T: RefIntoWasmAbi> IntoWasmAbi for &Box<[T]> {
-    type Abi = WasmSlice;
-
-    #[inline]
-    fn into_abi(self) -> WasmSlice {
-        (**self).into_abi()
-    }
-}
-
-// A lent sequence is absent as a given one is, whichever of these lends it.
-macro_rules! optional_lent_sequences {
-    ($($t:ty)*) => ($(
-        impl<'a, T> OptionIntoWasmAbi for &'a $t
-        where
-            &'a $t: IntoWasmAbi<Abi = WasmSlice>,
-        {
-            #[inline]
-            fn none() -> WasmSlice {
-                null_slice()
-            }
-        }
-
-        impl_nullable_into_shared_abi!(
-            null = js_null_slice();
-            ['a, T] &'a $t where Self: IntoWasmAbi<Abi = WasmSlice>
-        );
-    )*)
-}
-
-optional_lent_sequences!([T] Vec<T> Box<[T]>);
+impl_nullable_into_shared_abi!(
+    null = js_null_slice();
+    ['a, T] &'a [T] where Self: IntoWasmAbi<Abi = WasmSlice>
+);
 
 // A `(ptr, len)` cell is two pointer words, which are `f64`s on memory64.
 #[cfg(target_arch = "wasm64")]

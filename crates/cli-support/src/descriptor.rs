@@ -461,8 +461,8 @@ impl Descriptor {
             Descriptor::Option(inner) => inner,
             d => d,
         };
-        // A borrowed vector reaches JS as the vector does, under `vec`, and
-        // so does a slice behind a second reference.
+        // A slice behind a second reference reaches JS as a vector does,
+        // under `vec`.
         let d = match d {
             Descriptor::Ref(first) => {
                 let mut referent = &**first;
@@ -470,7 +470,6 @@ impl Descriptor {
                     referent = next;
                 }
                 match referent {
-                    Descriptor::Vector(_) => referent,
                     Descriptor::Slice(_) if matches!(**first, Descriptor::Ref(_)) => referent,
                     _ => d,
                 }
@@ -494,7 +493,7 @@ impl Descriptor {
         let misfit = if mode.vec && borrowed {
             "`vec` applies to owned vectors; for a borrowed `&[T]` use `slice = view | copy | array`"
         } else if mode.vec && !owned {
-            "`vec` applies to vector arguments (`Vec<T>`, `Box<[T]>`, `&Vec<T>`, `&Box<[T]>`, `&&[T]`)"
+            "`vec` applies to vector arguments (`Vec<T>`, `Box<[T]>`, `&&[T]`)"
         } else if !mode.vec && owned {
             "`slice` applies to borrowed slices; for an owned `Vec<T>` use `vec = copy | array`"
         } else if !mode.vec && !borrowed {
@@ -688,8 +687,7 @@ fn seq_modes_apply_by_shape() {
     assert_eq!(fit(array, &[OPTIONAL, REF, SLICE, F64]), Ok(true));
     assert_eq!(fit(array, &[CLAMPED, REF, SLICE, U8]), Ok(true));
     assert_eq!(fit(vec_array, &[OPTIONAL, VECTOR, U8]), Ok(true));
-    assert_eq!(fit(vec_array, &[OPTIONAL, REF, VECTOR, U8]), Ok(true));
-    // A slice behind a second reference is copied as a borrowed vector is.
+    // A slice behind a second reference is copied as a vector is.
     assert_eq!(fit(vec_array, &[REF, REF, SLICE, U8]), Ok(true));
     assert_eq!(
         fit(vec_array, &[NULLABLE, REF, REF, REF, SLICE, F64]),

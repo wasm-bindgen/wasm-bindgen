@@ -327,7 +327,6 @@ shapes! {
     u32_refs(&[&u32]);
     opt_u32_refs(&[Option<&u32>]);
     null_u32_refs(&[Nullable<&u32>]);
-    vec_u32_refs(&Vec<&u32>);
     f64_refs(&[&f64]);
     opt_f64_refs(&[Option<&f64>]);
     null_i64_refs(&[Nullable<&i64>]);
@@ -338,22 +337,17 @@ shapes! {
     null_char_refs(&[Nullable<&char>]);
     opt_str_refs(&[Option<&str>]);
     null_str_refs(&[Nullable<&str>]);
-    vec_str_refs(&Vec<&str>);
     opt_string_refs(&[Option<&String>]);
     null_string_refs(&[Nullable<&String>]);
-    vec_string_refs(&Vec<&String>);
     value_refs(&[&JsValue]);
     opt_value_refs(&[Option<&JsValue>]);
     null_value_refs(&[Nullable<&JsValue>]);
-    vec_value_refs(&Vec<&JsValue>);
     thing_refs(&[&Thing]);
     opt_thing_refs(&[Option<&Thing>]);
     null_thing_refs(&[Nullable<&Thing>]);
-    vec_thing_refs(&Vec<&Thing>);
     color_refs(&[&SliceColor]);
     opt_color_refs(&[Option<&SliceColor>]);
     null_color_refs(&[Nullable<&SliceColor>]);
-    vec_color_refs(&Vec<&SliceColor>);
     null_opt_string_refs(&[Nullable<Option<&String>>]);
 
     ref_u32(&&u32);
@@ -371,7 +365,6 @@ fn elements_lent_by_reference() {
     assert_eq!(u32_refs(&[&1, &u32::MAX]), "[1,4294967295]");
     assert_eq!(opt_u32_refs(&[Some(&1), None]), "[1,undefined]");
     assert_eq!(null_u32_refs(&[Value(&1), Null]), "[1,null]");
-    assert_eq!(vec_u32_refs(&vec![&1, &2]), "[1,2]");
     assert_eq!(f64_refs(&[&0.5, &-1.0]), "[0.5,-1]");
     assert_eq!(opt_f64_refs(&[Some(&0.5), None]), "[0.5,undefined]");
     let safe = SafeInteger::<i64>::from(-7);
@@ -393,14 +386,12 @@ fn elements_lent_by_reference() {
         r#"["a",undefined,""]"#
     );
     assert_eq!(null_str_refs(&[Value("a"), Null]), r#"["a",null]"#);
-    assert_eq!(vec_str_refs(&vec!["a", "é"]), r#"["a","é"]"#);
     let owned = ["a".to_string(), String::new()];
     assert_eq!(
         opt_string_refs(&[Some(&owned[0]), None, Some(&owned[1])]),
         r#"["a",undefined,""]"#
     );
     assert_eq!(null_string_refs(&[Value(&owned[0]), Null]), r#"["a",null]"#);
-    assert_eq!(vec_string_refs(&owned.iter().collect()), r#"["a",""]"#);
     assert_eq!(
         null_opt_string_refs(&[Value(Some(&owned[0])), Null, Value(None)]),
         r#"["a",null,undefined]"#
@@ -416,7 +407,6 @@ fn elements_lent_by_reference() {
         r#"["a",undefined]"#
     );
     assert_eq!(null_value_refs(&[Value(&values[0]), Null]), "[1,null]");
-    assert_eq!(vec_value_refs(&values.iter().collect()), r#"[1,"a",null]"#);
     let things = [make_thing(1), make_thing(2)];
     assert_eq!(
         thing_refs(&[&things[1], &things[0]]),
@@ -430,10 +420,6 @@ fn elements_lent_by_reference() {
         null_thing_refs(&[Null, Value(&things[0])]),
         r#"[null,{"id":1}]"#
     );
-    assert_eq!(
-        vec_thing_refs(&things.iter().collect()),
-        r#"[{"id":1},{"id":2}]"#
-    );
     // Lent, not given: each handle is still Rust's.
     assert_eq!(thing_ids(&things), "Array:1,2");
     assert_eq!(value_refs(&[&values[1]]), r#"["a"]"#);
@@ -442,11 +428,9 @@ fn elements_lent_by_reference() {
     assert_eq!(color_refs(&[&Red, &Blue]), "[1,40]");
     assert_eq!(opt_color_refs(&[Some(&Blue), None]), "[40,undefined]");
     assert_eq!(null_color_refs(&[Value(&Red), Null]), "[1,null]");
-    assert_eq!(vec_color_refs(&vec![&Blue]), "[40]");
 
     assert_eq!(u32_refs(&[]), "[]");
     assert_eq!(opt_value_refs(&[]), "[]");
-    assert_eq!(vec_string_refs(&vec![]), "[]");
 
     // A reference to a reference is that reference wherever it crosses.
     assert_eq!(ref_u32(&&7), "7");
@@ -473,12 +457,8 @@ shapes! {
     opt_js_string_slices(&[&[Option<JsString>]]);
     opt_byte_slices(&[Option<&[u8]>]);
     null_float_slices(&[Nullable<&[f64]>]);
-    vec_refs(&[&Vec<u32>]);
-    boxed_refs(&[&Box<[String]>]);
-    vec_of_byte_slices(&Vec<&[u8]>);
     byte_slices_deep(&[&[&[u8]]]);
     string_refs_deep(&[&[&String]]);
-    opt_string_slices_deep(&[Vec<Option<&[String]>>]);
 }
 
 #[wasm_bindgen_test]
@@ -505,14 +485,6 @@ fn sequences_lent_by_reference() {
         null_float_slices(&[Value(&[0.5]), Null]),
         "[Float64Array[0.5],null]"
     );
-    let numbers = vec![1, 2];
-    assert_eq!(
-        vec_refs(&[&numbers, &vec![]]),
-        "[Uint32Array[1,2],Uint32Array[]]"
-    );
-    let boxed: Box<[String]> = a.to_vec().into();
-    assert_eq!(boxed_refs(&[&boxed]), r#"[["a","b"]]"#);
-    assert_eq!(vec_of_byte_slices(&vec![&[7][..]]), "[Uint8Array[7]]");
 
     assert_eq!(
         byte_slices_deep(&[&[&[1], &[2, 3]], &[], &[&[]]]),
@@ -522,86 +494,10 @@ fn sequences_lent_by_reference() {
         string_refs_deep(&[&[&a[0]], &[&c[0], &a[1]]]),
         r#"[["a"],["c","b"]]"#
     );
-    assert_eq!(
-        opt_string_slices_deep(&[vec![Some(&a), None], vec![]]),
-        r#"[[["a","b"],undefined],[]]"#
-    );
 
     assert_eq!(
         generic(&[&[1u8, 2][..], &[]]),
         r#"Array:[{"0":1,"1":2},{}]"#
     );
     assert_eq!(generic(&[&a[..]]), r#"Array:[["a","b"]]"#);
-}
-
-// A borrowed vector is absent as the slice of it is.
-shapes! {
-    opt_vec_ref(Option<&Vec<u32>>);
-    opt_string_vec_ref(Option<&Vec<String>>);
-    opt_value_vec_ref(Option<&Vec<JsValue>>);
-    null_vec_ref(Nullable<&Vec<u32>>);
-    null_string_vec_ref(Nullable<&Vec<String>>);
-    opt_boxed_ref(Option<&Box<[f64]>>);
-    opt_string_boxed_ref(Option<&Box<[String]>>);
-    null_opt_vec_ref(Nullable<Option<&Vec<u32>>>);
-    ref_opt_vec(&Option<Vec<u32>>);
-    opt_vecs(&[Option<Vec<u32>>]);
-    null_string_vecs(&[Nullable<Vec<String>>]);
-    opt_boxed_slices(&[Option<Box<[bool]>>]);
-    opt_vec_refs(&[Option<&Vec<String>>]);
-}
-
-#[wasm_bindgen_test]
-fn optional_borrowed_vectors() {
-    use Nullable::{Null, Value};
-
-    let numbers = vec![1, 2];
-    let strings = vec!["a".to_string(), String::new()];
-    assert_eq!(opt_vec_ref(Some(&numbers)), "Uint32Array[1,2]");
-    assert_eq!(opt_vec_ref(Some(&vec![])), "Uint32Array[]");
-    assert_eq!(opt_vec_ref(None), "undefined");
-    assert_eq!(opt_string_vec_ref(Some(&strings)), r#"["a",""]"#);
-    assert_eq!(opt_string_vec_ref(Some(&vec![])), "[]");
-    assert_eq!(opt_string_vec_ref(None), "undefined");
-    let values = vec![JsValue::from(1), JsValue::NULL];
-    assert_eq!(opt_value_vec_ref(Some(&values)), "[1,null]");
-    assert_eq!(opt_value_vec_ref(None), "undefined");
-    // Lent, not given: the handles are still Rust's.
-    assert_eq!(values[0], 1);
-
-    assert_eq!(null_vec_ref(Value(&numbers)), "Uint32Array[1,2]");
-    assert_eq!(null_vec_ref(Null), "null");
-    assert_eq!(null_string_vec_ref(Value(&strings)), r#"["a",""]"#);
-    assert_eq!(null_string_vec_ref(Null), "null");
-    assert_eq!(opt_boxed_ref(Some(&vec![0.5].into())), "Float64Array[0.5]");
-    assert_eq!(opt_boxed_ref(None), "undefined");
-    assert_eq!(
-        opt_string_boxed_ref(Some(&strings.clone().into())),
-        r#"["a",""]"#
-    );
-    assert_eq!(opt_string_boxed_ref(None), "undefined");
-    assert_eq!(null_opt_vec_ref(Value(Some(&numbers))), "Uint32Array[1,2]");
-    assert_eq!(null_opt_vec_ref(Value(None)), "undefined");
-    assert_eq!(null_opt_vec_ref(Null), "null");
-    assert_eq!(ref_opt_vec(&Some(numbers.clone())), "Uint32Array[1,2]");
-    assert_eq!(ref_opt_vec(&None), "undefined");
-
-    assert_eq!(
-        opt_vecs(&[Some(numbers.clone()), None, Some(vec![])]),
-        "[Uint32Array[1,2],undefined,Uint32Array[]]"
-    );
-    assert_eq!(
-        null_string_vecs(&[Value(strings.clone()), Null, Value(vec![])]),
-        r#"[["a",""],null,[]]"#
-    );
-    assert_eq!(
-        opt_boxed_slices(&[Some(vec![true].into()), None]),
-        "[[true],undefined]"
-    );
-    assert_eq!(
-        opt_vec_refs(&[Some(&strings), None]),
-        r#"[["a",""],undefined]"#
-    );
-    assert_eq!(numbers, [1, 2]);
-    assert_eq!(strings, ["a", ""]);
 }

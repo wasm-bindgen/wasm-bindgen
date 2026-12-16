@@ -8,18 +8,16 @@ receives:
 | key | shapes | values | default |
 |---|---|---|---|
 | `slice` | `&[T]`, `&mut [T]`, `Clamped<&[u8]>`, or an `Option` of one | `view`, `copy`, `array` | `view` |
-| `vec` | `Vec<T>`, `Box<[T]>`, `Clamped<Vec<u8>>`, `&Vec<T>`, `&Box<[T]>`, `&&[T]`, or an `Option` of one | `copy`, `array` | `copy` |
+| `vec` | `Vec<T>`, `Box<[T]>`, `Clamped<Vec<u8>>`, `&&[T]`, or an `Option` of one | `copy`, `array` | `copy` |
 
 * `view`: a live typed array over wasm memory.
 * `copy`: a fresh typed array.
 * `array`: a fresh plain `Array`.
 
 Owned data is freed once the call returns, so it is never a view. Nor is a
-borrowed vector (`&Vec<T>`, `&Box<[T]>`): a view is the `&[T]` argument
-alone, and a borrowed vector is copied as the vector is, with its storage
-left to Rust, whether or not it is optional (`Option<&Vec<T>>`). Nor is a
-slice behind a second reference (`&&[T]`), which is a sized type as a
-borrowed vector is, and takes `vec` as one does. No mode reaches a sequence
+slice behind a second reference (`&&[T]`), which is a sized type: it is
+copied as a vector is, with its storage left to Rust, and takes `vec` as a
+vector does. No mode reaches a sequence
 behind a borrowed `Option` or `Nullable` (`&Option<Vec<u8>>`,
 `&Option<&[u8]>`), which is always a copy. Nor is a slice of numbers
 that another sequence holds, such as each `&[u8]` of a `Vec<&[u8]>` or of a
@@ -141,8 +139,8 @@ log_items(&["a".to_string()]);             // fresh Array of strings
 ```
 
 A generic `Vec<T>` argument resolves its `vec` mode at each instantiation in
-the same way, as does a `&T` argument instantiated as a borrowed vector or
-as a slice (`T = &[u8]`), which is the same copy.
+the same way, as does a `&T` argument instantiated as a slice
+(`T = &[u8]`), which is a copy.
 
 Without `experimental_generic_mono`, a generic slice's elements must be JS
 types, so it always arrives as a fresh `Array`.

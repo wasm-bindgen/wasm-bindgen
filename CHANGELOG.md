@@ -31,10 +31,8 @@
   cross, in arguments, returns and `JsValue::from`, and `&[Closure<T>]` as
   an imported function's argument. A borrowed slice of numbers held by a
   sequence, such as each `&[u8]` of a `Vec<&[u8]>`, reaches JS as a copy
-  and never as a view of wasm memory. A borrowed vector (`&Vec<T>`,
-  `&Box<[T]>`) is an imported function's argument too, reaching JS as a
-  copy, as the vector does, and may be optional (`Option<&Vec<T>>`). A
-  reference that a borrowed sequence holds is lent as itself, so `&[&T]`
+  and never as a view of wasm memory. A reference that a borrowed sequence
+  holds is lent as itself, so `&[&T]`
   and `&[&[T]]` cross wherever `&T` does, to any depth, and `&[Option<&T>]`
   where `Option<&T>` does, and a slice of numbers behind a second reference
   (`&&[u8]`) is a copy as a nested one is. Three elements don't cross: `()`, which crosses
