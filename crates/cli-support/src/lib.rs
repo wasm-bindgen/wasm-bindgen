@@ -320,6 +320,10 @@ impl Bindgen {
     /// Writes a source map of the Wasm file, built from its DWARF, with the
     /// scopes of inlined calls. The Wasm file keeps its DWARF only with
     /// `keep_debug` or `split_debug_info`.
+    ///
+    /// Only [`Output::emit`] writes the map. A module emitted another way,
+    /// such as with `emit_wasm` on [`Output::wasm_mut`], gets no map, and no
+    /// DWARF unless `keep_debug` or `split_debug_info` is set.
     pub fn source_map(&mut self, source_map: bool) -> &mut Bindgen {
         self.source_map = source_map;
         self
@@ -889,11 +893,12 @@ impl Output {
             let url = self.source_map_url.as_deref().unwrap_or(&map_name);
             let (wasm_bytes, map) = self.module.emit_wasm_with_source_map(url);
             let map = map.context("the module wasn't parsed with `generate_source_map`")?;
-            #[derive(serde::Deserialize)]
-            struct SourceMap<'a> {
-                mappings: &'a str,
-            }
-            if serde_json::from_str::<SourceMap>(&map)?.mappings.is_empty() {
+            // The mappings come from the line tables. `borrow` reads the
+            // section's data without gimli's `Section` trait.
+            let mut has_line_tables = false;
+            let debug_line = &self.module.debug.dwarf.debug_line;
+            debug_line.borrow(|data| has_line_tables = !data.is_empty());
+            if !has_line_tables {
                 eprintln!(
                     "warning: the source map `{map_name}` is empty because the Wasm file \
                      has no DWARF line tables. Set `debug` in the Cargo profile, for \

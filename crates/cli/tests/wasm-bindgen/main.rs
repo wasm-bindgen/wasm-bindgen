@@ -5615,6 +5615,34 @@ fn source_map() {
         bytes
     }
 
+    /// Decode the call sites in the `ranges` of a Wasm source map: the
+    /// source index and 0-based line and column of each.
+    fn call_sites(map: &serde_json::Value) -> Vec<(usize, u64, u64)> {
+        let mut out = Vec::new();
+        for range in map["ranges"].as_array().unwrap() {
+            for item in range.as_str().unwrap().split(',') {
+                let Some(item) = item.strip_prefix('I') else {
+                    continue;
+                };
+                let (mut values, mut value, mut shift) = (Vec::new(), 0u64, 0);
+                for c in item.bytes() {
+                    let digit = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+                        .iter()
+                        .position(|&b| b == c)
+                        .unwrap() as u64;
+                    value |= (digit & 31) << shift;
+                    shift += 5;
+                    if digit & 32 == 0 {
+                        values.push(value);
+                        (value, shift) = (0, 0);
+                    }
+                }
+                out.push((values[0] as usize, values[1], values[2]));
+            }
+        }
+        out
+    }
+
     /// Decode the mappings of a Wasm source map into module offsets and, for
     /// each, the source index and 0-based line it maps to, if any.
     fn mappings(map: &serde_json::Value) -> Vec<(u64, Option<(usize, u64)>)> {
@@ -5698,15 +5726,19 @@ fn source_map() {
         .any(|&(_, location)| location == Some((lib_rs, line("pub fn add")))));
 
     // The scopes name both functions, and `add`'s range has the call of
-    // `double` inlined into it.
+    // `double` inlined into it, at `double(a)` in `add`.
     let names = map["names"].as_array().unwrap();
     for name in ["source_map::add", "source_map::double"] {
         assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
     }
     assert!(map["scopes"][lib_rs].is_string());
-    let ranges = map["ranges"].as_array().unwrap();
-    assert!(!ranges.is_empty());
-    assert!(ranges.iter().any(|r| r.as_str().unwrap().contains(",I")));
+    let column = |text: &str| lib.lines().find_map(|l| l.find(text)).unwrap() as u64;
+    let calls: Vec<_> = call_sites(&map)
+        .into_iter()
+        .filter_map(|(source, line, column)| (source == lib_rs).then_some((line, column)))
+        .collect();
+    let call = (line("double(a)"), column("double(a)"));
+    assert!(calls.contains(&call), "{call:?} in {calls:?}");
 
     // The map describes the same code as the module built with the DWARF.
     let out_dir = project.wasm_bindgen("--target web --keep-debug").unwrap();
