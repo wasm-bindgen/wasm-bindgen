@@ -5,6 +5,11 @@
 
 ### Added
 
+* Added `--source-map`, which writes a source map of the Wasm file built from
+  its DWARF, with the scopes of inlined calls, and `--source-map-url` to set
+  the URL recorded in its `sourceMappingURL` custom section.
+  [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
+
 * `wasm_bindgen::handler::set_on_abort` now fires on Emscripten: the generated
   glue hooks `Module.onAbort` at startup (wrapping an embedder-provided one,
   which still runs afterwards) and calls the registered handler from it on
@@ -72,6 +77,9 @@
   [#5444](https://github.com/wasm-bindgen/wasm-bindgen/pull/5444)
 
 ### Changed
+
+* CLI MSRV bumped from 1.86 to 1.88, which `walrus` 0.29 requires.
+  [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
 
 * Stabilized the `js_sys::Temporal` bindings and `Date::to_temporal_instant`,
   previously behind `js_sys_unstable_apis`, now that Temporal is Stage 4 and
@@ -160,6 +168,14 @@
   [#5468](https://github.com/wasm-bindgen/wasm-bindgen/pull/5468)
 
 ### Fixed
+
+* Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and
+  `--split-debug-info` write now has location lists and local indices that
+  match the emitted code, and an `if` with an empty `else` is written without
+  the `else`. A `DW_AT_high_pc` in code the linker removed keeps its
+  fixed-width form, so `wasm-opt -g` no longer aborts with "compile unit size
+  was incorrect" when it updates that DWARF.
+  [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
 
 * With `panic=unwind`, an exception thrown by a JS import without `catch`
   now drops the locals of the Rust frames it unwinds through. Imported

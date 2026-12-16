@@ -76,7 +76,6 @@
           memory.atomic.wait32
           drop
           br 1 (;@2;)
-        else
         end
       end
       global.get 2
@@ -106,7 +105,6 @@
       if ;; label = @2
         local.get 0
         global.set 3
-      else
       end
       i32.const 458752
       global.set 1
@@ -122,7 +120,6 @@
           memory.atomic.wait32
           drop
           br 1 (;@2;)
-        else
         end
       end
       global.get 3
@@ -141,7 +138,6 @@
       global.get 3
       i32.add
       global.set 1
-    else
     end
     i32.const 128
     i32.const 4
