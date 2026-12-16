@@ -86,14 +86,7 @@ greet("World!");
   import JavaScript modules. Future compatible with [WebAssembly modules and
   ECMAScript modules integration][wasm-es-modules].
 
-* **Designed with the ["Web IDL bindings" proposal][webidl-bindings] in mind.**
-  Eventually, there won't be any JavaScript shims between Rust-generated wasm
-  functions and native DOM methods. Because the Wasm functions are statically
-  type checked, some of those native methods' dynamic type checks should become
-  unnecessary, promising to unlock even-faster-than-JavaScript DOM access.
-
 [wasm-es-modules]: https://github.com/WebAssembly/esm-integration
-[webidl-bindings]: https://github.com/WebAssembly/proposals/issues/8
 
 ## Guide
 
@@ -109,7 +102,7 @@ greet("World!");
 ## MSRV Policy
 
 * Libraries that are released on [crates.io](https://crates.io) have a MSRV of v1.81.
-* CLI tools and their corresponding support libraries have a MSRV of v1.86.
+* CLI tools and their corresponding support libraries have a MSRV of v1.88.
 
 The project aims to maintain a 2-year MSRV policy for libraries (meaning we support Rust versions released within the last 2 years), but with a shorter MSRV policy for the CLI. Changes to the MSRV may be made in patch versions, and will be logged in the CHANGELOG and MSRV history below.
 
@@ -117,6 +110,7 @@ The project aims to maintain a 2-year MSRV policy for libraries (meaning we supp
 
 | Version | Library MSRV | CLI MSRV | Date       |
 |---------|--------------|----------|------------|
+| 0.2.131 | 1.81         | 1.88     | YYYY-MM-DD |
 | 0.2.129 | 1.81         | 1.86     | 2026-09-23 |
 | 0.2.118 | 1.77         | 1.86     | 2026-04-10 |
 | 0.2.106 | 1.71         | 1.82     | 2025-11-27 |

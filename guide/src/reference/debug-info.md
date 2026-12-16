@@ -15,3 +15,17 @@ separate `<name>_bg.debug.wasm` file. For debuggers like the VS Code DWARF
 extension, provide `--debug-info-url` with the absolute URL where the debug
 Wasm module will be served in order to satisfy the debugger's absolute URL
 requirement.
+
+Use [`--source-map`](cli.html#--source-map) to turn the DWARF into a source
+map, `<name>_bg.wasm.map`, so tools that read source maps, such as Chrome's
+developer tools, can show source files and lines in stack traces, with a frame
+for each inlined call. A source map has no variables or types. The main file
+no longer carries the DWARF, unless `--keep-debug` or `--split-debug-info` is
+given. Build with `debug = "limited"` in the Cargo profile for full function
+names; `"line-tables-only"` gives locations and short names. The map names its
+sources by the paths in the DWARF, which `--remap-path-prefix` in `RUSTFLAGS`
+can shorten. If the input has no DWARF line tables, for example a release
+build without `debug`, the map is empty and `wasm-bindgen` prints a warning.
+If you optimize the module afterwards, pass the map through `wasm-opt` with
+`--input-source-map` and `--output-source-map` so that it still matches.
+Binaryen 133 and older keep the mappings but drop the scopes.

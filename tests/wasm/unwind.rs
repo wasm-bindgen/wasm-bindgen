@@ -19,6 +19,24 @@ extern "C" {
     // Call a Rust function that will call js_throw_error and catch the result
     #[wasm_bindgen(catch)]
     fn js_trigger_unwind_test() -> Result<(), JsValue>;
+
+    // The same throwing function as an `experimental_generic_mono` import,
+    // which calls JS through its own shim rather than a plain import
+    #[wasm_bindgen(experimental_generic_mono, js_name = js_throw_error)]
+    fn js_throw_error_generic<T: wasm_bindgen::convert::IntoWasmAbi>(value: T);
+
+    // Call a Rust function that will call js_throw_error_generic
+    #[wasm_bindgen(catch)]
+    fn js_trigger_generic_unwind_test() -> Result<(), JsValue>;
+
+    // An imported static whose getter throws. The throw poisons it, so it is
+    // read only once.
+    #[wasm_bindgen(thread_local_v2, js_namespace = throwing_static, js_name = value)]
+    static THROWING_STATIC: JsValue;
+
+    // Call a Rust function that will read THROWING_STATIC
+    #[wasm_bindgen(catch)]
+    fn js_trigger_static_unwind_test() -> Result<(), JsValue>;
 }
 
 // Array
@@ -344,6 +362,84 @@ fn js_throw_triggers_unwind_and_drop() {
     );
 
     // Verify we didn't continue past the throw
+    assert!(
+        !Reflect::get(&global(), &"unwind_continued_after_throw".into())
+            .unwrap()
+            .as_bool()
+            .unwrap(),
+        "Should not have continued after JS throw"
+    );
+}
+
+/// Like `rust_call_throwing_js`, through an `experimental_generic_mono` import.
+#[wasm_bindgen]
+pub fn rust_call_throwing_generic_js() {
+    struct DropGuard;
+    impl Drop for DropGuard {
+        fn drop(&mut self) {
+            Reflect::set(&global(), &"unwind_drop_ran".into(), &JsValue::TRUE).unwrap();
+        }
+    }
+
+    let _guard = DropGuard;
+    js_throw_error_generic(1u32);
+    Reflect::set(
+        &global(),
+        &"unwind_continued_after_throw".into(),
+        &JsValue::TRUE,
+    )
+    .unwrap();
+}
+
+/// Test that a JS throw from an `experimental_generic_mono` import without
+/// `catch` triggers unwinding and runs Drop
+#[cfg(panic = "unwind")]
+#[wasm_bindgen_test]
+fn generic_mono_js_throw_triggers_unwind_and_drop() {
+    js_reset_dropped();
+    let result = js_trigger_generic_unwind_test();
+    assert!(result.is_err(), "JS throw should propagate as error");
+    assert!(js_check_dropped(), "Drop should have run during unwind");
+    assert!(
+        !Reflect::get(&global(), &"unwind_continued_after_throw".into())
+            .unwrap()
+            .as_bool()
+            .unwrap(),
+        "Should not have continued after JS throw"
+    );
+}
+
+/// Like `rust_call_throwing_js`, through an imported static whose getter throws.
+#[wasm_bindgen]
+pub fn rust_read_throwing_static() {
+    struct DropGuard;
+    impl Drop for DropGuard {
+        fn drop(&mut self) {
+            Reflect::set(&global(), &"unwind_drop_ran".into(), &JsValue::TRUE).unwrap();
+        }
+    }
+
+    let _guard = DropGuard;
+    THROWING_STATIC.with(|value| drop(value.clone()));
+    Reflect::set(
+        &global(),
+        &"unwind_continued_after_throw".into(),
+        &JsValue::TRUE,
+    )
+    .unwrap();
+}
+
+/// Test that a throw while reading an imported static triggers unwinding and
+/// runs Drop. The static's initializer is reached through a function pointer,
+/// so the caller keeps its cleanup whatever the import's ABI: this guards the
+/// throw path rather than the ABI.
+#[cfg(panic = "unwind")]
+#[wasm_bindgen_test]
+fn static_js_throw_triggers_unwind_and_drop() {
+    js_reset_dropped();
+    let result = js_trigger_static_unwind_test();
+    assert!(result.is_err(), "JS throw should propagate as error");
+    assert!(js_check_dropped(), "Drop should have run during unwind");
     assert!(
         !Reflect::get(&global(), &"unwind_continued_after_throw".into())
             .unwrap()

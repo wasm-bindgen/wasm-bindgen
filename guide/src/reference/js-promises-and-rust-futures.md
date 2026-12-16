@@ -126,6 +126,9 @@ extern "C" {
 }
 ```
 
+The `Err` covers a rejection of the promise as well as an exception thrown
+before the JS function returns one.
+
 ## Exporting Rust `async fn` to JS
 
 Use an `async` function with `#[wasm_bindgen]` to export a function that

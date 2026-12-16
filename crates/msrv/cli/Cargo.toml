@@ -5,21 +5,4 @@ publish = false
 version = "0.0.0"
 
 [dependencies]
-# time 0.3.46 requires Rust 1.88
-time = "=0.3.45"
-
-# icu_*'s 2.3.0 release requires Rust 1.88 (pulled in transitively via
-# ureq -> url -> idna -> idna_adapter)
-icu_collections = "=2.2.0"
-icu_locale_core = "=2.2.0"
-icu_normalizer = "=2.2.0"
-icu_normalizer_data = "=2.2.0"
-icu_properties = "=2.2.0"
-icu_properties_data = "=2.2.0"
-icu_provider = "=2.2.0"
-
-# yoke-derive 0.8.3 uses `str::from_utf8`, which requires Rust 1.87 (pulled in
-# transitively via the icu_* crates above)
-yoke-derive = "=0.8.2"
-
 wasm-bindgen-cli = { path = "../../cli" }

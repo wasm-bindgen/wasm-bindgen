@@ -13,7 +13,7 @@ include = ["/LICENSE-*", "/src"]
 license = "MIT OR Apache-2.0"
 name = "wasm-bindgen-cli"
 repository = "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/cli"
-rust-version = "1.86"
+rust-version = "1.88"
 version = "0.2.130"
 
 [package.metadata.binstall]
@@ -45,7 +45,7 @@ serde_json = "1.0"
 shlex = "1"
 tempfile = "3.0"
 ureq = { version = "3", default-features = false, features = ["brotli", "gzip"] }
-walrus = "0.28.0"
+walrus = "0.29.1"
 wasm-bindgen-cli-support = { path = "../cli-support", version = "=0.2.130" }
 wasm-bindgen-test-shared = { path = "../test-shared", version = "=0.2.130" }
 wasmparser = "0.245"

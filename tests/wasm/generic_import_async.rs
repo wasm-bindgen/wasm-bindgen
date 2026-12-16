@@ -30,6 +30,12 @@ extern "C" {
         fail: bool,
     ) -> Result<T, JsValue>;
 
+    #[wasm_bindgen(experimental_generic_mono, catch, js_name = asyncThrowSync)]
+    async fn async_throw_sync<T: IntoWasmAbi + FromWasmAbi + 'static>(x: T) -> Result<T, JsValue>;
+
+    #[wasm_bindgen(experimental_generic_mono, catch, js_name = asyncThrowSync)]
+    async fn async_throw_sync_unit<T: IntoWasmAbi>(x: T) -> Result<(), JsValue>;
+
     // An `async` import with no return value still resolves to `JsValue`.
     #[wasm_bindgen(experimental_generic_mono, js_name = asyncRecord)]
     async fn async_record<T: IntoWasmAbi>(x: T);
@@ -117,6 +123,21 @@ async fn async_catch_return() {
     assert_eq!(async_try_echo(9u32, false).await.unwrap(), 9);
     assert_eq!(async_try_echo(String::from("k"), false).await.unwrap(), "k");
     assert!(async_try_echo(9u32, true).await.is_err());
+}
+
+#[wasm_bindgen_test]
+async fn async_catch_sync_throw() {
+    let message = |e: JsValue| e.unchecked_into::<TypeError>().message();
+    assert_eq!(message(async_throw_sync(9u32).await.unwrap_err()), "9");
+    assert_eq!(
+        message(async_throw_sync(String::from("k")).await.unwrap_err()),
+        "k"
+    );
+    assert_eq!(
+        message(async_throw_sync_unit(2.5f64).await.unwrap_err()),
+        "2.5"
+    );
+    assert_eq!(async_try_echo(9u32, false).await.unwrap(), 9);
 }
 
 #[wasm_bindgen_test]
