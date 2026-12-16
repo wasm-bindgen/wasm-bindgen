@@ -538,7 +538,6 @@ function debugString(val) {
 
             const toStringOutput = toString.call(val);
             // Test for built-in
-            // Avoid optional chaining for compatibility with older engines.
             const className = (/\[object ([^\]]+)\]/.exec(toStringOutput) || [])[1];
 
             // Failed to match the standard '[object ClassName]'

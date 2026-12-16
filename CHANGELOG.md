@@ -169,6 +169,11 @@
 
 ### Fixed
 
+* Fix syntax error on generated JS glue and `wasm-bindgen-test-runner`
+  harness that caused a syntax error on older engines that doesn't support
+  optional chaining.
+  [#NNNN](https://github.com/wasm-bindgen/wasm-bindgen/pull/NNNN)
+
 * Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and
   `--split-debug-info` write now has location lists and local indices that
   match the emitted code, and an `if` with an empty `else` is written without
