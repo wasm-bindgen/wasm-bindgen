@@ -5,6 +5,13 @@
 
 ### Added
 
+* Added `--validate <untrusted|all|none>` to the CLI (and
+  `Bindgen::validation`) to choose which boundaries get JS type validation.
+  `untrusted` validates exports, default closures, and untrusted imports,
+  throwing `TypeError` for a value of the wrong type. Defaults to `none`
+  (or `all` with `--debug`).
+  [#5521](https://github.com/wasm-bindgen/wasm-bindgen/pull/5521)
+
 * Added `#[wasm_bindgen(trusted)]` and `#[wasm_bindgen(untrusted)]` attributes
   on `extern` blocks, imports, exports, structs, and `impl` blocks/methods to
   mark JS-to-Wasm validation trust boundaries.
@@ -82,6 +89,21 @@
   [#5444](https://github.com/wasm-bindgen/wasm-bindgen/pull/5444)
 
 ### Changed
+
+* Validated boundaries (`--debug` and `--validate`) now require `f32`/`f64`
+  values from JS to be `number`s, throwing `TypeError` otherwise, as they
+  already do for integers.
+  [#5521](https://github.com/wasm-bindgen/wasm-bindgen/pull/5521)
+
+* **Breaking:** Pre-call moved-value checks (`Attempt to use a moved value`) now
+  run in release builds as well as debug builds, throwing `TypeError` instead
+  of passing a null pointer into Rust, which panicked or, for an `Option<T>`
+  argument, read as `None`.
+  [#5521](https://github.com/wasm-bindgen/wasm-bindgen/pull/5521)
+
+* **Breaking:** JS argument and return validation failures now throw
+  `TypeError` instead of `Error`.
+  [#5521](https://github.com/wasm-bindgen/wasm-bindgen/pull/5521)
 
 * Stabilized the `js_sys::Temporal` bindings and `Date::to_temporal_instant`,
   previously behind `js_sys_unstable_apis`, now that Temporal is Stage 4 and

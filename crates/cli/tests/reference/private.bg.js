@@ -25,6 +25,7 @@ class HiddenStruct {
      * @returns {number}
      */
     get value() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_hiddenstruct_value(this.__wbg_ptr);
         return ret;
     }
@@ -32,6 +33,7 @@ class HiddenStruct {
      * @param {number} arg0
      */
     set value(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_hiddenstruct_value(this.__wbg_ptr, arg0);
     }
 }
@@ -70,6 +72,7 @@ export class PublicStruct {
      * @returns {number}
      */
     get value() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_publicstruct_value(this.__wbg_ptr);
         return ret;
     }
@@ -77,6 +80,7 @@ export class PublicStruct {
      * @param {number} arg0
      */
     set value(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_publicstruct_value(this.__wbg_ptr, arg0);
     }
 }
@@ -112,6 +116,7 @@ class internal__NamespacedHidden {
      * @returns {number}
      */
     get data() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_internal__namespacedhidden_data(this.__wbg_ptr);
         return ret;
     }
@@ -119,6 +124,7 @@ class internal__NamespacedHidden {
      * @param {number} arg0
      */
     set data(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_internal__namespacedhidden_data(this.__wbg_ptr, arg0);
     }
 }
@@ -153,6 +159,9 @@ export function use_hidden_enum(hidden) {
  */
 export function use_hidden_struct(hidden) {
     _assertClass(hidden, HiddenStruct);
+    if (hidden.__wbg_ptr === 0) {
+        throw new TypeError('Attempt to use a moved value');
+    }
     var ptr0 = hidden.__destroy_into_raw();
     const ret = wasm.use_hidden_struct(ptr0);
     return ret;
@@ -180,7 +189,7 @@ const internal__NamespacedHiddenFinalization = (typeof FinalizationRegistry === 
 
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {
-        throw new Error(`expected instance of ${klass.name}`);
+        throw new TypeError(`expected instance of ${klass.name}`);
     }
 }
 

@@ -38,6 +38,7 @@ export class Test {
      * @param {number} test
      */
     test2(test) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.test_test2(this.__wbg_ptr, test);
     }
 }

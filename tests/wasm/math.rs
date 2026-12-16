@@ -1,7 +1,7 @@
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_test::*;
 
-#[wasm_bindgen(module = "tests/wasm/math.js")]
+#[wasm_bindgen(module = "tests/wasm/math.js", trusted)]
 extern "C" {
     fn js_auto_bind_math();
 

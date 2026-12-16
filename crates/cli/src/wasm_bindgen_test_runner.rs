@@ -20,7 +20,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
-use wasm_bindgen_cli_support::Bindgen;
+use wasm_bindgen_cli_support::{Bindgen, Validation};
 use wasmparser::{Imports, Parser as WasmParser, Payload, TypeRef};
 
 mod deno;
@@ -374,6 +374,14 @@ fn rmain(cli: Cli) -> anyhow::Result<()> {
     // It has nothing to do with Rust.
     //
     // The tests are plain Wasm exports, reached through `__wasm`.
+    if let Ok(mode) = env::var("WASM_BINDGEN_VALIDATE") {
+        b.validation(match mode.as_str() {
+            "untrusted" => Validation::Untrusted,
+            "all" => Validation::All,
+            "none" => Validation::None,
+            _ => bail!("unknown `WASM_BINDGEN_VALIDATE` mode `{mode}`"),
+        });
+    }
     b.debug(debug)
         .export_wasm(true)
         .input_module(module, wasm)

@@ -5,7 +5,9 @@
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_test::*;
 
-#[wasm_bindgen(inline_js = "
+#[wasm_bindgen(
+    trusted,
+    inline_js = "
     function assert_eq(a, b) {
         if (a !== b) {
             throw new Error(`assert_eq failed: ${a} != ${b}`);
@@ -47,7 +49,8 @@ use wasm_bindgen_test::*;
     module.exports.MyNamespace = {};
     module.exports.MyNamespace.incoming_namespaced = function () { return 13.37; };
     module.exports.MyNamespace.outgoing_namespaced = function (w) { assert_eq(13.37, w); };
-")]
+"
+)]
 extern "C" {
     #[wasm_bindgen(assert_no_shim)]
     fn trivial();

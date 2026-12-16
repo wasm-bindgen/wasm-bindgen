@@ -61,7 +61,26 @@ where the imports are instead handled through a separate preload script.
 ### `--debug`
 
 Generates a bit more JS and Wasm in "debug mode" to help catch programmer
-errors, but this output isn't intended to be shipped to production.
+errors, but this output isn't intended to be shipped to production. This
+includes validating the type of every value JS passes in (see
+[`--validate`](#--validate-mode)).
+
+### `--validate <MODE>`
+
+Chooses which JS-to-Wasm boundaries get JS type validation:
+
+- `none`: skip type validation, so a value of the wrong type converts as
+  WebAssembly converts it (`"5"` passed for a `u32` is `5`). This is the
+  default without `--debug`.
+- `untrusted`: validate exports, default `Closure`/`ScopedClosure`
+  constructors, and imports not marked `#[wasm_bindgen(trusted)]`.
+- `all`: validate every boundary, including trusted ones. This is the default
+  with `--debug`.
+
+A validated boundary throws a `TypeError` for a value of the wrong type. It
+never changes how a value of the right type converts. Moved-value and class
+checks run under every mode, including `none`, since they protect memory
+safety. An explicit `--validate` overrides the default implied by `--debug`.
 
 ### `--no-demangle`
 

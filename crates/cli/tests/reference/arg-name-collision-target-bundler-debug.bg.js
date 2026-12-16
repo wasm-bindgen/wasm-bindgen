@@ -23,7 +23,7 @@ export class Foo {
      * @returns {number}
      */
     add(value) {
-        if (this.__wbg_ptr == 0) throw new Error('Attempt to use a moved value');
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         _assertNum(this.__wbg_ptr);
         _assertNum(value);
         const ret = wasm.foo_add(this.__wbg_ptr, value);
@@ -35,7 +35,7 @@ export class Foo {
      * @returns {number}
      */
     consume(ptr2) {
-        if (this.__wbg_ptr == 0) throw new Error('Attempt to use a moved value');
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         _assertNum(ptr2);
         const val1 = +ptr2;
         let ptr;
@@ -70,7 +70,7 @@ if (Symbol.dispose) Foo.prototype[Symbol.dispose] = Foo.prototype.free;
 export function class_arg(Foo2) {
     _assertClass(Foo2, Foo);
     if (Foo2.__wbg_ptr === 0) {
-        throw new Error('Attempt to use a moved value');
+        throw new TypeError('Attempt to use a moved value');
     }
     const ret = wasm.class_arg(Foo2.__wbg_ptr);
     return Foo.__wrap(ret);
@@ -102,6 +102,7 @@ export function local_args(ptr02, len02, ret2) {
     let deferred4_0;
     let deferred4_1;
     try {
+        if (typeof(ptr02) !== 'string') throw new TypeError(`expected a string argument, found ${typeof(ptr02)}`);
         _assertNum(len02);
         _assertNum(ret2);
         const val2 = +len02;
@@ -127,9 +128,9 @@ export function wasm_args(wasm3, wasm2) {
     let deferred3_0;
     let deferred3_1;
     try {
+        _assertArrayLike(wasm3, 'Uint8Array');
         _assertNum(wasm2);
         const val2 = +wasm2;
-        _assertArrayLike(wasm3, 'Uint8Array');
         const ptr0 = passArray8ToWasm0(wasm3, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.wasm_args(ptr0, len0, val2);
@@ -167,18 +168,18 @@ function _assertArrayLike(n, typedArray) {
     if (typeof(n) !== 'object' || n === null || typeof(n.length) !== 'number') {
         const expected = typedArray === undefined ? 'an array' : `an array or ${typedArray}`;
         const found = n === null ? 'null' : typeof(n) === 'object' ? Object.prototype.toString.call(n).slice(8, -1) : typeof(n);
-        throw new Error(`expected ${expected}, found ${found}`);
+        throw new TypeError(`expected ${expected}, found ${found}`);
     }
 }
 
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {
-        throw new Error(`expected instance of ${klass.name}`);
+        throw new TypeError(`expected instance of ${klass.name}`);
     }
 }
 
 function _assertNum(n) {
-    if (typeof(n) !== 'number') throw new Error(`expected a number argument, found ${typeof(n)}`);
+    if (typeof(n) !== 'number') throw new TypeError(`expected a number argument, found ${typeof(n)}`);
 }
 
 function getStringFromWasm0(ptr, len) {
@@ -206,7 +207,7 @@ function passArray8ToWasm0(arg, malloc) {
 }
 
 function passStringToWasm0(arg, malloc, realloc) {
-    if (typeof(arg) !== 'string') throw new Error(`expected a string argument, found ${typeof(arg)}`);
+    if (typeof(arg) !== 'string') throw new TypeError(`expected a string argument, found ${typeof(arg)}`);
     if (realloc === undefined) {
         const buf = cachedTextEncoder.encode(arg);
         const ptr = malloc(buf.length, 1) >>> 0;

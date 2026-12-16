@@ -281,4 +281,9 @@ exports.js_classless_this = () => {
     const obj3 = { test: 'value' };
     const result4 = wasm.classless_this_consume_jsvalue.call(obj3);
     assert.strictEqual(result4, true);
+
+    const unbound = wasm.classless_this_consume_jsvalue;
+    assert.doesNotThrow(() => unbound());
+    assert.doesNotThrow(() => unbound.call(undefined));
+    assert.doesNotThrow(() => unbound.call(null));
 };

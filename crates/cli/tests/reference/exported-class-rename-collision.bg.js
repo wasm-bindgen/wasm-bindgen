@@ -22,6 +22,7 @@ export class BarPoint {
      * @returns {number}
      */
     get y() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.barpoint_y(this.__wbg_ptr);
         return ret;
     }
@@ -52,6 +53,7 @@ export class FooPoint {
      * @returns {number}
      */
     get x() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.foopoint_x(this.__wbg_ptr);
         return ret;
     }

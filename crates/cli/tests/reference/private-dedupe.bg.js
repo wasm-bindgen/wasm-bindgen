@@ -35,6 +35,7 @@ class Status {
      * @returns {number}
      */
     get code() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_status_code(this.__wbg_ptr);
         return ret >>> 0;
     }
@@ -42,6 +43,7 @@ class Status {
      * @param {number} arg0
      */
     set code(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_status_code(this.__wbg_ptr, arg0);
     }
     /**
@@ -51,6 +53,7 @@ class Status {
         let deferred1_0;
         let deferred1_1;
         try {
+            if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
             const ret = wasm.status_describe(this.__wbg_ptr);
             deferred1_0 = ret[0];
             deferred1_1 = ret[1];
@@ -83,6 +86,7 @@ class Status2 {
      * @returns {number}
      */
     get code() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_status2_code(this.__wbg_ptr);
         return ret >>> 0;
     }
@@ -90,6 +94,7 @@ class Status2 {
      * @param {number} arg0
      */
     set code(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_status2_code(this.__wbg_ptr, arg0);
     }
     /**
@@ -99,6 +104,7 @@ class Status2 {
         let deferred1_0;
         let deferred1_1;
         try {
+            if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
             const ret = wasm.status2_describe(this.__wbg_ptr);
             deferred1_0 = ret[0];
             deferred1_1 = ret[1];

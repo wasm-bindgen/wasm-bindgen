@@ -13,6 +13,7 @@ class Array2 {
      * @returns {number}
      */
     get() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.array_get(this.__wbg_ptr);
         return ret >>> 0;
     }

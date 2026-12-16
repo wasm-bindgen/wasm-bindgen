@@ -219,6 +219,11 @@ pub enum Instruction {
         unsigned_32: bool,
     },
 
+    /// Pops a JS `number` (`f32`, `f64`, or f64-encoded integer) and pushes
+    /// a Wasm float unchanged, checking `typeof === 'number'` at validated
+    /// boundaries.
+    FloatToWasm,
+
     /// Pops a 64-bit integer and pushes a Wasm `i64`.
     Int64ToWasm,
     /// Pops a Wasm `i64` and pushes a 64-bit integer.

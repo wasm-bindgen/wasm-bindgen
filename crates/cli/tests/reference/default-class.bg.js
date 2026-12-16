@@ -13,6 +13,7 @@ class _default {
      * @returns {number}
      */
     get_value() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.default_get_value(this.__wbg_ptr);
         return ret;
     }

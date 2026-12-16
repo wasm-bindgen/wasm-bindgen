@@ -34,6 +34,7 @@ export class Renamed {
      * @returns {number}
      */
     get value() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.renamed_value(this.__wbg_ptr);
         return ret;
     }

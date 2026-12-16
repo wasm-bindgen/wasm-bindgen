@@ -13,6 +13,7 @@ export class Opt {
      * @returns {number | undefined}
      */
     get n() {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         const ret = wasm.__wbg_get_opt_n(this.__wbg_ptr);
         return ret === Number.MAX_SAFE_INTEGER ? undefined : ret;
     }
@@ -20,6 +21,7 @@ export class Opt {
      * @param {number | null} [arg0]
      */
     set n(arg0) {
+        if (this.__wbg_ptr == 0) throw new TypeError('Attempt to use a moved value');
         wasm.__wbg_set_opt_n(this.__wbg_ptr, isLikeNone(arg0) ? Number.MAX_SAFE_INTEGER : (arg0) >>> 0);
     }
 }
@@ -75,9 +77,14 @@ export function optional_string_enum(f) {
  * @param {any | null} [v]
  */
 export function optional_struct(o, v) {
-    let ptr0 = 0;
     if (!isLikeNone(o)) {
         _assertClass(o, Opt);
+        if (o.__wbg_ptr === 0) {
+            throw new TypeError('Attempt to use a moved value');
+        }
+    }
+    let ptr0 = 0;
+    if (!isLikeNone(o)) {
         ptr0 = o.__destroy_into_raw();
     }
     wasm.optional_struct(ptr0, isLikeNone(v) ? 0 : addToExternrefTable0(v));
@@ -118,12 +125,12 @@ function addToExternrefTable0(obj) {
 }
 
 function _assertChar(c) {
-    if (typeof(c) === 'number' && (c >= 0x110000 || (c >= 0xD800 && c < 0xE000))) throw new Error(`expected a valid Unicode scalar value, found ${c}`);
+    if (typeof(c) === 'number' && (c >= 0x110000 || (c >= 0xD800 && c < 0xE000))) throw new TypeError(`expected a valid Unicode scalar value, found ${c}`);
 }
 
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {
-        throw new Error(`expected instance of ${klass.name}`);
+        throw new TypeError(`expected instance of ${klass.name}`);
     }
 }
 
