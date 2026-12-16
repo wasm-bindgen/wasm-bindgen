@@ -352,17 +352,12 @@ struct Cells<A: WasmAbi> {
 }
 
 impl<A: WasmAbi> Cells<A> {
-    const HOLDS_A_WORD: () = assert!(
-        size_of::<A::Cell>() != 0,
-        "a sequence's element must cross as at least one word"
-    );
-
     fn layout(len: usize) -> Layout {
-        let () = Self::HOLDS_A_WORD;
         Layout::array::<A::Cell>(len).expect("capacity overflow")
     }
 
-    /// An empty buffer is dangling, as `__wbindgen_malloc` gives JS.
+    /// A buffer of no bytes is dangling and never freed, as the one JS gives
+    /// is: an empty one, and any of `()`, whose cell has no words.
     fn new(len: usize) -> Self {
         let layout = Self::layout(len);
         let ptr = if layout.size() == 0 {

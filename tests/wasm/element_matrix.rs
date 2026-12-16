@@ -288,6 +288,8 @@ matrix! {
     // hole: of_union sl rf, `MatrixUnion: RefIntoWasmAbi` is not satisfied
     of_union          [+  +  +  +  -  -  +  +]: MatrixUnion              = [MatrixUnion::Loading, MatrixUnion::Count(7), MatrixUnion::Name(A)] => r#"["loading",7,"a"]"#;
     of_hand_written   [+  +  +  +  +  +  +  +]: Point                    = [point(1., 2.), point(3., 4.)] => r#"[{"x":1,"y":2},{"x":3,"y":4}]"#;
+    // `()` is `undefined`, in a cell of no words: a sequence of it is only a length.
+    of_unit           [+  +  +  +  +  +  +  +]: ()                       = [(), (), ()] => "[undefined,undefined,undefined]";
 
     opt_u32           [+  +  +  +  +  +  +  +]: Option<u32>              = [Some(1), None, Some(u32::MAX)] => "[1,undefined,4294967295]";
     opt_i64           [+  +  +  +  +  +  +  +]: Option<i64>              = [Some(-1), None, Some(i64::MAX)] => "[-1n,undefined,9223372036854775807n]";
@@ -330,4 +332,6 @@ matrix! {
     vec_js_string     [+  +  +  +  -  -  +  +]: Vec<JsString>            = [vec![js("a"), js("b")], vec![], vec![js("c")]] => r#"[["a","b"],[],["c"]]"#;
     // hole: vec_opt_string sl rf, `Vec<Option<String>>: RefIntoWasmAbi` is not satisfied
     vec_opt_string    [+  +  +  +  -  -  +  +]: Vec<Option<String>>      = [vec![Some(s("a")), None], vec![], vec![None]] => r#"[["a",undefined],[],[undefined]]"#;
+    // hole: vec_unit sl rf, `Vec<()>: RefIntoWasmAbi` is not satisfied
+    vec_unit          [+  +  +  +  -  -  +  +]: Vec<()>                  = [vec![(), ()], vec![], vec![()]] => "[[undefined,undefined],[],[undefined]]";
 }

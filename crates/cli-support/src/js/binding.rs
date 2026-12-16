@@ -2579,6 +2579,12 @@ fn instruction(
             js.push(val);
         }
 
+        Instruction::UnitFromUndefined => {
+            js.pop();
+        }
+
+        Instruction::UndefinedFromUnit => js.push_safe("undefined".into()),
+
         Instruction::I32FromStringFirstChar => {
             let val = js.pop();
             let i = js.tmp();
@@ -3428,9 +3434,16 @@ fn instruction(
             let i = js.tmp();
             let p = js.local(format!("p{i}"));
             let end = js.local(format!("end{i}"));
-            let memory = js.dataview(*mem);
-            let view = js.local(format!("view{i}"));
             let (fields, stride, align) = encoded_slice_layout(words)?;
+            // A sequence of cells with no size is in no memory: it is only
+            // how many there are, which nothing was allocated for.
+            let sized = stride != 0;
+            let memory = if sized {
+                js.dataview(*mem)
+            } else {
+                String::new()
+            };
+            let view = js.local(format!("view{i}"));
             // Decode one element from its words with its own instructions,
             // into the loop body, which reads the cell's words ahead of
             // them.
@@ -3475,7 +3488,7 @@ fn instruction(
                 free: *free,
                 given: element.owned,
             }));
-            let held = js.owns(owner.clone(), &ptr)?;
+            let held = !sized || js.owns(owner.clone(), &ptr)?;
             // An argument's cells are released in the function's `finally`,
             // whichever argument's glue threw.
             let deferred = !held && js.held_by_args(&ptr, Some(&len));
@@ -3493,9 +3506,15 @@ fn instruction(
                 None => format!("const {v} = [];"),
             };
             let take = format!("{v}.push({value});");
-            let open = format!(
-                "for (const {end} = {p} + {len} * {stride}; {p} < {end}; {p} += {stride}) {{"
-            );
+            let open = if sized {
+                format!(
+                    "for (const {end} = {p} + {len} * {stride}; {p} < {end}; {p} += {stride}) {{"
+                )
+            } else {
+                let n = js.local(format!("n{i}"));
+                let coerce = js.cx.coerce_ptr_suffix();
+                format!("for (let {n} = {len}{coerce}; {n} > 0; {n}--) {{")
+            };
             let close = "}";
             // What an element lends is JS's until this glue is done with
             // the sequence, so what the element deferred is kept for what
@@ -3507,7 +3526,7 @@ fn instruction(
                 writeln!(body, "{lent}.push(() => {{\n{}}});", element.finally).unwrap();
                 js.finally(&format!("for (const f of {lent}) f();"));
             }
-            let view = if effects {
+            let view = if effects || !sized {
                 String::new()
             } else {
                 format!("const {view} = {memory};")
@@ -3524,7 +3543,8 @@ fn instruction(
                     format!("let {p} = {ptr};\n{coerce}"),
                     format!("const {base} = {p};\ntry {{\n{read}}} finally {{\n{release}\n}}"),
                 ),
-                None => (format!("let {p} = {ptr};\n{coerce}"), read),
+                None if sized => (format!("let {p} = {ptr};\n{coerce}"), read),
+                None => (String::new(), read),
             };
             js.prelude(&format!(
                 "
@@ -3562,15 +3582,27 @@ fn instruction(
                 }
             }
             let (fields, stride, align) = encoded_slice_layout(words)?;
+            // A sequence of cells with no size is only its length.
+            let sized = stride != 0;
             // More cells than can be allocated are rejected, as the
             // allocator rejects them: on wasm32 their size would otherwise
             // wrap to one it accepts, for fewer cells than are written.
-            let most = (!js.cx.memory64).then(|| i32::MAX as usize / stride);
+            // Cells of no size aren't allocated, so the most of them is the
+            // most an `Array` holds.
+            let most = if !sized {
+                Some(u32::MAX as u64)
+            } else {
+                (!js.cx.memory64).then(|| (i32::MAX as usize / stride) as u64)
+            };
             let i = js.tmp();
             let ptr = js.local(format!("ptr{i}"));
             let e = js.local(format!("e{i}"));
             let p = js.local(format!("p{i}"));
-            let memory = js.dataview(*mem);
+            let memory = if sized {
+                js.dataview(*mem)
+            } else {
+                String::new()
+            };
             let view = js.local(format!("view{i}"));
             // Encode one element into its words with its own instructions.
             // The buffer takes the words as a call takes its arguments: what
@@ -3614,9 +3646,50 @@ fn instruction(
                 bail!("an element of a vector passed to Rust can't be lent");
             }
             let effects = element.calls_wasm || !element.given.is_empty();
+            let body = element.body;
+            if !sized {
+                // Nothing is allocated for the cells or written to them, and
+                // Rust reads none at the address, which is the alignment as
+                // an empty buffer's is. The values are still taken here, in
+                // their turn.
+                let most = most.unwrap();
+                let len = js.local(format!("len{i}"));
+                let j = js.local(format!("j{i}"));
+                js.instr.effects = true;
+                // The length isn't wrapped to a word, where one below none
+                // would be more than can be allocated, so it's rejected as it
+                // is.
+                let length = format!("Math.trunc({val}.length)");
+                let fits = format!(
+                    "if ({len} < 0 || {len} > {most}) throw new Error('invalid malloc request');"
+                );
+                let take = format!(
+                    "for (let {j} = 0; {j} < {len}; {j}++) {{\nconst {e} = {val}[{j}];\n{body}}}"
+                );
+                if *optional {
+                    js.declare("let", ptr.clone(), "0".into());
+                    let empty_len = if option_kind.nullable() {
+                        format!("{val} === null ? {NULL_HANDLE} : 0")
+                    } else {
+                        "0".into()
+                    };
+                    js.declare("let", len.clone(), empty_len);
+                    let some = js.is_some(&val, *option_kind);
+                    js.prelude(&format!(
+                        "if ({some}) {{\n{len} = {length};\n{fits}\n{ptr} = {align};\n{take}\n}}"
+                    ));
+                } else {
+                    js.declare("const", len.clone(), length);
+                    js.prelude(&fits);
+                    js.declare("const", ptr.clone(), align.to_string());
+                    js.prelude(&take);
+                }
+                js.push(ptr);
+                js.push(len);
+                return Ok(());
+            }
             let malloc = js.cx.wasm_export_of(*malloc);
             let coerce = js.cx.coerce_ptr_suffix();
-            let body = element.body;
             let cells = Cells {
                 fields,
                 stride,
@@ -3708,6 +3781,7 @@ fn instruction(
                     let none = js.is_none(&val, *kind);
                     format!("!({none}) && typeof {val} !== 'string'")
                 }
+                StoredCheck::Undefined => format!("{val} !== undefined"),
                 StoredCheck::Sequence(kind) => {
                     let sequence = format!("!Array.isArray({val}) && !ArrayBuffer.isView({val})");
                     match kind {
@@ -4081,6 +4155,7 @@ pub(crate) fn adapter2ts(
         AdapterType::String => dst.push_str("string"),
         AdapterType::Externref => dst.push_str("any"),
         AdapterType::Bool => dst.push_str("boolean"),
+        AdapterType::Undefined => dst.push_str("undefined"),
         AdapterType::Vector(kind) => match kind {
             VectorKind::NamedExternref(name) => {
                 let resolved = name_map.get(name).map(|s| s.as_str()).unwrap_or(name);
