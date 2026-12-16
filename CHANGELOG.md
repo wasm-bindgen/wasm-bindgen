@@ -166,7 +166,7 @@
   now declared `extern "C-unwind"` rather than `extern "C"`, which rustc
   nightlies since 2026-12-11 (rust-lang/rust#166841) treat as unable to
   unwind, skipping that cleanup.
-  [#PR](https://github.com/wasm-bindgen/wasm-bindgen/pull/PR)
+  [#5529](https://github.com/wasm-bindgen/wasm-bindgen/pull/5529)
 
 * Dropping a pending `JsFuture` now releases the waker it was last polled
   with. The promise's callbacks keep the future's state alive until the
