@@ -531,12 +531,28 @@ pub struct AuxTypeTestAlternative {
     /// The class a value is an `instanceof`. With none, a value is any
     /// non-null object.
     pub class: Option<JsImport>,
-    /// The properties of a value, each with the literal it is strictly equal
-    /// to, or `None` where it is only present.
-    pub properties: Vec<(String, Option<AuxTypeTestValue>)>,
+    /// The properties of a value that are tested, in the order they are.
+    pub properties: Vec<AuxTypeTestProperty>,
 }
 
-/// The literal a property of an `AuxTypeTestAlternative` is equal to.
+/// What an `AuxTypeTestAlternative` tests of a property: that it is of any
+/// member of the union that is its type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AuxTypeTestProperty {
+    pub name: String,
+    pub members: Vec<AuxTypeTestMember>,
+}
+
+/// One member of the type of an `AuxTypeTestProperty`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AuxTypeTestMember {
+    /// The value has the property, whatever it holds.
+    Any,
+    /// The property is strictly equal to a literal.
+    Literal(AuxTypeTestValue),
+}
+
+/// The literal of an `AuxTypeTestMember`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AuxTypeTestValue {
     String(String),

@@ -446,14 +446,25 @@ fn shared_type_test_alternative(i: &ast::TypeTestAlternative) -> TypeTestAlterna
             .iter()
             .map(|property| TypeTestProperty {
                 name: &property.name,
-                value: property.value.as_ref().map(|value| match value {
-                    ast::TypeTestValue::String(s) => TypeTestValue::String(s),
-                    ast::TypeTestValue::Number(n) => TypeTestValue::Number(n),
-                    ast::TypeTestValue::Bool(b) => TypeTestValue::Bool(*b),
-                    ast::TypeTestValue::Null => TypeTestValue::Null,
-                }),
+                members: property
+                    .members
+                    .iter()
+                    .map(shared_type_test_member)
+                    .collect(),
             })
             .collect(),
+    }
+}
+
+fn shared_type_test_member(member: &ast::TypeTestMember) -> TypeTestMember<'_> {
+    match member {
+        ast::TypeTestMember::Any => TypeTestMember::Any,
+        ast::TypeTestMember::Literal(value) => TypeTestMember::Literal(match value {
+            ast::TypeTestValue::String(s) => TypeTestValue::String(s),
+            ast::TypeTestValue::Number(n) => TypeTestValue::Number(n),
+            ast::TypeTestValue::Bool(b) => TypeTestValue::Bool(*b),
+            ast::TypeTestValue::Null => TypeTestValue::Null,
+        }),
     }
 }
 

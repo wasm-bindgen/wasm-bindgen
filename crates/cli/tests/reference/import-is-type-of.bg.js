@@ -18,6 +18,10 @@ export function test(value) {
     const ret = wasm.test(value);
     return ret >>> 0;
 }
+export function __wbg___wbindgen_is_function_741ff2bb612836f5(arg0) {
+    const ret = typeof(arg0) === 'function';
+    return ret;
+}
 export function __wbg___wbindgen_is_object_8b968c3ab8e96595(arg0) {
     const val = arg0;
     const ret = typeof(val) === 'object' && val !== null;
@@ -34,7 +38,7 @@ export function __wbg___wbindgen_is_symbol_f846131a047725ea(arg0) {
 export function __wbg___wbindgen_throw_4c88d8bf264fd984(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
 }
-export function __wbg_istypeof_AbortError_6ee439b33a5db819(arg0) {
+export function __wbg_istypeof_AbortError_5030be51468e905e(arg0) {
     let result = false;
     try {
         result = arg0 instanceof DOMException && arg0.name === "AbortError";
@@ -42,7 +46,7 @@ export function __wbg_istypeof_AbortError_6ee439b33a5db819(arg0) {
     const ret = result;
     return ret;
 }
-export function __wbg_istypeof_Elapsed_fb998b18cd0062bc(arg0) {
+export function __wbg_istypeof_Elapsed_76e788d0807aef31(arg0) {
     let result = false;
     try {
         result = arg0 instanceof Temporal.Duration && arg0.sign === 1;
@@ -55,7 +59,7 @@ export function __wbg_istypeof_Elapsed_fb998b18cd0062bc(arg0) {
     const ret = result;
     return ret;
 }
-export function __wbg_istypeof_Failed_f4e5a8b0699ce520(arg0) {
+export function __wbg_istypeof_Failed_a1c48a36d7c1282f(arg0) {
     let result = false;
     try {
         result = typeof arg0 === 'object' && arg0 !== null && arg0.kind === "fail";
@@ -68,10 +72,18 @@ export function __wbg_istypeof_Failed_f4e5a8b0699ce520(arg0) {
     const ret = result;
     return ret;
 }
-export function __wbg_istypeof_Literals_4af776a59f7d9856(arg0) {
+export function __wbg_istypeof_Literals_8a1c9b878bf9e9a7(arg0) {
     let result = false;
     try {
         result = typeof arg0 === 'object' && arg0 !== null && arg0.ratio === -1.5 && arg0.ready === true && arg0["last-error"] === null && "content-type" in arg0;
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Object_445691081215c2f9(arg0) {
+    let result = false;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null;
     } catch (_) {}
     const ret = result;
     return ret;
@@ -84,7 +96,16 @@ export function __wbg_istypeof_Polygon_7c2affe69d90cfc6(arg0) {
     const ret = result;
     return ret;
 }
-export function __wbg_istypeof_Square_e07eca0dbb50cb2f(arg0) {
+export function __wbg_istypeof_Role_e2a4be6e4bb45634(arg0) {
+    let result = false;
+    let property;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && (property = arg0.role, property === "user" || property === "system" || property === "developer") && (property = arg0.code, property === 1 || property === "1" || property === null);
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Square_76d96ef48939e744(arg0) {
     let result = false;
     try {
         result = arg0 instanceof Shape && arg0.sides === 4;
@@ -92,7 +113,7 @@ export function __wbg_istypeof_Square_e07eca0dbb50cb2f(arg0) {
     const ret = result;
     return ret;
 }
-export function __wbg_istypeof_StoredBody_35d697f052e29d22(arg0) {
+export function __wbg_istypeof_StoredBody_a267e84de3d8fa76(arg0) {
     let result = false;
     try {
         result = typeof arg0 === 'object' && arg0 !== null && "body" in arg0 && "bodyUsed" in arg0;

@@ -430,12 +430,22 @@ pub struct TypeTestAlternative {
 pub struct TypeTestProperty {
     /// The name of the property
     pub name: String,
-    /// The value the property is strictly equal to. With none, the property
-    /// is only present.
-    pub value: Option<TypeTestValue>,
+    /// The members of the union that is the type of the property, which
+    /// holds a value of any of them
+    pub members: Vec<TypeTestMember>,
 }
 
-/// The literal a [`TypeTestProperty`] is equal to
+/// One member of the type of a [`TypeTestProperty`]
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone, Hash)]
+pub enum TypeTestMember {
+    /// `any` or `unknown`: the value has the property, whatever it holds
+    Any,
+    /// A literal, which the property is strictly equal to
+    Literal(TypeTestValue),
+}
+
+/// The literal of a [`TypeTestMember::Literal`]
 #[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
 #[derive(Clone, Hash)]
 pub enum TypeTestValue {

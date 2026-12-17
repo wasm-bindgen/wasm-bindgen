@@ -140,11 +140,18 @@ macro_rules! shared_api {
             properties: Vec<TypeTestProperty<'a>>,
         }
 
-        // `"<name>" in value` with no value, `value.<name> === <value>` with
-        // one.
+        // What an alternative tests of one property of a value: that it is
+        // any member of the union that is its type.
         struct TypeTestProperty<'a> {
             name: &'a str,
-            value: Option<TypeTestValue<'a>>,
+            members: Vec<TypeTestMember<'a>>,
+        }
+
+        enum TypeTestMember<'a> {
+            // `"<name>" in value`, whatever the property holds.
+            Any,
+            // `value.<name> === <literal>`
+            Literal(TypeTestValue<'a>),
         }
 
         enum TypeTestValue<'a> {

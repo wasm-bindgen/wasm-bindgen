@@ -19,6 +19,22 @@ class Halted extends Error {
   }
 }
 
+// The properties that a test has read of a value made by `ordered`.
+let reads = [];
+
+// A value whose `kind`, `content` and `after` are those given, where `after`
+// is a property only if it is given, and which records what is read of it.
+const ordered = (kind, content, after) => new Proxy({}, {
+  has(_, name) {
+    reads.push(name);
+    return after;
+  },
+  get(_, name) {
+    reads.push(name);
+    return { kind, content }[name];
+  },
+});
+
 const values = {
   null: () => null,
   undefined: () => undefined,
@@ -38,6 +54,10 @@ const values = {
   fatal: () => ({ kind: 'fatal', code: 1 }),
   fatalOther: () => ({ kind: 'fatal', code: 2 }),
   fatalString: () => ({ kind: 'fatal', code: '1' }),
+  fatalNull: () => ({ kind: 'fatal', code: null }),
+  fatalFalse: () => ({ kind: 'fatal', code: false }),
+  fatalZero: () => ({ kind: 'fatal', code: 0 }),
+  fatalBare: () => ({ kind: 'fatal' }),
 
   literals: () => ({ count: 2, ratio: -1.5, ready: true, 'last-error': null }),
   literalsCount: () => ({ count: 3, ratio: -1.5, ready: true, 'last-error': null }),
@@ -47,6 +67,9 @@ const values = {
 
   names: () => ({ 'content-type': 0, type: 0, class: 'x', 'quo"te': 'a\\b"c' }),
   namesQuote: () => ({ 'content-type': 0, type: 0, class: 'x', 'quo"te': 'a\\b' }),
+  literalNames: () => ({ true: 0, false: 1, null: null }),
+  literalNamesFalse: () => ({ true: 0, false: false }),
+  keywordNames: () => ({ false: 'x', type: undefined }),
 
   shape: () => new Shape(3),
   square: () => new Shape(4),
@@ -60,6 +83,12 @@ const values = {
   abortLike: () => ({ name: 'AbortError' }),
   halted: () => new Halted('Halted'),
   haltedOther: () => new Halted('Other'),
+
+  ordered: () => ordered('ok', 'hi', true),
+  orderedKind: () => ordered('fail', 'hi', true),
+  orderedContent: () => ordered('ok', 1, true),
+  orderedAfter: () => ordered('ok', 'hi', false),
+  orderedNull: () => ordered('ok', null, true),
 
   throwingGetter: () => ({ get kind() { throw new Error('getter'); } }),
   throwingProxy: () => new Proxy({}, {
@@ -75,6 +104,7 @@ exports.Halted = Halted;
 exports.shapes = { Polygon, nested: { Polygon } };
 
 exports.type_test_value = name => values[name]();
+exports.type_test_reads = () => reads.splice(0);
 exports.type_test_stored = name => values[name]();
 exports.type_test_outcome = name => values[name]();
 exports.type_test_figure = name => values[name]();

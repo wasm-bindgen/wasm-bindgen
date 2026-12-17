@@ -157,17 +157,18 @@ For interface-only types you can also supply your own test via
 [`is_type_of`](../attributes/on-js-imports/is_type_of.md) if a runtime test
 is genuinely possible, which is then how a variant of the type is told from
 the others. It is a Rust predicate, `#[wasm_bindgen(is_type_of = my_check)]`,
-or a test of the value's properties that runs as one call into JS:
+or a test of the value's properties that is written as a TypeScript type and
+runs as one call into JS:
 
 ```rust
 #[wasm_bindgen]
 extern "C" {
     // An object whose `kind` is `"circle"`.
-    #[wasm_bindgen(is_type_of = [kind = "circle"])]
+    #[wasm_bindgen(is_type_of = { kind: "circle" })]
     pub type Circle;
 
     // An object that has a `sides` property.
-    #[wasm_bindgen(is_type_of = [sides])]
+    #[wasm_bindgen(is_type_of = { sides: any })]
     pub type Polygon;
 }
 

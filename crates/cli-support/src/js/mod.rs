@@ -9,7 +9,8 @@ use crate::wit::{
     AuxReceiverKind, AuxStringEnum, AuxValue,
 };
 use crate::wit::{AdapterKind, Instruction, InstructionData};
-use crate::wit::{AuxEnum, AuxExport, AuxExportKind, AuxImport, AuxStruct, AuxTypeTestValue};
+use crate::wit::{AuxEnum, AuxExport, AuxExportKind, AuxImport, AuxStruct};
+use crate::wit::{AuxTypeTestMember, AuxTypeTestProperty, AuxTypeTestValue};
 use crate::wit::{JsImport, JsImportName, NonstandardWitSection, StaticSlot, WasmBindgenAux};
 use crate::{
     Bindgen, EncodeInto, OutputMode, INITIAL_HEAP_OFFSET, INITIAL_HEAP_VALUES, PLACEHOLDER_MODULE,
@@ -4778,6 +4779,23 @@ if (require('worker_threads').isMainThread) {{
         }
     }
 
+    /// The test in JS that what `read` evaluates to is of a member of the
+    /// type of a property.
+    fn type_test_member(read: &str, member: &AuxTypeTestMember) -> String {
+        match member {
+            AuxTypeTestMember::Any => "true".to_string(),
+            AuxTypeTestMember::Literal(literal) => {
+                let literal = match literal {
+                    AuxTypeTestValue::String(s) => js_string_literal(s),
+                    AuxTypeTestValue::Number(n) => n.to_string(),
+                    AuxTypeTestValue::Bool(b) => b.to_string(),
+                    AuxTypeTestValue::Null => "null".to_string(),
+                };
+                format!("{read} === {literal}")
+            }
+        }
+    }
+
     fn import_name(&mut self, import: &JsImport) -> Result<String, Error> {
         if let Some(name) = self.imported_names.get(&import.name) {
             let mut name = name.clone();
@@ -6244,28 +6262,41 @@ if (require('worker_threads').isMainThread) {{
                 assert_eq!(args.len(), 1);
                 let value = &args[0];
                 prelude.push_str("let result = false;\n");
+                // A property is read the once, so one that more than the one
+                // thing is asked of is held for it.
+                let held = |property: &AuxTypeTestProperty| property.members.len() > 1;
+                if alternatives.iter().any(|a| a.properties.iter().any(held)) {
+                    prelude.push_str("let property;\n");
+                }
                 for (i, alternative) in alternatives.iter().enumerate() {
                     let mut test = match &alternative.class {
                         Some(class) => format!("{value} instanceof {}", self.import_name(class)?),
                         None => format!("typeof {value} === 'object' && {value} !== null"),
                     };
-                    for (name, literal) in &alternative.properties {
+                    for property in &alternative.properties {
+                        let name = &property.name;
                         let key = js_string_literal(name);
-                        test.push_str(" && ");
-                        let literal = match literal {
-                            None => {
-                                write!(test, "{key} in {value}").unwrap();
-                                continue;
-                            }
-                            Some(AuxTypeTestValue::String(s)) => js_string_literal(s),
-                            Some(AuxTypeTestValue::Number(n)) => n.to_string(),
-                            Some(AuxTypeTestValue::Bool(b)) => b.to_string(),
-                            Some(AuxTypeTestValue::Null) => "null".to_string(),
-                        };
-                        if is_valid_ident(name) {
-                            write!(test, "{value}.{name} === {literal}").unwrap();
+                        let read = if is_valid_ident(name) {
+                            format!("{value}.{name}")
                         } else {
-                            write!(test, "{value}[{key}] === {literal}").unwrap();
+                            format!("{value}[{key}]")
+                        };
+                        test.push_str(" && ");
+                        match &property.members[..] {
+                            [AuxTypeTestMember::Any] => {
+                                write!(test, "{key} in {value}").unwrap();
+                            }
+                            [member] => {
+                                test.push_str(&Self::type_test_member(&read, member));
+                            }
+                            members => {
+                                let mut tests = Vec::new();
+                                for member in members {
+                                    tests.push(Self::type_test_member("property", member));
+                                }
+                                write!(test, "(property = {read}, {})", tests.join(" || "))
+                                    .unwrap();
+                            }
                         }
                     }
                     // A class that isn't defined and a property whose read

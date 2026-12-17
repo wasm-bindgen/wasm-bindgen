@@ -8,7 +8,8 @@ imported type, in place of `instanceof` of the type's class. It is what
 `JsCast::instanceof` and `is_instance_of` stay the `instanceof` of the type's
 own class.
 
-The test is either a Rust function or a test of the value in JS.
+The test is either a Rust function or a test of the value in JS, which is
+written as a TypeScript type.
 
 [`JsCast::is_type_of`]: https://docs.rs/wasm-bindgen/latest/wasm_bindgen/trait.JsCast.html#method.is_type_of
 
@@ -30,8 +31,8 @@ extern "C" {
 ## A test in JS
 
 A type that JS has no class for, such as a TypeScript interface, is told from
-others by its properties. The test is written in the attribute and runs as one
-call into JS:
+others by its properties. The test is written in the attribute as a TypeScript
+type, and runs as one call into JS:
 
 ```rust
 #[wasm_bindgen]
@@ -39,15 +40,15 @@ extern "C" {
     type Entry;
 
     // Any object that has both properties.
-    #[wasm_bindgen(extends = Entry, is_type_of = [body, bodyUsed])]
+    #[wasm_bindgen(extends = Entry, is_type_of = { body: any, bodyUsed: any })]
     type EntryBody;
 
     // An instance of a class whose property is equal to a literal.
-    #[wasm_bindgen(extends = DomException, is_type_of = DOMException[name = "AbortError"])]
+    #[wasm_bindgen(extends = DomException, is_type_of = DOMException & { name: "AbortError" })]
     type AbortError;
 
-    // Either alternative.
-    #[wasm_bindgen(is_type_of = [kind = "fail"] | [kind = "fatal", code = 1])]
+    // Either alternative, the second with a property that is either literal.
+    #[wasm_bindgen(is_type_of = { kind: "fail" } | { kind: "fatal", code: 1 | 2 })]
     type Failure;
 }
 ```
@@ -61,34 +62,62 @@ value instanceof DOMException && value.name === "AbortError"
 
 typeof value === 'object' && value !== null && value.kind === "fail"
 // and, if that is false,
-typeof value === 'object' && value !== null && value.kind === "fatal" && value.code === 1
+typeof value === 'object' && value !== null && value.kind === "fatal" && (property = value.code, property === 1 || property === 2)
 ```
 
+Every test is a valid TypeScript type, of the few forms listed here, and it
+is checked one level deep: of the value and of each property it names, not of
+what a property holds in turn.
+
 The test is one or more alternatives joined by `|`, and a value that passes
-any of them is of the type. An alternative is a class, a list of properties in
-brackets, or both:
+any of them is of the type. An alternative is a class, an object type, or
+both joined by `&`:
 
 * A **class** is a JS path such as `DOMException` or `Temporal.Duration`, and
   the value is an `instanceof` it. The path is written in full, whatever the
   `js_namespace` and `js_name` of the type, and is found as the type's own
   name is: in the `module` of its `extern` block, and otherwise as a global.
-  Without a class, the value is any non-null object, as `JsValue::is_object`
-  has it: a function is not one.
-* A **property** is `name`, which the value has (`"name" in value`), or
-  `name = literal`, which the value's property is strictly equal to
-  (`value.name === literal`). A literal is a string, a number, `true`, `false`
-  or `null`, and a name that is no identifier is a string:
-  `["content-type", "last-error" = null]`. The properties are tested in order.
+* An **object type** is a list of properties in braces, each `name: type`,
+  with a `,` or a `;` between them. Without a class, the value is a non-null
+  object, as `JsValue::is_object` has it. Unlike in TypeScript, a primitive
+  such as a string therefore passes no object type, and neither does a
+  function. `{}` is any such object, and `Class & {}` any instance of the
+  class.
+
+  A name is written as it is in JS, where any word is one, `type` and `true`
+  included, and a name that is no identifier is a string,
+  `{ "content-type": any }`. The properties are tested in the order they are
+  written, after the class. Each is read once, and none is read once one has
+  failed.
+
+The **type** of a property is one of the following, or a union of them joined
+by `|`, which a property that is of any of its members passes:
+
+| Type | Test |
+|---|---|
+| `name: any`, `name: unknown` | `"name" in value`: the property is there, whatever it holds |
+| `name: "text"`, `name: 1.5`, `name: true`, `name: null` | `value.name === "text"`, and so on: a string, a number, `true`, `false` or `null` |
+
+`any` and `unknown` are not members of a union, of which they would be the
+whole.
+
+What TypeScript has beyond this is an error: any other type of a property,
+such as `string`, an array or a class, an object type or a tuple as the type
+of a property, `readonly`, a property that may be absent (`name?: type`),
+parentheses, and any intersection but that of a class and an object type. A
+property that the value doesn't have is `undefined`, which is equal to no
+literal here.
 
 An alternative whose class isn't defined where the code runs is false, and so
 is one where reading a property throws, as a getter or a proxy may: the
 others are still tried.
 
-A path alone is a Rust function, so a class alone has empty brackets:
-`is_type_of = DOMException[]`. In all, a value that starts with a bracket, and
-one made of dotted paths, brackets and `|` that has a bracket or a `|`, is a
-test in JS. Anything else is a Rust expression, which parentheses always
-make of one that would read as a test.
+A path alone is a Rust function, so a class alone has an object type with no
+property beside it: `is_type_of = DOMException & {}`. In all, a value made of
+dotted paths and object types, joined by `|` and by the `&` of a class and its
+object type, is a test in JS if it has an object type or a `|`. Braces are an
+object type where they are empty or start with a property and its `:`.
+Anything else is a Rust expression, as a block `{ check }` and a closure are.
 
 With a test of its own, a type can be a variant of a dynamic union ahead of
 the type it extends:

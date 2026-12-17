@@ -36,12 +36,12 @@
   [#5446](https://github.com/wasm-bindgen/wasm-bindgen/pull/5446)
 
 * `#[wasm_bindgen(is_type_of = ...)]` on an imported type also takes a test
-  of the value that runs as one call into JS, for a type JS has no class for:
-  the properties it has, the literals they are equal to, optionally a class it
-  is an instance of, and alternatives of these, as in
-  `is_type_of = [body, bodyUsed]`,
-  `is_type_of = DOMException[name = "AbortError"]` and
-  `is_type_of = [kind = "fail"] | [kind = "fatal", code = 1]`. Being the
+  of the value that runs as one call into JS, for a type JS has no class for.
+  It is written as a TypeScript type: an object type whose properties are
+  `any` or literals, optionally a class the value is an instance of, and
+  alternatives of these, as in `is_type_of = { body: any, bodyUsed: any }`,
+  `is_type_of = DOMException & { name: "AbortError" }` and
+  `is_type_of = { kind: "fail" } | { kind: "fatal", code: 1 | 2 }`. Being the
   type's `JsCast::is_type_of`, it is how `dyn_into`, `dyn_ref` and the
   variants of a dynamic union tell such a type from others.
   [#5532](https://github.com/wasm-bindgen/wasm-bindgen/pull/5532)
