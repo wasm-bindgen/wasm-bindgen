@@ -123,6 +123,36 @@ macro_rules! shared_api {
             name: &'a str,
             instanceof_shim: &'a str,
             vendor_prefixes: Vec<&'a str>,
+            is_type_of: Option<TypeTest<'a>>,
+        }
+
+        // An `is_type_of` of an imported type that is a test in JS, which
+        // passes when any alternative does.
+        struct TypeTest<'a> {
+            shim: &'a str,
+            alternatives: Vec<TypeTestAlternative<'a>>,
+        }
+
+        // `value instanceof <class>` where a class is given and "a non-null
+        // object" otherwise, then every property in order.
+        struct TypeTestAlternative<'a> {
+            class: Option<Vec<&'a str>>,
+            properties: Vec<TypeTestProperty<'a>>,
+        }
+
+        // `"<name>" in value` with no value, `value.<name> === <value>` with
+        // one.
+        struct TypeTestProperty<'a> {
+            name: &'a str,
+            value: Option<TypeTestValue<'a>>,
+        }
+
+        enum TypeTestValue<'a> {
+            String(&'a str),
+            // A finite number as Rust formats an `f64`.
+            Number(&'a str),
+            Bool(bool),
+            Null,
         }
 
         struct StringEnum<'a> {

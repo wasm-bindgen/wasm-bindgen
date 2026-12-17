@@ -421,6 +421,39 @@ fn shared_import_type<'a>(i: &'a ast::ImportType, intern: &'a Interner) -> Impor
         name: &i.js_name,
         instanceof_shim: &i.instanceof_shim,
         vendor_prefixes: i.vendor_prefixes.iter().map(|x| intern.intern(x)).collect(),
+        is_type_of: match &i.is_type_of {
+            Some(ast::IsTypeOf::Test(test)) => Some(TypeTest {
+                shim: &i.is_type_of_shim,
+                alternatives: test
+                    .alternatives
+                    .iter()
+                    .map(shared_type_test_alternative)
+                    .collect(),
+            }),
+            Some(ast::IsTypeOf::Expr(_)) | None => None,
+        },
+    }
+}
+
+fn shared_type_test_alternative(i: &ast::TypeTestAlternative) -> TypeTestAlternative<'_> {
+    TypeTestAlternative {
+        class: i
+            .class
+            .as_ref()
+            .map(|path| path.iter().map(|s| &**s).collect()),
+        properties: i
+            .properties
+            .iter()
+            .map(|property| TypeTestProperty {
+                name: &property.name,
+                value: property.value.as_ref().map(|value| match value {
+                    ast::TypeTestValue::String(s) => TypeTestValue::String(s),
+                    ast::TypeTestValue::Number(n) => TypeTestValue::Number(n),
+                    ast::TypeTestValue::Bool(b) => TypeTestValue::Bool(*b),
+                    ast::TypeTestValue::Null => TypeTestValue::Null,
+                }),
+            })
+            .collect(),
     }
 }
 
