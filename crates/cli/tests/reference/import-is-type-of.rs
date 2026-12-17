@@ -73,6 +73,25 @@ pub fn read(value: StoredUnion) -> bool {
     matches!(value, StoredUnion::StoredBody(_))
 }
 
+// A variant with a test of its own is read by it, in place of the test of
+// its type: one call into JS for each. A class it names is a global.
+#[wasm_bindgen]
+pub enum Sent {
+    #[wasm_bindgen(is_type_of = [role = "user", content: array] | [role = "system", content: array])]
+    Message(Message),
+    #[wasm_bindgen(is_type_of = Date[])]
+    Date(JsValue),
+    // A Rust function has no test in JS.
+    #[wasm_bindgen(is_type_of = JsValue::is_string)]
+    Text(JsValue),
+    Stored(StoredBody),
+}
+
+#[wasm_bindgen]
+pub fn read_sent(value: Sent) -> bool {
+    matches!(value, Sent::Message(_))
+}
+
 #[wasm_bindgen]
 pub fn test(value: &JsValue) -> u32 {
     value.has_type::<AbortError>() as u32

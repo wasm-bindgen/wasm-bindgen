@@ -59,6 +59,13 @@
   `is_type_of = [role = "user", content: array, sent: Date]`.
   [#PRNUM](https://github.com/wasm-bindgen/wasm-bindgen/pull/PRNUM)
 
+* `#[wasm_bindgen(is_type_of = ...)]` is also an attribute of a tuple variant
+  of a dynamic union, which is then read by that test in place of the test of
+  its type. It tells apart two types of a union whose own tests both pass, as
+  in `#[wasm_bindgen(is_type_of = [content: array])] Message(Message)` ahead
+  of `EasyMessage(EasyMessage)`.
+  [#PRNUM](https://github.com/wasm-bindgen/wasm-bindgen/pull/PRNUM)
+
 * `Vec<T>` and `Box<[T]>` cross for every `T` that crosses on its own, and
   `&[T]` as an imported function's argument for every `T` whose `&T` does,
   by the element's own `IntoWasmAbi` / `FromWasmAbi`. `Vec<Option<T>>`, `Vec<Nullable<T>>`,

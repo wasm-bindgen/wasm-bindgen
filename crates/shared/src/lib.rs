@@ -126,8 +126,8 @@ macro_rules! shared_api {
             is_type_of: Option<TypeTest<'a>>,
         }
 
-        // An `is_type_of` of an imported type that is a test in JS, which
-        // passes when any alternative does.
+        // An `is_type_of` that is a test in JS, of an imported type or of a
+        // variant of a dynamic union, which passes when any alternative does.
         struct TypeTest<'a> {
             shim: &'a str,
             alternatives: Vec<TypeTestAlternative<'a>>,
@@ -202,6 +202,8 @@ macro_rules! shared_api {
             name: &'a str,
             variant_literals: Vec<EnumLiteral<'a>>,
             variant_type_cnt: u32,
+            // The test of each variant that is read by one in JS of its own.
+            variant_tests: Vec<TypeTest<'a>>,
             comments: Vec<&'a str>,
             generate_typescript: bool,
             private: bool,

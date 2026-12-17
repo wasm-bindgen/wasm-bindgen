@@ -95,8 +95,29 @@ extern "C" {
     #[wasm_bindgen(is_type_of = [kind = "ok", content: string, after])]
     pub type Ordered;
 
+    // Two types that a message with any `content` passes the test of.
+    #[wasm_bindgen(is_type_of = [role, content])]
+    pub type ItemMessage;
+    #[wasm_bindgen(method, getter)]
+    fn content(this: &ItemMessage) -> js_sys::Array;
+
+    #[wasm_bindgen(is_type_of = [role, content])]
+    pub type EasyMessage;
+    #[wasm_bindgen(method, getter)]
+    fn content(this: &EasyMessage) -> JsValue;
+
     fn type_test_value(name: &str) -> JsValue;
     fn type_test_reads() -> Vec<String>;
+    fn type_test_send_item(name: &str) -> SendItem;
+    fn type_test_send_item_option(name: &str) -> Option<SendItem>;
+    async fn type_test_send_item_async(name: &str) -> SendItem;
+    #[wasm_bindgen(catch)]
+    async fn type_test_send_item_caught(name: &str) -> Result<SendItem, JsValue>;
+    fn type_test_send_item_export(name: &str) -> String;
+    fn type_test_send_item_option_export(name: &str) -> Option<String>;
+    fn type_test_send_items(names: Vec<String>) -> Vec<SendItem>;
+    fn type_test_send_items_export(names: Vec<String>) -> Vec<String>;
+    fn type_test_tested(name: &str) -> Tested;
     fn type_test_stored(name: &str) -> StoredUnion;
     fn type_test_outcome(name: &str) -> Outcome;
     fn type_test_figure(name: &str) -> Figure;
@@ -147,6 +168,76 @@ pub enum Figure {
     Square(Square),
     Triangle(Triangle),
     Sided(Sided),
+    Other(JsValue),
+}
+
+// A variant with a test of its own is read by it, and not by the test of its
+// type, which here both types pass.
+#[wasm_bindgen(private)]
+pub enum SendItem {
+    #[wasm_bindgen(
+        is_type_of = [role = "user", content: array] | [role = "system", content: array]
+    )]
+    Message(ItemMessage),
+    Easy(EasyMessage),
+}
+
+impl SendItem {
+    fn variant(&self) -> &'static str {
+        match self {
+            SendItem::Message(message) => {
+                assert!(message.content().is_array());
+                "Message"
+            }
+            SendItem::Easy(_) => "Easy",
+        }
+    }
+}
+
+#[wasm_bindgen]
+pub fn type_test_send_item_variant(item: SendItem) -> String {
+    item.variant().to_string()
+}
+
+#[wasm_bindgen]
+pub fn type_test_send_item_option_variant(item: Option<SendItem>) -> Option<String> {
+    item.map(|item| item.variant().to_string())
+}
+
+#[wasm_bindgen]
+pub fn type_test_send_item_variants(items: Vec<SendItem>) -> Vec<String> {
+    items
+        .iter()
+        .map(|item| item.variant().to_string())
+        .collect()
+}
+
+// A union read as a variant of another.
+#[wasm_bindgen(private)]
+pub enum Sent {
+    Item(SendItem),
+    Count(f64),
+}
+
+// The test of a variant is in place of that of its type, which a value read
+// as the variant need not pass. A variant without one is read as ever, and
+// so is the last under `fallback`.
+#[wasm_bindgen(private, fallback)]
+pub enum Tested {
+    Loading = "loading",
+    #[wasm_bindgen(is_type_of = [kind = "square"])]
+    Square(Shape),
+    // A class of a variant's test is a global.
+    #[wasm_bindgen(is_type_of = Error[name: string, code: number])]
+    Coded(js_sys::Error),
+    #[wasm_bindgen(is_type_of = TypeNotDefined[] | [content: TypeNotDefined] | [content: bigint])]
+    BigInt(JsValue),
+    // A Rust function, as on a type.
+    #[wasm_bindgen(is_type_of = JsValue::is_string)]
+    Text(JsValue),
+    #[wasm_bindgen(is_type_of = |value| value.as_f64().is_some_and(|n| n > 0.0))]
+    Positive(js_sys::Number),
+    Done(Done),
     Other(JsValue),
 }
 
@@ -433,4 +524,151 @@ fn dynamic_union() {
     assert!(matches!(type_test_figure("polygon"), Figure::Sided(_)));
     assert!(matches!(type_test_figure("circle"), Figure::Other(_)));
     assert!(matches!(type_test_figure("null"), Figure::Other(_)));
+}
+
+/// The variant of [`SendItem`] that each of these values is.
+const SEND_ITEMS: [(&str, &str); 6] = [
+    ("messageUser", "Message"),
+    ("messageSystem", "Message"),
+    ("easyUser", "Easy"),
+    // A role that no alternative of the variant's test has.
+    ("easyAssistant", "Easy"),
+    // A `content` that is no array, and one whose read throws.
+    ("easyArrayLike", "Easy"),
+    ("easyThrows", "Easy"),
+];
+
+#[wasm_bindgen_test]
+fn variant_test() {
+    for (name, variant) in SEND_ITEMS {
+        // As what an import returns and as the argument of an export.
+        assert_eq!(type_test_send_item(name).variant(), variant, "{name}");
+        assert_eq!(type_test_send_item_export(name), variant, "{name}");
+    }
+    // Both types pass their own test of either value.
+    for name in ["messageUser", "easyUser"] {
+        assert!(has_type::<ItemMessage>(name));
+        assert!(has_type::<EasyMessage>(name));
+    }
+}
+
+#[wasm_bindgen_test]
+fn variant_test_option() {
+    for (name, variant) in SEND_ITEMS {
+        let item = type_test_send_item_option(name);
+        assert_eq!(item.map(|item| item.variant()), Some(variant), "{name}");
+        assert_eq!(
+            type_test_send_item_option_export(name).as_deref(),
+            Some(variant),
+            "{name}"
+        );
+    }
+    assert!(type_test_send_item_option("undefined").is_none());
+    assert_eq!(type_test_send_item_option_export("undefined"), None);
+}
+
+// Each element of a vector that crosses is read as a value on its own is.
+#[wasm_bindgen_test]
+fn variant_test_vec() {
+    let names: Vec<_> = SEND_ITEMS
+        .iter()
+        .map(|(name, _)| name.to_string())
+        .collect();
+    let variants: Vec<_> = SEND_ITEMS.iter().map(|(_, variant)| *variant).collect();
+
+    let items = type_test_send_items(names.clone());
+    let read: Vec<_> = items.iter().map(|item| item.variant()).collect();
+    assert_eq!(read, variants);
+    assert_eq!(type_test_send_items_export(names), variants);
+}
+
+#[wasm_bindgen_test]
+async fn variant_test_async() {
+    for (name, variant) in SEND_ITEMS {
+        let item = type_test_send_item_async(name).await;
+        assert_eq!(item.variant(), variant, "{name}");
+        let item = type_test_send_item_caught(name).await.unwrap();
+        assert_eq!(item.variant(), variant, "{name}");
+    }
+}
+
+#[wasm_bindgen_test]
+fn variant_test_try_from_js_value() {
+    for (name, variant) in SEND_ITEMS {
+        let value = type_test_value(name);
+        let item = SendItem::try_from_js_value_ref(&value).unwrap();
+        assert_eq!(item.variant(), variant, "{name}");
+        let item = SendItem::try_from_js_value(value.clone()).unwrap();
+        assert_eq!(item.variant(), variant, "{name}");
+
+        // As a variant of another union, an element and an optional value.
+        match Sent::try_from_js_value(value.clone()) {
+            Ok(Sent::Item(item)) => assert_eq!(item.variant(), variant, "{name}"),
+            _ => panic!("{name} is no item"),
+        }
+        let items = js_sys::Array::of2(&value, &value);
+        let items = Vec::<SendItem>::try_from_js_value(items.into()).unwrap();
+        assert_eq!(items.len(), 2);
+        assert!(items.iter().all(|item| item.variant() == variant), "{name}");
+        let item = Option::<SendItem>::try_from_js_value(value).unwrap();
+        assert_eq!(item.map(|item| item.variant()), Some(variant), "{name}");
+    }
+
+    // What passes neither the test of the one variant nor the type of the
+    // other is no value of the union.
+    for name in ["empty", "ok", "string", "null"] {
+        assert!(
+            SendItem::try_from_js_value(type_test_value(name)).is_err(),
+            "{name}"
+        );
+    }
+    assert!(matches!(
+        Sent::try_from_js_value(type_test_value("number")),
+        Ok(Sent::Count(1.0))
+    ));
+}
+
+#[wasm_bindgen_test]
+fn variant_test_in_place_of_type() {
+    let tested = |name: &str| {
+        let value = type_test_value(name);
+        let tested = type_test_tested(name);
+        // Read either way, a value is the one variant.
+        let tried = Tested::try_from_js_value(value).ok().unwrap();
+        assert_eq!(
+            core::mem::discriminant(&tested),
+            core::mem::discriminant(&tried),
+            "{name}"
+        );
+        tested
+    };
+
+    assert!(matches!(tested("loading"), Tested::Loading));
+    // No `Shape`, which the test of the variant doesn't ask for.
+    match tested("squareKind") {
+        Tested::Square(square) => {
+            assert!(!square.has_type::<Shape>());
+            assert_eq!(square.sides(), 4);
+        }
+        _ => panic!("no square"),
+    }
+    // A `Shape`, which the test of the variant doesn't pass.
+    assert!(matches!(tested("square"), Tested::Other(_)));
+
+    assert!(matches!(tested("coded"), Tested::Coded(error) if error.message() == "coded"));
+    assert!(matches!(tested("error"), Tested::Other(_)));
+    assert!(matches!(tested("codedLike"), Tested::Other(_)));
+
+    assert!(matches!(tested("contentBigInt"), Tested::BigInt(_)));
+    assert!(matches!(tested("contentNumber"), Tested::Other(_)));
+
+    assert!(matches!(tested("string"), Tested::Text(text) if text == "body"));
+    assert!(matches!(tested("number"), Tested::Positive(n) if n == 1));
+    assert!(matches!(tested("negative"), Tested::Other(_)));
+
+    // A variant with no test of its own, and the last, which takes the rest.
+    assert!(matches!(tested("ok"), Tested::Done(_)));
+    assert!(matches!(tested("fail"), Tested::Other(_)));
+    assert!(matches!(tested("throwingProxy"), Tested::Other(_)));
+    assert!(matches!(tested("null"), Tested::Other(_)));
 }

@@ -1,3 +1,5 @@
+const wasm = require('wasm-bindgen-test.js');
+
 class Shape {
   constructor(sides) {
     this.sides = sides;
@@ -39,6 +41,7 @@ const values = {
   null: () => null,
   undefined: () => undefined,
   number: () => 1,
+  negative: () => -1,
   string: () => 'body',
   function: () => Object.assign(() => {}, { kind: 'ok', body: 1, bodyUsed: 1 }),
   empty: () => ({}),
@@ -105,6 +108,18 @@ const values = {
   mixedUserContentType: () => ({ role: 'user', content: [], id: 1, 'content-type': 1, type: new Circle() }),
   mixedUserType: () => ({ role: 'user', content: [], id: 1, 'content-type': 'text', type: new Shape(1) }),
 
+  messageUser: () => ({ role: 'user', content: [] }),
+  messageSystem: () => ({ role: 'system', content: ['text'] }),
+  easyUser: () => ({ role: 'user', content: 'hi' }),
+  easyAssistant: () => ({ role: 'assistant', content: [] }),
+  easyArrayLike: () => ({ role: 'user', content: { length: 0 } }),
+  easyThrows: () => ({ role: 'user', get content() { throw new Error('getter'); } }),
+
+  loading: () => 'loading',
+  squareKind: () => ({ kind: 'square', sides: 4 }),
+  coded: () => Object.assign(new Error('coded'), { code: 1 }),
+  codedLike: () => ({ name: 'Error', code: 1 }),
+
   ordered: () => ordered('ok', 'hi', true),
   orderedKind: () => ordered('fail', 'hi', true),
   orderedContent: () => ordered('ok', 1, true),
@@ -125,6 +140,15 @@ exports.shapes = { Polygon, nested: { Polygon } };
 
 exports.type_test_value = name => values[name]();
 exports.type_test_reads = () => reads.splice(0);
+exports.type_test_send_item = name => values[name]();
+exports.type_test_send_item_option = name => values[name]();
+exports.type_test_send_item_async = async name => values[name]();
+exports.type_test_send_item_caught = async name => values[name]();
+exports.type_test_send_item_export = name => wasm.type_test_send_item_variant(values[name]());
+exports.type_test_send_item_option_export = name => wasm.type_test_send_item_option_variant(values[name]());
+exports.type_test_send_items = names => names.map(name => values[name]());
+exports.type_test_send_items_export = names => wasm.type_test_send_item_variants(names.map(name => values[name]()));
+exports.type_test_tested = name => values[name]();
 exports.type_test_stored = name => values[name]();
 exports.type_test_outcome = name => values[name]();
 exports.type_test_figure = name => values[name]();

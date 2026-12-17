@@ -408,7 +408,7 @@ pub enum EnumLiteral {
     Number(String),
 }
 
-/// The `is_type_of` of an imported type
+/// The `is_type_of` of an imported type, or of a variant of a dynamic union
 #[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
 #[derive(Clone)]
 pub enum IsTypeOf {
@@ -538,6 +538,11 @@ pub struct DynamicUnion {
     pub variant_values: Vec<EnumLiteral>,
     /// The field types for each variant (empty for known string variants, one element for fallback variant)
     pub variant_fields: Vec<Vec<syn::Type>>,
+    /// The test each variant is read by in place of that of its type, if it
+    /// has one
+    pub variant_is_type_of: Vec<Option<IsTypeOf>>,
+    /// The name of the shim of each variant's is_type_of that is a test in JS
+    pub variant_is_type_of_shims: Vec<String>,
     /// The doc comments on this enum, if any
     pub comments: Vec<String>,
     /// Attributes to apply to the Rust enum
