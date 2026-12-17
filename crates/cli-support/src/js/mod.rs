@@ -9,7 +9,8 @@ use crate::wit::{
     AuxReceiverKind, AuxStringEnum, AuxValue,
 };
 use crate::wit::{AdapterKind, Instruction, InstructionData};
-use crate::wit::{AuxEnum, AuxExport, AuxExportKind, AuxImport, AuxStruct, AuxTypeTestValue};
+use crate::wit::{AuxEnum, AuxExport, AuxExportKind, AuxImport, AuxStruct};
+use crate::wit::{AuxTypeTestKind, AuxTypeTestPredicate, AuxTypeTestValue};
 use crate::wit::{JsImport, JsImportName, NonstandardWitSection, StaticSlot, WasmBindgenAux};
 use crate::{
     Bindgen, EncodeInto, OutputMode, INITIAL_HEAP_OFFSET, INITIAL_HEAP_VALUES, PLACEHOLDER_MODULE,
@@ -5479,9 +5480,17 @@ if (require('worker_threads').isMainThread) {{
         for import in self.aux.import_map.values() {
             let js = match import {
                 AuxImport::TypeTest(alternatives) => {
-                    for class in alternatives.iter().filter_map(|a| a.class.as_ref()) {
-                        if let JsImportName::Global { .. } = class.name {
-                            self.import_name(class)?;
+                    for alternative in alternatives {
+                        let kinds = alternative.properties.iter().filter_map(|p| match &p.1 {
+                            AuxTypeTestPredicate::Kind(AuxTypeTestKind::Class(class)) => {
+                                Some(class)
+                            }
+                            _ => None,
+                        });
+                        for class in alternative.class.iter().chain(kinds) {
+                            if let JsImportName::Global { .. } = class.name {
+                                self.import_name(class)?;
+                            }
                         }
                     }
                     continue;
@@ -6303,23 +6312,37 @@ if (require('worker_threads').isMainThread) {{
                         Some(class) => format!("{value} instanceof {}", self.import_name(class)?),
                         None => format!("typeof {value} === 'object' && {value} !== null"),
                     };
-                    for (name, literal) in &alternative.properties {
+                    for (name, property) in &alternative.properties {
                         let key = js_string_literal(name);
-                        test.push_str(" && ");
-                        let literal = match literal {
-                            None => {
-                                write!(test, "{key} in {value}").unwrap();
-                                continue;
-                            }
-                            Some(AuxTypeTestValue::String(s)) => js_string_literal(s),
-                            Some(AuxTypeTestValue::Number(n)) => n.to_string(),
-                            Some(AuxTypeTestValue::Bool(b)) => b.to_string(),
-                            Some(AuxTypeTestValue::Null) => "null".to_string(),
-                        };
-                        if is_valid_ident(name) {
-                            write!(test, "{value}.{name} === {literal}").unwrap();
+                        let read = if is_valid_ident(name) {
+                            format!("{value}.{name}")
                         } else {
-                            write!(test, "{value}[{key}] === {literal}").unwrap();
+                            format!("{value}[{key}]")
+                        };
+                        test.push_str(" && ");
+                        match property {
+                            AuxTypeTestPredicate::Present => {
+                                write!(test, "{key} in {value}").unwrap();
+                            }
+                            AuxTypeTestPredicate::Equal(literal) => {
+                                let literal = match literal {
+                                    AuxTypeTestValue::String(s) => js_string_literal(s),
+                                    AuxTypeTestValue::Number(n) => n.to_string(),
+                                    AuxTypeTestValue::Bool(b) => b.to_string(),
+                                    AuxTypeTestValue::Null => "null".to_string(),
+                                };
+                                write!(test, "{read} === {literal}").unwrap();
+                            }
+                            AuxTypeTestPredicate::Kind(AuxTypeTestKind::TypeOf(kind)) => {
+                                write!(test, "typeof {read} === '{kind}'").unwrap();
+                            }
+                            AuxTypeTestPredicate::Kind(AuxTypeTestKind::Array) => {
+                                write!(test, "Array.isArray({read})").unwrap();
+                            }
+                            AuxTypeTestPredicate::Kind(AuxTypeTestKind::Class(class)) => {
+                                let class = self.import_name(class)?;
+                                write!(test, "{read} instanceof {class}").unwrap();
+                            }
                         }
                     }
                     // A class that isn't defined and a property whose read

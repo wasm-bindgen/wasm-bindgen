@@ -637,31 +637,10 @@ fn parse_type_test(input: ParseStream) -> SynResult<ast::TypeTest> {
 fn parse_type_test_alternative(input: ParseStream) -> SynResult<ast::TypeTestAlternative> {
     let mut class = None;
     if !input.peek(syn::token::Bracket) {
-        let mut path = Vec::new();
-        loop {
-            let ident = input
-                .step(|cursor| cursor.ident().ok_or_else(|| cursor.error("")))
-                .map_err(|e| {
-                    syn::Error::new(
-                        e.span(),
-                        if path.is_empty() {
-                            "expected a JS class, or properties in brackets"
-                        } else {
-                            "expected an identifier"
-                        },
-                    )
-                })?;
-            let name = ident.unraw().to_string();
-            if path.is_empty() && is_non_value_js_keyword(&name) && name != "default" {
-                let msg = format!("a class cannot start with the JS keyword `{name}`");
-                return Err(syn::Error::new(ident.span(), msg));
-            }
-            path.push(name);
-            if input.parse::<Token![.]>().is_err() {
-                break;
-            }
-        }
-        class = Some(path);
+        class = Some(parse_type_test_class(
+            input,
+            "expected a JS class, or properties in brackets",
+        )?);
     }
 
     let mut properties = Vec::new();
@@ -675,8 +654,38 @@ fn parse_type_test_alternative(input: ParseStream) -> SynResult<ast::TypeTestAlt
     Ok(ast::TypeTestAlternative { class, properties })
 }
 
+/// Parses the path of a JS class, `Foo` or `a.b.Foo`, where `expected` is
+/// the error of there being none.
+fn parse_type_test_class(input: ParseStream, expected: &str) -> SynResult<Vec<String>> {
+    let mut path = Vec::new();
+    loop {
+        let ident = input
+            .step(|cursor| cursor.ident().ok_or_else(|| cursor.error("")))
+            .map_err(|e| {
+                syn::Error::new(
+                    e.span(),
+                    if path.is_empty() {
+                        expected
+                    } else {
+                        "expected an identifier"
+                    },
+                )
+            })?;
+        let name = ident.unraw().to_string();
+        if path.is_empty() && is_non_value_js_keyword(&name) && name != "default" {
+            let msg = format!("a class cannot start with the JS keyword `{name}`");
+            return Err(syn::Error::new(ident.span(), msg));
+        }
+        path.push(name);
+        if input.parse::<Token![.]>().is_err() {
+            break;
+        }
+    }
+    Ok(path)
+}
+
 fn parse_type_test_property(input: ParseStream) -> SynResult<ast::TypeTestProperty> {
-    const EXPECTED: &str = "expected a property, `name` or `name = literal`";
+    const EXPECTED: &str = "expected a property, `name`, `name = literal` or `name: kind`";
 
     let name = match input.parse::<syn::LitStr>() {
         Ok(str) => str.value(),
@@ -687,15 +696,54 @@ fn parse_type_test_property(input: ParseStream) -> SynResult<ast::TypeTestProper
             .unraw()
             .to_string(),
     };
-    let value = if input.peek(Token![=]) && !input.peek(Token![==]) {
+    let test = if input.peek(Token![=]) && !input.peek(Token![==]) {
         input.parse::<Token![=]>()?;
-        Some(parse_type_test_value(input)?)
+        ast::TypeTestPredicate::Equal(parse_type_test_value(input)?)
+    } else if input.peek(Token![:]) && !input.peek(Token![::]) {
+        input.parse::<Token![:]>()?;
+        ast::TypeTestPredicate::Kind(parse_type_test_kind(input)?)
     } else if input.is_empty() || input.peek(Token![,]) {
-        None
+        ast::TypeTestPredicate::Present
     } else {
         return Err(input.error(EXPECTED));
     };
-    Ok(ast::TypeTestProperty { name, value })
+    Ok(ast::TypeTestProperty { name, test })
+}
+
+/// Parses the kind of value a property holds: one of the words for what JS
+/// has no class for, and otherwise the path of a class.
+fn parse_type_test_kind(input: ParseStream) -> SynResult<ast::TypeTestKind> {
+    const EXPECTED: &str =
+        "expected a kind of value: `string`, `number`, `boolean`, `bigint`, `array` or a JS class";
+
+    let span = input.span();
+    let ahead = input.fork();
+    if let Ok(AnyIdent(ident)) = ahead.parse() {
+        // To Rust these are identifiers as any other, and to JS no class.
+        if ident == "true" || ident == "false" || ident == "null" {
+            return Err(syn::Error::new(span, EXPECTED));
+        }
+        // What else `typeof` tells is no kind, and is kept from being read
+        // as a class so that it can become one.
+        let word = ident.unraw().to_string();
+        let reserved = ["object", "function", "symbol", "undefined"];
+        if reserved.contains(&&*word) && !ahead.peek(Token![.]) {
+            let msg = format!(
+                "`{word}` is not a kind that `is_type_of` can test; \
+                 write `globalThis.{word}` for a class of that name"
+            );
+            return Err(syn::Error::new(span, msg));
+        }
+    }
+    let class = parse_type_test_class(input, EXPECTED)?;
+    Ok(match class.as_slice() {
+        [kind] if kind == "string" => ast::TypeTestKind::String,
+        [kind] if kind == "number" => ast::TypeTestKind::Number,
+        [kind] if kind == "boolean" => ast::TypeTestKind::Boolean,
+        [kind] if kind == "bigint" => ast::TypeTestKind::BigInt,
+        [kind] if kind == "array" => ast::TypeTestKind::Array,
+        _ => ast::TypeTestKind::Class(class),
+    })
 }
 
 fn parse_type_test_value(input: ParseStream) -> SynResult<ast::TypeTestValue> {
@@ -4245,6 +4293,15 @@ mod tests {
                 quote! { a.b.C | [d] | E[f = 1.5, "g-h" = null, r#type = true] },
                 3,
             ),
+            // The kind of a property is within the brackets, which are a
+            // test whatever is in them.
+            (quote! { [content: string] }, 1),
+            (quote! { [role = "user", content: array, id] }, 1),
+            (
+                quote! { Msg[at: Temporal.Instant, "content-type": string,] },
+                1,
+            ),
+            (quote! { [a: number] | [a: bigint] | B[a: boolean] }, 3),
         ] {
             assert_eq!(
                 type_test_alternatives(test.clone()),
@@ -4252,6 +4309,63 @@ mod tests {
                 "`{test}`"
             );
         }
+    }
+
+    #[test]
+    fn is_type_of_kinds() {
+        use super::{ast, BindgenAttr, BindgenAttrs};
+        use quote::quote;
+
+        let attrs: BindgenAttrs = syn::parse2(quote! {
+            is_type_of = [
+                a: string, b: number, c: boolean, d: bigint, e: array,
+                f: String, g: string.h, i: self.Array, r#j: r#number, "k-l": Object,
+                m: object.n, o: globalThis.symbol, p: Function,
+            ]
+        })
+        .unwrap();
+        let BindgenAttr::IsTypeOf(_, ast::IsTypeOf::Test(test)) = &attrs.attrs[0].1 else {
+            panic!("no test");
+        };
+        let kinds: Vec<_> = test.alternatives[0]
+            .properties
+            .iter()
+            .map(|property| {
+                let kind = match &property.test {
+                    ast::TypeTestPredicate::Kind(kind) => match kind {
+                        ast::TypeTestKind::String => "a string".to_string(),
+                        ast::TypeTestKind::Number => "a number".to_string(),
+                        ast::TypeTestKind::Boolean => "a boolean".to_string(),
+                        ast::TypeTestKind::BigInt => "a bigint".to_string(),
+                        ast::TypeTestKind::Array => "an array".to_string(),
+                        ast::TypeTestKind::Class(path) => path.join("."),
+                    },
+                    _ => panic!("no kind of `{}`", property.name),
+                };
+                (&*property.name, kind)
+            })
+            .collect();
+        let kinds: Vec<_> = kinds.iter().map(|(name, kind)| (*name, &**kind)).collect();
+        assert_eq!(
+            kinds,
+            [
+                ("a", "a string"),
+                ("b", "a number"),
+                ("c", "a boolean"),
+                ("d", "a bigint"),
+                ("e", "an array"),
+                // A word for a kind is that word alone, as it is written.
+                ("f", "String"),
+                ("g", "string.h"),
+                ("i", "self.Array"),
+                ("j", "a number"),
+                ("k-l", "Object"),
+                // A word that is kept from being a class is one in a path.
+                ("m", "object.n"),
+                ("o", "globalThis.symbol"),
+                ("p", "Function"),
+            ]
+        );
     }
 
     /// Return the namespace for each parsed import.

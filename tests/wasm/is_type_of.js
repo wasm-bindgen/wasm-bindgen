@@ -19,6 +19,22 @@ class Halted extends Error {
   }
 }
 
+// The properties that a test has read of a value made by `ordered`.
+let reads = [];
+
+// A value whose `kind`, `content` and `after` are those given, where `after`
+// is a property only if it is given, and which records what is read of it.
+const ordered = (kind, content, after) => new Proxy({}, {
+  has(_, name) {
+    reads.push(name);
+    return after;
+  },
+  get(_, name) {
+    reads.push(name);
+    return { kind, content }[name];
+  },
+});
+
 const values = {
   null: () => null,
   undefined: () => undefined,
@@ -61,6 +77,39 @@ const values = {
   halted: () => new Halted('Halted'),
   haltedOther: () => new Halted('Other'),
 
+  contentString: () => ({ content: 'hi' }),
+  contentNumber: () => ({ content: 1 }),
+  contentBoolean: () => ({ content: false }),
+  contentBigInt: () => ({ content: 1n }),
+  contentArray: () => ({ content: [] }),
+  contentShape: () => ({ content: new Shape(3) }),
+  contentPolygon: () => ({ content: new Polygon(3) }),
+  contentDate: () => ({ content: new Date(0) }),
+  contentNull: () => ({ content: null }),
+  contentUndefined: () => ({ content: undefined }),
+  contentObject: () => ({ content: {} }),
+  contentStringObject: () => ({ content: new String('hi') }),
+  contentArrayLike: () => ({ content: { length: 0 } }),
+  contentFunction: () => ({ content: () => {} }),
+  contentThrows: () => ({ get content() { throw new Error('getter'); } }),
+
+  mixedSquare: () => Object.assign(new Shape(4), { tags: [], label: undefined }),
+  mixedSquareSides: () => Object.assign(new Shape(3), { tags: [], label: undefined }),
+  mixedSquareTags: () => Object.assign(new Shape(4), { tags: 'a', label: undefined }),
+  mixedSquareLabel: () => Object.assign(new Shape(4), { tags: [] }),
+  mixedSquareLike: () => ({ sides: 4, tags: [], label: undefined }),
+  mixedUser: () => ({ role: 'user', content: [], id: 1, 'content-type': 'text', type: new Circle() }),
+  mixedUserRole: () => ({ role: 'system', content: [], id: 1, 'content-type': 'text', type: new Circle() }),
+  mixedUserContent: () => ({ role: 'user', content: 'hi', id: 1, 'content-type': 'text', type: new Circle() }),
+  mixedUserId: () => ({ role: 'user', content: [], 'content-type': 'text', type: new Circle() }),
+  mixedUserContentType: () => ({ role: 'user', content: [], id: 1, 'content-type': 1, type: new Circle() }),
+  mixedUserType: () => ({ role: 'user', content: [], id: 1, 'content-type': 'text', type: new Shape(1) }),
+
+  ordered: () => ordered('ok', 'hi', true),
+  orderedKind: () => ordered('fail', 'hi', true),
+  orderedContent: () => ordered('ok', 1, true),
+  orderedAfter: () => ordered('ok', 'hi', false),
+
   throwingGetter: () => ({ get kind() { throw new Error('getter'); } }),
   throwingProxy: () => new Proxy({}, {
     has() { throw new Error('has'); },
@@ -75,6 +124,7 @@ exports.Halted = Halted;
 exports.shapes = { Polygon, nested: { Polygon } };
 
 exports.type_test_value = name => values[name]();
+exports.type_test_reads = () => reads.splice(0);
 exports.type_test_stored = name => values[name]();
 exports.type_test_outcome = name => values[name]();
 exports.type_test_figure = name => values[name]();

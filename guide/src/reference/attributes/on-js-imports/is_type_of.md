@@ -49,6 +49,10 @@ extern "C" {
     // Either alternative.
     #[wasm_bindgen(is_type_of = [kind = "fail"] | [kind = "fatal", code = 1])]
     type Failure;
+
+    // An object whose property holds a kind of value.
+    #[wasm_bindgen(is_type_of = [role = "user", content: array, sent: Date])]
+    type UserMessage;
 }
 ```
 
@@ -62,6 +66,8 @@ value instanceof DOMException && value.name === "AbortError"
 typeof value === 'object' && value !== null && value.kind === "fail"
 // and, if that is false,
 typeof value === 'object' && value !== null && value.kind === "fatal" && value.code === 1
+
+typeof value === 'object' && value !== null && value.role === "user" && Array.isArray(value.content) && value.sent instanceof Date
 ```
 
 The test is one or more alternatives joined by `|`, and a value that passes
@@ -74,15 +80,42 @@ brackets, or both:
   name is: in the `module` of its `extern` block, and otherwise as a global.
   Without a class, the value is any non-null object, as `JsValue::is_object`
   has it: a function is not one.
-* A **property** is `name`, which the value has (`"name" in value`), or
-  `name = literal`, which the value's property is strictly equal to
-  (`value.name === literal`). A literal is a string, a number, `true`, `false`
-  or `null`, and a name that is no identifier is a string:
-  `["content-type", "last-error" = null]`. The properties are tested in order.
+* A **property** is one of
+  * `name`, which the value has (`"name" in value`),
+  * `name = literal`, which the value's property is strictly equal to
+    (`value.name === literal`), where a literal is a string, a number, `true`,
+    `false` or `null`,
+  * `name: kind`, which the value's property holds a kind of value of, as
+    listed below.
 
-An alternative whose class isn't defined where the code runs is false, and so
-is one where reading a property throws, as a getter or a proxy may: the
-others are still tried.
+  A name that is no identifier is a string:
+  `["content-type": string, "last-error" = null]`. The properties are tested
+  in the order they are written, after the class, and none is read once one
+  has failed.
+
+The **kind** of value that a property holds is one of five words, or a class:
+
+| Kind | Test |
+|---|---|
+| `name: string` | `typeof value.name === 'string'` |
+| `name: number` | `typeof value.name === 'number'` |
+| `name: boolean` | `typeof value.name === 'boolean'` |
+| `name: bigint` | `typeof value.name === 'bigint'` |
+| `name: array` | `Array.isArray(value.name)` |
+| `name: Date`, `name: Temporal.Instant` | `value.name instanceof Date`, `value.name instanceof Temporal.Instant` |
+
+Any path but those five words is a class, which is written and found as the
+class of an alternative is. A class whose whole name is one of the words, such
+as a class `string`, is therefore not a kind that can be written, short of a
+path to it such as `globalThis.string`. The same holds of `object`,
+`function`, `symbol` and `undefined`, the rest of what `typeof` tells: alone,
+each is an error and not a class, so that it is free to become a kind. A
+property that the value doesn't have is of no kind.
+
+An alternative whose class isn't defined where the code runs is false,
+whether the class is its own or the kind of a property, and so is one where
+reading a property throws, as a getter or a proxy may: the others are still
+tried.
 
 A path alone is a Rust function, so a class alone has empty brackets:
 `is_type_of = DOMException[]`. In all, a value that starts with a bracket, and

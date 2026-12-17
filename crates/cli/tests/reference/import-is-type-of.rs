@@ -23,6 +23,17 @@ extern "C" {
     // A class by its path, and a class alone.
     #[wasm_bindgen(is_type_of = Temporal.Duration[sign = 1] | Date)]
     pub type Elapsed;
+
+    // The kind of value a property holds, among the other properties.
+    #[wasm_bindgen(is_type_of = [role = "user", content: array, id, "content-type": string])]
+    pub type Message;
+
+    // Every kind: the five words, and any other path as a global class.
+    #[wasm_bindgen(
+        is_type_of = [a: string, b: number, c: boolean, d: bigint, e: array]
+            | [f: Date, g: Temporal.Instant, h: String, i: globalThis.string]
+    )]
+    pub type Kinds;
 }
 
 #[wasm_bindgen(raw_module = "./shapes.js")]
@@ -34,6 +45,10 @@ extern "C" {
     // A class alone has empty brackets: a path alone is a Rust function.
     #[wasm_bindgen(is_type_of = shapes.Polygon[])]
     pub type Polygon;
+
+    // A kind that is a class of the block's module.
+    #[wasm_bindgen(is_type_of = [outline: Shape, inner: shapes.Polygon])]
+    pub type Outlined;
 }
 
 #[wasm_bindgen]
@@ -66,6 +81,9 @@ pub fn test(value: &JsValue) -> u32 {
         + value.has_type::<Elapsed>() as u32
         + value.has_type::<Square>() as u32
         + value.has_type::<Polygon>() as u32
+        + value.has_type::<Message>() as u32
+        + value.has_type::<Kinds>() as u32
+        + value.has_type::<Outlined>() as u32
         + value.has_type::<AnyObject>() as u32
         + value.has_type::<Key>() as u32
 }

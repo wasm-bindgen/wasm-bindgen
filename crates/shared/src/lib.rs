@@ -140,11 +140,32 @@ macro_rules! shared_api {
             properties: Vec<TypeTestProperty<'a>>,
         }
 
-        // `"<name>" in value` with no value, `value.<name> === <value>` with
-        // one.
+        // What an alternative tests of one property of a value.
         struct TypeTestProperty<'a> {
             name: &'a str,
-            value: Option<TypeTestValue<'a>>,
+            test: TypeTestPredicate<'a>,
+        }
+
+        enum TypeTestPredicate<'a> {
+            // `"<name>" in value`
+            Present,
+            // `value.<name> === <literal>`
+            Equal(TypeTestValue<'a>),
+            // The kind of value that `value.<name>` is.
+            Kind(TypeTestKind<'a>),
+        }
+
+        enum TypeTestKind<'a> {
+            // `typeof value.<name>` is the name of the kind.
+            String,
+            Number,
+            Boolean,
+            BigInt,
+            // `Array.isArray(value.<name>)`
+            Array,
+            // `value.<name> instanceof <class>`, the class found as that of
+            // an alternative is.
+            Class(Vec<&'a str>),
         }
 
         enum TypeTestValue<'a> {

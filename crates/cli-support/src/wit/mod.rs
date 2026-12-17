@@ -2085,37 +2085,61 @@ impl<'a> Context<'a> {
         module: &Option<ImportModule<'_>>,
         alternative: &decode::TypeTestAlternative<'_>,
     ) -> Result<AuxTypeTestAlternative, Error> {
-        // A class is written as its whole path, which is found as the name
-        // of the type itself is: in the module of its block, or as a global.
         let class = match alternative.class.as_deref() {
-            Some([namespace @ .., name]) => {
-                let namespace = (!namespace.is_empty())
-                    .then(|| namespace.iter().map(|s| s.to_string()).collect());
-                Some(self.determine_import(module, &namespace, name)?)
-            }
-            Some([]) => bail!("empty class path in the `is_type_of` of an imported type"),
+            Some(path) => Some(self.type_test_class(module, path)?),
             None => None,
         };
         let properties = alternative
             .properties
             .iter()
             .map(|property| {
-                let value = match &property.value {
-                    Some(decode::TypeTestValue::String(s)) => {
-                        Some(AuxTypeTestValue::String(s.to_string()))
+                let test = match &property.test {
+                    decode::TypeTestPredicate::Present => AuxTypeTestPredicate::Present,
+                    decode::TypeTestPredicate::Equal(value) => {
+                        AuxTypeTestPredicate::Equal(match value {
+                            decode::TypeTestValue::String(s) => {
+                                AuxTypeTestValue::String(s.to_string())
+                            }
+                            decode::TypeTestValue::Number(n) => match n.parse::<f64>() {
+                                Ok(n) if n.is_finite() => AuxTypeTestValue::Number(n),
+                                _ => bail!("invalid number `{n}` in an `is_type_of`"),
+                            },
+                            decode::TypeTestValue::Bool(b) => AuxTypeTestValue::Bool(*b),
+                            decode::TypeTestValue::Null => AuxTypeTestValue::Null,
+                        })
                     }
-                    Some(decode::TypeTestValue::Number(n)) => match n.parse::<f64>() {
-                        Ok(n) if n.is_finite() => Some(AuxTypeTestValue::Number(n)),
-                        _ => bail!("invalid number `{n}` in the `is_type_of` of an imported type"),
-                    },
-                    Some(decode::TypeTestValue::Bool(b)) => Some(AuxTypeTestValue::Bool(*b)),
-                    Some(decode::TypeTestValue::Null) => Some(AuxTypeTestValue::Null),
-                    None => None,
+                    decode::TypeTestPredicate::Kind(kind) => {
+                        AuxTypeTestPredicate::Kind(match kind {
+                            decode::TypeTestKind::String => AuxTypeTestKind::TypeOf("string"),
+                            decode::TypeTestKind::Number => AuxTypeTestKind::TypeOf("number"),
+                            decode::TypeTestKind::Boolean => AuxTypeTestKind::TypeOf("boolean"),
+                            decode::TypeTestKind::BigInt => AuxTypeTestKind::TypeOf("bigint"),
+                            decode::TypeTestKind::Array => AuxTypeTestKind::Array,
+                            decode::TypeTestKind::Class(path) => {
+                                AuxTypeTestKind::Class(self.type_test_class(module, path)?)
+                            }
+                        })
+                    }
                 };
-                Ok((property.name.to_string(), value))
+                Ok((property.name.to_string(), test))
             })
             .collect::<Result<_, Error>>()?;
         Ok(AuxTypeTestAlternative { class, properties })
+    }
+
+    /// The class a test names by its whole path, which is found as the name
+    /// of the type itself is: in the module of its block, or as a global.
+    fn type_test_class(
+        &self,
+        module: &Option<ImportModule<'_>>,
+        path: &[&str],
+    ) -> Result<JsImport, Error> {
+        let Some((name, namespace)) = path.split_last() else {
+            bail!("empty class path in an `is_type_of`");
+        };
+        let namespace =
+            (!namespace.is_empty()).then(|| namespace.iter().map(|s| s.to_string()).collect());
+        self.determine_import(module, &namespace, name)
     }
 
     fn string_enum(&mut self, string_enum: &decode::StringEnum<'_>) -> Result<(), Error> {
