@@ -61,7 +61,42 @@ extern "C" {
     )]
     pub type Sided<T>;
 
+    // The kind of value a property holds: what `typeof` tells, an array, and
+    // an instance of a class of the block's module.
+    #[wasm_bindgen(is_type_of = [content: string])]
+    pub type StringContent;
+
+    #[wasm_bindgen(is_type_of = [content: number])]
+    pub type NumberContent;
+
+    #[wasm_bindgen(is_type_of = [content: boolean])]
+    pub type BooleanContent;
+
+    #[wasm_bindgen(is_type_of = [content: bigint])]
+    pub type BigIntContent;
+
+    #[wasm_bindgen(is_type_of = [content: array])]
+    pub type ArrayContent;
+
+    #[wasm_bindgen(is_type_of = [content: Shape])]
+    pub type ShapeContent;
+
+    #[wasm_bindgen(is_type_of = [content: shapes.nested.Polygon])]
+    pub type PolygonContent;
+
+    // Every form of property in one list, under a class and without one.
+    #[wasm_bindgen(
+        is_type_of = Shape[sides = 4, tags: array, label]
+            | [role = "user", content: array, id, "content-type": string, r#type: Circle]
+    )]
+    pub type Mixed;
+
+    // The properties are tested in order, and none after one that fails.
+    #[wasm_bindgen(is_type_of = [kind = "ok", content: string, after])]
+    pub type Ordered;
+
     fn type_test_value(name: &str) -> JsValue;
+    fn type_test_reads() -> Vec<String>;
     fn type_test_stored(name: &str) -> StoredUnion;
     fn type_test_outcome(name: &str) -> Outcome;
     fn type_test_figure(name: &str) -> Figure;
@@ -79,6 +114,17 @@ extern "C" {
 
     #[wasm_bindgen(is_type_of = TypeNotDefined.Inner[kind = "ok"] | [kind = "fail"])]
     pub type NotDefinedOrFail;
+
+    // A global class as the kind of a property.
+    #[wasm_bindgen(is_type_of = [content: Date])]
+    pub type DateContent;
+
+    // A kind that is a class that isn't defined fails its alternative alone.
+    #[wasm_bindgen(is_type_of = [content: TypeNotDefined])]
+    pub type NotDefinedContent;
+
+    #[wasm_bindgen(is_type_of = [content: TypeNotDefined.Inner] | [content: string])]
+    pub type NotDefinedOrStringContent;
 }
 
 // The first variant extends the last, which takes whatever is left.
@@ -242,6 +288,94 @@ fn read_that_throws() {
     assert!(!has_type::<Square>("throwingProxy"));
     // The alternatives after one that throws are still tried, and throw too.
     assert!(!has_type::<Failed>("throwingGetter"));
+}
+
+/// The values whose `content` is of each kind, and of none.
+const CONTENTS: [&str; 16] = [
+    "contentString",
+    "contentNumber",
+    "contentBoolean",
+    "contentBigInt",
+    "contentArray",
+    "contentShape",
+    "contentPolygon",
+    "contentDate",
+    "contentNull",
+    "contentUndefined",
+    "contentObject",
+    "contentStringObject",
+    "contentArrayLike",
+    "contentFunction",
+    "empty",
+    "contentThrows",
+];
+
+/// Asserts that of [`CONTENTS`], `T` is the type of `of` alone.
+fn has_content<T: JsCast>(of: &[&str]) {
+    for name in CONTENTS {
+        assert_eq!(has_type::<T>(name), of.contains(&name), "{name}");
+    }
+    for name in NON_OBJECTS {
+        assert!(!has_type::<T>(name), "{name}");
+    }
+    assert!(!has_type::<T>("throwingProxy"));
+}
+
+#[wasm_bindgen_test]
+fn kind() {
+    // A `String` object is no string, as `typeof` has it.
+    has_content::<StringContent>(&["contentString"]);
+    has_content::<NumberContent>(&["contentNumber"]);
+    has_content::<BooleanContent>(&["contentBoolean"]);
+    has_content::<BigIntContent>(&["contentBigInt"]);
+    // An object with a `length` is no array.
+    has_content::<ArrayContent>(&["contentArray"]);
+}
+
+#[wasm_bindgen_test]
+fn kind_class() {
+    has_content::<ShapeContent>(&["contentShape"]);
+    has_content::<PolygonContent>(&["contentPolygon"]);
+    has_content::<DateContent>(&["contentDate"]);
+}
+
+#[wasm_bindgen_test]
+fn kind_class_not_defined() {
+    has_content::<NotDefinedContent>(&[]);
+    has_content::<NotDefinedOrStringContent>(&["contentString"]);
+}
+
+#[wasm_bindgen_test]
+fn kind_among_properties() {
+    assert!(has_type::<Mixed>("mixedSquare"));
+    assert!(!has_type::<Mixed>("mixedSquareSides"));
+    assert!(!has_type::<Mixed>("mixedSquareTags"));
+    assert!(!has_type::<Mixed>("mixedSquareLabel"));
+    assert!(!has_type::<Mixed>("mixedSquareLike"));
+
+    assert!(has_type::<Mixed>("mixedUser"));
+    assert!(!has_type::<Mixed>("mixedUserRole"));
+    assert!(!has_type::<Mixed>("mixedUserContent"));
+    assert!(!has_type::<Mixed>("mixedUserId"));
+    assert!(!has_type::<Mixed>("mixedUserContentType"));
+    assert!(!has_type::<Mixed>("mixedUserType"));
+    assert!(!has_type::<Mixed>("empty"));
+}
+
+#[wasm_bindgen_test]
+fn kind_in_order() {
+    let reads = |name: &str| {
+        let value = type_test_value(name);
+        let has_type = value.has_type::<Ordered>();
+        (has_type, type_test_reads().join(" "))
+    };
+    assert_eq!(reads("ordered"), (true, "kind content after".to_string()));
+    assert_eq!(reads("orderedKind"), (false, "kind".to_string()));
+    assert_eq!(reads("orderedContent"), (false, "kind content".to_string()));
+    assert_eq!(
+        reads("orderedAfter"),
+        (false, "kind content after".to_string())
+    );
 }
 
 #[wasm_bindgen_test]

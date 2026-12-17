@@ -1,4 +1,4 @@
-import { shapes, Shape } from './shapes.js';
+import { Shape, shapes } from './shapes.js';
 
 
 /**
@@ -68,10 +68,39 @@ export function __wbg_istypeof_Failed_f4e5a8b0699ce520(arg0) {
     const ret = result;
     return ret;
 }
+export function __wbg_istypeof_Kinds_a135018828983e62(arg0) {
+    let result = false;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && typeof arg0.a === 'string' && typeof arg0.b === 'number' && typeof arg0.c === 'boolean' && typeof arg0.d === 'bigint' && Array.isArray(arg0.e);
+    } catch (_) {}
+    if (!result) {
+        try {
+            result = typeof arg0 === 'object' && arg0 !== null && arg0.f instanceof Date && arg0.g instanceof Temporal.Instant && arg0.h instanceof String && arg0.i instanceof globalThis.string;
+        } catch (_) {}
+    }
+    const ret = result;
+    return ret;
+}
 export function __wbg_istypeof_Literals_4af776a59f7d9856(arg0) {
     let result = false;
     try {
         result = typeof arg0 === 'object' && arg0 !== null && arg0.ratio === -1.5 && arg0.ready === true && arg0["last-error"] === null && "content-type" in arg0;
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Message_d532da8031958710(arg0) {
+    let result = false;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && arg0.role === "user" && Array.isArray(arg0.content) && "id" in arg0 && typeof arg0["content-type"] === 'string';
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Outlined_3c562a5847f98c9a(arg0) {
+    let result = false;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && arg0.outline instanceof Shape && arg0.inner instanceof shapes.Polygon;
     } catch (_) {}
     const ret = result;
     return ret;

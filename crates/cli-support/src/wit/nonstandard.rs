@@ -534,9 +534,20 @@ pub struct AuxTypeTestAlternative {
     /// The class a value is an `instanceof`. With none, a value is any
     /// non-null object.
     pub class: Option<JsImport>,
-    /// The properties of a value, each with the literal it is strictly equal
-    /// to, or `None` where it is only present.
-    pub properties: Vec<(String, Option<AuxTypeTestValue>)>,
+    /// The properties of a value, each with what is tested of it, in the
+    /// order they are tested.
+    pub properties: Vec<(String, AuxTypeTestPredicate)>,
+}
+
+/// What an `AuxTypeTestAlternative` tests of a property.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AuxTypeTestPredicate {
+    /// The value has the property.
+    Present,
+    /// The property is strictly equal to a literal.
+    Equal(AuxTypeTestValue),
+    /// The property holds a kind of value.
+    Kind(AuxTypeTestKind),
 }
 
 /// The literal a property of an `AuxTypeTestAlternative` is equal to.
@@ -546,6 +557,17 @@ pub enum AuxTypeTestValue {
     Number(f64),
     Bool(bool),
     Null,
+}
+
+/// The kind of value a property of an `AuxTypeTestAlternative` holds.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AuxTypeTestKind {
+    /// A value whose `typeof` is this.
+    TypeOf(&'static str),
+    /// A value that `Array.isArray` is true of.
+    Array,
+    /// An `instanceof` the class.
+    Class(JsImport),
 }
 
 /// Values that can be imported verbatim to hook up to an import.

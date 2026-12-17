@@ -443,12 +443,41 @@ pub struct TypeTestAlternative {
 pub struct TypeTestProperty {
     /// The name of the property
     pub name: String,
-    /// The value the property is strictly equal to. With none, the property
-    /// is only present.
-    pub value: Option<TypeTestValue>,
+    /// What is tested of the property
+    pub test: TypeTestPredicate,
 }
 
-/// The literal a [`TypeTestProperty`] is equal to
+/// What a [`TypeTestProperty`] tests of its property
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone, Hash)]
+pub enum TypeTestPredicate {
+    /// The value has the property
+    Present,
+    /// The property is strictly equal to a literal
+    Equal(TypeTestValue),
+    /// The property holds a kind of value
+    Kind(TypeTestKind),
+}
+
+/// The kind of value a [`TypeTestProperty`] holds
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone, Hash)]
+pub enum TypeTestKind {
+    /// `typeof` it is `"string"`
+    String,
+    /// `typeof` it is `"number"`
+    Number,
+    /// `typeof` it is `"boolean"`
+    Boolean,
+    /// `typeof` it is `"bigint"`
+    BigInt,
+    /// `Array.isArray` of it
+    Array,
+    /// An `instanceof` the JS class of this path
+    Class(Vec<String>),
+}
+
+/// The literal a [`TypeTestPredicate::Equal`] property is equal to
 #[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
 #[derive(Clone, Hash)]
 pub enum TypeTestValue {

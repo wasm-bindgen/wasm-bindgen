@@ -446,12 +446,25 @@ fn shared_type_test_alternative(i: &ast::TypeTestAlternative) -> TypeTestAlterna
             .iter()
             .map(|property| TypeTestProperty {
                 name: &property.name,
-                value: property.value.as_ref().map(|value| match value {
-                    ast::TypeTestValue::String(s) => TypeTestValue::String(s),
-                    ast::TypeTestValue::Number(n) => TypeTestValue::Number(n),
-                    ast::TypeTestValue::Bool(b) => TypeTestValue::Bool(*b),
-                    ast::TypeTestValue::Null => TypeTestValue::Null,
-                }),
+                test: match &property.test {
+                    ast::TypeTestPredicate::Present => TypeTestPredicate::Present,
+                    ast::TypeTestPredicate::Equal(value) => TypeTestPredicate::Equal(match value {
+                        ast::TypeTestValue::String(s) => TypeTestValue::String(s),
+                        ast::TypeTestValue::Number(n) => TypeTestValue::Number(n),
+                        ast::TypeTestValue::Bool(b) => TypeTestValue::Bool(*b),
+                        ast::TypeTestValue::Null => TypeTestValue::Null,
+                    }),
+                    ast::TypeTestPredicate::Kind(kind) => TypeTestPredicate::Kind(match kind {
+                        ast::TypeTestKind::String => TypeTestKind::String,
+                        ast::TypeTestKind::Number => TypeTestKind::Number,
+                        ast::TypeTestKind::Boolean => TypeTestKind::Boolean,
+                        ast::TypeTestKind::BigInt => TypeTestKind::BigInt,
+                        ast::TypeTestKind::Array => TypeTestKind::Array,
+                        ast::TypeTestKind::Class(path) => {
+                            TypeTestKind::Class(path.iter().map(|s| &**s).collect())
+                        }
+                    }),
+                },
             })
             .collect(),
     }

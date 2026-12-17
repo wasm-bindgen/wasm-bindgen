@@ -52,6 +52,13 @@
   variants of a dynamic union tell such a type from others.
   [#5532](https://github.com/wasm-bindgen/wasm-bindgen/pull/5532)
 
+* A test of an `is_type_of` that runs in JS also takes the kind of value a
+  property holds, as `name: kind`: `string`, `number`, `boolean` and `bigint`
+  for what `typeof` tells, `array` for `Array.isArray`, and any other path for
+  a class the property is an instance of, as in
+  `is_type_of = [role = "user", content: array, sent: Date]`.
+  [#PRNUM](https://github.com/wasm-bindgen/wasm-bindgen/pull/PRNUM)
+
 * `Vec<T>` and `Box<[T]>` cross for every `T` that crosses on its own, and
   `&[T]` as an imported function's argument for every `T` whose `&T` does,
   by the element's own `IntoWasmAbi` / `FromWasmAbi`. `Vec<Option<T>>`, `Vec<Nullable<T>>`,
