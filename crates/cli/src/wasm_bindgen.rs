@@ -99,6 +99,13 @@ struct Args {
     source_map_url: Option<String>,
     #[arg(
         long,
+        requires = "source_map",
+        help = "Also describe each function's parameters and variables in the source map's\n\
+                scopes, so Chrome's developer tools can show them (needs full DWARF, `debug = 2`)"
+    )]
+    source_map_variables: bool,
+    #[arg(
+        long,
         value_name = "MODE",
         help = "Whether or not to use TextEncoder#encodeInto",
         value_parser = ["test", "always", "never"]
@@ -203,6 +210,7 @@ fn rmain(args: &Args) -> Result<(), Error> {
         .keep_debug(args.keep_debug)
         .split_debug_info(args.split_debug_info)
         .source_map(args.source_map)
+        .source_map_variables(args.source_map_variables)
         .remove_name_section(args.remove_name_section)
         .remove_producers_section(args.remove_producers_section)
         .typescript(!args.no_typescript)
