@@ -443,26 +443,19 @@ pub struct TypeTestAlternative {
 pub struct TypeTestProperty {
     /// The name of the property
     pub name: String,
-    /// What is tested of the property
-    pub test: TypeTestPredicate,
+    /// The members of the union that is the type of the property, which
+    /// holds a value of any of them
+    pub members: Vec<TypeTestMember>,
 }
 
-/// What a [`TypeTestProperty`] tests of its property
+/// One member of the type of a [`TypeTestProperty`]
 #[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
 #[derive(Clone, Hash)]
-pub enum TypeTestPredicate {
-    /// The value has the property
-    Present,
-    /// The property is strictly equal to a literal
-    Equal(TypeTestValue),
-    /// The property holds a kind of value
-    Kind(TypeTestKind),
-}
-
-/// The kind of value a [`TypeTestProperty`] holds
-#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
-#[derive(Clone, Hash)]
-pub enum TypeTestKind {
+pub enum TypeTestMember {
+    /// `any` or `unknown`: the value has the property, whatever it holds
+    Any,
+    /// A literal, which the property is strictly equal to
+    Literal(TypeTestValue),
     /// `typeof` it is `"string"`
     String,
     /// `typeof` it is `"number"`
@@ -471,13 +464,13 @@ pub enum TypeTestKind {
     Boolean,
     /// `typeof` it is `"bigint"`
     BigInt,
-    /// `Array.isArray` of it
+    /// `any[]` or `unknown[]`: `Array.isArray` of it
     Array,
     /// An `instanceof` the JS class of this path
     Class(Vec<String>),
 }
 
-/// The literal a [`TypeTestPredicate::Equal`] property is equal to
+/// The literal of a [`TypeTestMember::Literal`]
 #[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
 #[derive(Clone, Hash)]
 pub enum TypeTestValue {

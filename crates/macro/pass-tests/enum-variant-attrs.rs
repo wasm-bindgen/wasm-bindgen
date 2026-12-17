@@ -21,7 +21,7 @@ pub enum Union {
     A = "a",
     #[wasm_bindgen(nonsense)]
     B(String),
-    #[wasm_bindgen(nonsense, is_type_of = [c: string], js_name = "c")]
+    #[wasm_bindgen(nonsense, is_type_of = { c: string }, js_name = "c")]
     #[wasm_bindgen(not = an, attribute(at, all))]
     C(JsValue),
     D(f64),

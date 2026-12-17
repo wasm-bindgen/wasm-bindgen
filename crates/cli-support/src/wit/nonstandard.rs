@@ -535,40 +535,40 @@ pub struct AuxTypeTestAlternative {
     /// The class a value is an `instanceof`. With none, a value is any
     /// non-null object.
     pub class: Option<JsImport>,
-    /// The properties of a value, each with what is tested of it, in the
-    /// order they are tested.
-    pub properties: Vec<(String, AuxTypeTestPredicate)>,
+    /// The properties of a value that are tested, in the order they are.
+    pub properties: Vec<AuxTypeTestProperty>,
 }
 
-/// What an `AuxTypeTestAlternative` tests of a property.
+/// What an `AuxTypeTestAlternative` tests of a property: that it is of any
+/// member of the union that is its type.
 #[derive(Debug, Clone, PartialEq)]
-pub enum AuxTypeTestPredicate {
-    /// The value has the property.
-    Present,
+pub struct AuxTypeTestProperty {
+    pub name: String,
+    pub members: Vec<AuxTypeTestMember>,
+}
+
+/// One member of the type of an `AuxTypeTestProperty`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AuxTypeTestMember {
+    /// The value has the property, whatever it holds.
+    Any,
     /// The property is strictly equal to a literal.
-    Equal(AuxTypeTestValue),
-    /// The property holds a kind of value.
-    Kind(AuxTypeTestKind),
-}
-
-/// The literal a property of an `AuxTypeTestAlternative` is equal to.
-#[derive(Debug, Clone, PartialEq)]
-pub enum AuxTypeTestValue {
-    String(String),
-    Number(f64),
-    Bool(bool),
-    Null,
-}
-
-/// The kind of value a property of an `AuxTypeTestAlternative` holds.
-#[derive(Debug, Clone, PartialEq)]
-pub enum AuxTypeTestKind {
+    Literal(AuxTypeTestValue),
     /// A value whose `typeof` is this.
     TypeOf(&'static str),
     /// A value that `Array.isArray` is true of.
     Array,
     /// An `instanceof` the class.
     Class(JsImport),
+}
+
+/// The literal of an `AuxTypeTestMember`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AuxTypeTestValue {
+    String(String),
+    Number(f64),
+    Bool(bool),
+    Null,
 }
 
 /// Values that can be imported verbatim to hook up to an import.

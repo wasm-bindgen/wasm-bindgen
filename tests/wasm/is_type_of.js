@@ -57,6 +57,10 @@ const values = {
   fatal: () => ({ kind: 'fatal', code: 1 }),
   fatalOther: () => ({ kind: 'fatal', code: 2 }),
   fatalString: () => ({ kind: 'fatal', code: '1' }),
+  fatalNull: () => ({ kind: 'fatal', code: null }),
+  fatalFalse: () => ({ kind: 'fatal', code: false }),
+  fatalZero: () => ({ kind: 'fatal', code: 0 }),
+  fatalBare: () => ({ kind: 'fatal' }),
 
   literals: () => ({ count: 2, ratio: -1.5, ready: true, 'last-error': null }),
   literalsCount: () => ({ count: 3, ratio: -1.5, ready: true, 'last-error': null }),
@@ -66,6 +70,9 @@ const values = {
 
   names: () => ({ 'content-type': 0, type: 0, class: 'x', 'quo"te': 'a\\b"c' }),
   namesQuote: () => ({ 'content-type': 0, type: 0, class: 'x', 'quo"te': 'a\\b' }),
+  literalNames: () => ({ true: 0, false: 1, null: null }),
+  literalNamesFalse: () => ({ true: 0, false: false }),
+  keywordNames: () => ({ false: 'x', type: undefined }),
 
   shape: () => new Shape(3),
   square: () => new Shape(4),
@@ -83,6 +90,8 @@ const values = {
   contentString: () => ({ content: 'hi' }),
   contentNumber: () => ({ content: 1 }),
   contentBoolean: () => ({ content: false }),
+  contentTrue: () => ({ content: true }),
+  contentOtherString: () => ({ content: 'ho' }),
   contentBigInt: () => ({ content: 1n }),
   contentArray: () => ({ content: [] }),
   contentShape: () => ({ content: new Shape(3) }),
@@ -124,6 +133,10 @@ const values = {
   orderedKind: () => ordered('fail', 'hi', true),
   orderedContent: () => ordered('ok', 1, true),
   orderedAfter: () => ordered('ok', 'hi', false),
+  orderedAbsent: () => ordered('ok', undefined, true),
+  orderedNull: () => ordered('ok', null, true),
+  orderedArray: () => ordered('ok', [], true),
+  orderedShape: () => ordered('ok', new Shape(3), true),
 
   throwingGetter: () => ({ get kind() { throw new Error('getter'); } }),
   throwingProxy: () => new Proxy({}, {

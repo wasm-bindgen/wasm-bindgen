@@ -42,27 +42,27 @@
   [#5446](https://github.com/wasm-bindgen/wasm-bindgen/pull/5446)
 
 * `#[wasm_bindgen(is_type_of = ...)]` on an imported type also takes a test
-  of the value that runs as one call into JS, for a type JS has no class for:
-  the properties it has, the literals they are equal to, optionally a class it
-  is an instance of, and alternatives of these, as in
-  `is_type_of = [body, bodyUsed]`,
-  `is_type_of = DOMException[name = "AbortError"]` and
-  `is_type_of = [kind = "fail"] | [kind = "fatal", code = 1]`. Being the
+  of the value that runs as one call into JS, for a type JS has no class for.
+  It is written as a TypeScript type: an object type whose properties are
+  `any` or literals, optionally a class the value is an instance of, and
+  alternatives of these, as in `is_type_of = { body: any, bodyUsed: any }`,
+  `is_type_of = DOMException & { name: "AbortError" }` and
+  `is_type_of = { kind: "fail" } | { kind: "fatal", code: 1 | 2 }`. Being the
   type's `JsCast::is_type_of`, it is how `dyn_into`, `dyn_ref` and the
   variants of a dynamic union tell such a type from others.
   [#5532](https://github.com/wasm-bindgen/wasm-bindgen/pull/5532)
 
-* A test of an `is_type_of` that runs in JS also takes the kind of value a
-  property holds, as `name: kind`: `string`, `number`, `boolean` and `bigint`
-  for what `typeof` tells, `array` for `Array.isArray`, and any other path for
-  a class the property is an instance of, as in
-  `is_type_of = [role = "user", content: array, sent: Date]`.
+* The type of a property in an `is_type_of` test that runs in JS may also be
+  `string`, `number`, `boolean` or `bigint` for what `typeof` tells, `any[]`
+  for `Array.isArray`, a class the property is an instance of, and a union of
+  these and of literals, as in
+  `is_type_of = { role: "user", content: string | any[], sent: Date }`.
   [#5533](https://github.com/wasm-bindgen/wasm-bindgen/pull/5533)
 
 * `#[wasm_bindgen(is_type_of = ...)]` is also an attribute of a tuple variant
   of a dynamic union, which is then read by that test in place of the test of
   its type. It tells apart two types of a union whose own tests both pass, as
-  in `#[wasm_bindgen(is_type_of = [content: array])] Message(Message)` ahead
+  in `#[wasm_bindgen(is_type_of = { content: any[] })] Message(Message)` ahead
   of `EasyMessage(EasyMessage)`.
   [#5533](https://github.com/wasm-bindgen/wasm-bindgen/pull/5533)
 
