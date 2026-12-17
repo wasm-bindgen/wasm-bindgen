@@ -140,23 +140,19 @@ macro_rules! shared_api {
             properties: Vec<TypeTestProperty<'a>>,
         }
 
-        // What an alternative tests of one property of a value.
+        // What an alternative tests of one property of a value: that it is
+        // any member of the union that is its type.
         struct TypeTestProperty<'a> {
             name: &'a str,
-            test: TypeTestPredicate<'a>,
+            members: Vec<TypeTestMember<'a>>,
         }
 
-        enum TypeTestPredicate<'a> {
-            // `"<name>" in value`
-            Present,
+        enum TypeTestMember<'a> {
+            // `"<name>" in value`, whatever the property holds.
+            Any,
             // `value.<name> === <literal>`
-            Equal(TypeTestValue<'a>),
-            // The kind of value that `value.<name>` is.
-            Kind(TypeTestKind<'a>),
-        }
-
-        enum TypeTestKind<'a> {
-            // `typeof value.<name>` is the name of the kind.
+            Literal(TypeTestValue<'a>),
+            // `typeof value.<name>` is the name of the type.
             String,
             Number,
             Boolean,

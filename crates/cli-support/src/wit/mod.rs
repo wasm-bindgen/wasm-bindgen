@@ -2105,38 +2105,43 @@ impl<'a> Context<'a> {
             .properties
             .iter()
             .map(|property| {
-                let test = match &property.test {
-                    decode::TypeTestPredicate::Present => AuxTypeTestPredicate::Present,
-                    decode::TypeTestPredicate::Equal(value) => {
-                        AuxTypeTestPredicate::Equal(match value {
-                            decode::TypeTestValue::String(s) => {
-                                AuxTypeTestValue::String(s.to_string())
-                            }
-                            decode::TypeTestValue::Number(n) => match n.parse::<f64>() {
-                                Ok(n) if n.is_finite() => AuxTypeTestValue::Number(n),
-                                _ => bail!("invalid number `{n}` in an `is_type_of`"),
-                            },
-                            decode::TypeTestValue::Bool(b) => AuxTypeTestValue::Bool(*b),
-                            decode::TypeTestValue::Null => AuxTypeTestValue::Null,
-                        })
-                    }
-                    decode::TypeTestPredicate::Kind(kind) => {
-                        AuxTypeTestPredicate::Kind(match kind {
-                            decode::TypeTestKind::String => AuxTypeTestKind::TypeOf("string"),
-                            decode::TypeTestKind::Number => AuxTypeTestKind::TypeOf("number"),
-                            decode::TypeTestKind::Boolean => AuxTypeTestKind::TypeOf("boolean"),
-                            decode::TypeTestKind::BigInt => AuxTypeTestKind::TypeOf("bigint"),
-                            decode::TypeTestKind::Array => AuxTypeTestKind::Array,
-                            decode::TypeTestKind::Class(path) => {
-                                AuxTypeTestKind::Class(self.type_test_class(module, path)?)
-                            }
-                        })
-                    }
-                };
-                Ok((property.name.to_string(), test))
+                let members = property.members.iter();
+                Ok(AuxTypeTestProperty {
+                    name: property.name.to_string(),
+                    members: members
+                        .map(|member| self.type_test_member(module, member))
+                        .collect::<Result<_, Error>>()?,
+                })
             })
             .collect::<Result<_, Error>>()?;
         Ok(AuxTypeTestAlternative { class, properties })
+    }
+
+    fn type_test_member(
+        &self,
+        module: &Option<ImportModule<'_>>,
+        member: &decode::TypeTestMember<'_>,
+    ) -> Result<AuxTypeTestMember, Error> {
+        Ok(match member {
+            decode::TypeTestMember::Any => AuxTypeTestMember::Any,
+            decode::TypeTestMember::Literal(value) => AuxTypeTestMember::Literal(match value {
+                decode::TypeTestValue::String(s) => AuxTypeTestValue::String(s.to_string()),
+                decode::TypeTestValue::Number(n) => match n.parse::<f64>() {
+                    Ok(n) if n.is_finite() => AuxTypeTestValue::Number(n),
+                    _ => bail!("invalid number `{n}` in an `is_type_of`"),
+                },
+                decode::TypeTestValue::Bool(b) => AuxTypeTestValue::Bool(*b),
+                decode::TypeTestValue::Null => AuxTypeTestValue::Null,
+            }),
+            decode::TypeTestMember::String => AuxTypeTestMember::TypeOf("string"),
+            decode::TypeTestMember::Number => AuxTypeTestMember::TypeOf("number"),
+            decode::TypeTestMember::Boolean => AuxTypeTestMember::TypeOf("boolean"),
+            decode::TypeTestMember::BigInt => AuxTypeTestMember::TypeOf("bigint"),
+            decode::TypeTestMember::Array => AuxTypeTestMember::Array,
+            decode::TypeTestMember::Class(path) => {
+                AuxTypeTestMember::Class(self.type_test_class(module, path)?)
+            }
+        })
     }
 
     /// The class a test names by its whole path, which is found as the name
