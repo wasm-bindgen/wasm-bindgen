@@ -44,7 +44,7 @@
   `is_type_of = [kind = "fail"] | [kind = "fatal", code = 1]`. Being the
   type's `JsCast::is_type_of`, it is how `dyn_into`, `dyn_ref` and the
   variants of a dynamic union tell such a type from others.
-  [#PRNUM](https://github.com/wasm-bindgen/wasm-bindgen/pull/PRNUM)
+  [#5532](https://github.com/wasm-bindgen/wasm-bindgen/pull/5532)
 
 * Added `aarch64-pc-windows-msvc` release artifacts.
   [#5439](https://github.com/wasm-bindgen/wasm-bindgen/pull/5439)
