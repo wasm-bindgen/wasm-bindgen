@@ -57,14 +57,14 @@
   for what `typeof` tells, `array` for `Array.isArray`, and any other path for
   a class the property is an instance of, as in
   `is_type_of = [role = "user", content: array, sent: Date]`.
-  [#PRNUM](https://github.com/wasm-bindgen/wasm-bindgen/pull/PRNUM)
+  [#5533](https://github.com/wasm-bindgen/wasm-bindgen/pull/5533)
 
 * `#[wasm_bindgen(is_type_of = ...)]` is also an attribute of a tuple variant
   of a dynamic union, which is then read by that test in place of the test of
   its type. It tells apart two types of a union whose own tests both pass, as
   in `#[wasm_bindgen(is_type_of = [content: array])] Message(Message)` ahead
   of `EasyMessage(EasyMessage)`.
-  [#PRNUM](https://github.com/wasm-bindgen/wasm-bindgen/pull/PRNUM)
+  [#5533](https://github.com/wasm-bindgen/wasm-bindgen/pull/5533)
 
 * `Vec<T>` and `Box<[T]>` cross for every `T` that crosses on its own, and
   `&[T]` as an imported function's argument for every `T` whose `&T` does,
