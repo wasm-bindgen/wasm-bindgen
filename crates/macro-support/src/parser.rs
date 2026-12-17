@@ -102,7 +102,7 @@ macro_rules! attrgen {
             (js_class, false, JsClass(Span, String, Span)),
             (reexport, false, Reexport(Span, Option<String>)),
             (inspectable, false, Inspectable(Span)),
-            (is_type_of, false, IsTypeOf(Span, syn::Expr)),
+            (is_type_of, false, IsTypeOf(Span, ast::IsTypeOf)),
             (extends, false, Extends(Span, syn::Path)),
             (extends_js_class, false, ExtendsJsClass(Span, String, Span)),
             (extends_js_namespace, false, ExtendsJsNamespace(Span, JsNamespace, Vec<Span>)),
@@ -462,6 +462,16 @@ impl Parse for BindgenAttr {
                 return Ok(BindgenAttr::$variant(attr_span, input.parse()?));
             });
 
+            (@parser $variant:ident(Span, ast::IsTypeOf)) => ({
+                input.parse::<Token![=]>()?;
+                let is_type_of = if is_type_test(input) {
+                    ast::IsTypeOf::Test(parse_type_test(input)?)
+                } else {
+                    ast::IsTypeOf::Expr(input.parse()?)
+                };
+                return Ok(BindgenAttr::$variant(attr_span, is_type_of));
+            });
+
             (@parser $variant:ident(Span, String, Span)) => ({
                 input.parse::<Token![=]>()?;
                 let (val, span) = match input.parse::<syn::LitStr>() {
@@ -558,6 +568,170 @@ fn validate_computed_key(attr: &str, value: &str, span: Span) -> Result<(), Diag
             format!("the only computed-key form supported in `{attr}` is `\"[Symbol.<ident>]\"`"),
         ))
     }
+}
+
+/// Whether the value of an `is_type_of` is a test in JS, not a Rust
+/// expression: alternatives joined by `|`, each a JS class path, a list in
+/// brackets, or both, with a list among them or more than one alternative.
+/// A path alone is the Rust function it always was, and so is a closure,
+/// which starts with a `|` or with `move`.
+fn is_type_test(input: ParseStream) -> bool {
+    // No array is a function, so what follows one is an error of the test.
+    if input.peek(syn::token::Bracket) {
+        return true;
+    }
+    if input.peek(Token![move]) {
+        return false;
+    }
+    let input = input.fork();
+    let mut alternatives = 0;
+    let mut bracketed = false;
+    loop {
+        let mut empty = true;
+        while input.parse::<AnyIdent>().is_ok() {
+            empty = false;
+            if input.peek(Token![.]) && !input.peek(Token![..]) {
+                let _ = input.parse::<Token![.]>();
+            } else {
+                break;
+            }
+        }
+        if input.peek(syn::token::Bracket) {
+            let _ = input.parse::<proc_macro2::Group>();
+            bracketed = true;
+            empty = false;
+        }
+        // An alternative that is still to be written is an error of the test
+        // once something else has shown this to be one.
+        if empty && alternatives == 0 {
+            return false;
+        }
+        alternatives += 1;
+        if input.peek(Token![|]) && !input.peek(Token![||]) && !input.peek(Token![|=]) {
+            let _ = input.parse::<Token![|]>();
+        } else {
+            break;
+        }
+    }
+    (input.is_empty() || input.peek(Token![,])) && (bracketed || alternatives > 1)
+}
+
+/// Parses an `is_type_of` that is a test in JS, as [`is_type_test`] tells it.
+fn parse_type_test(input: ParseStream) -> SynResult<ast::TypeTest> {
+    let mut alternatives = Vec::new();
+    loop {
+        alternatives.push(parse_type_test_alternative(input)?);
+        let Ok(or) = input.parse::<Token![|]>() else {
+            break;
+        };
+        if input.is_empty() || input.peek(Token![,]) {
+            return Err(syn::Error::new(
+                or.span,
+                "expected a JS class, or properties in brackets, after `|`",
+            ));
+        }
+    }
+    Ok(ast::TypeTest { alternatives })
+}
+
+fn parse_type_test_alternative(input: ParseStream) -> SynResult<ast::TypeTestAlternative> {
+    let mut class = None;
+    if !input.peek(syn::token::Bracket) {
+        let mut path = Vec::new();
+        loop {
+            let ident = input
+                .step(|cursor| cursor.ident().ok_or_else(|| cursor.error("")))
+                .map_err(|e| {
+                    syn::Error::new(
+                        e.span(),
+                        if path.is_empty() {
+                            "expected a JS class, or properties in brackets"
+                        } else {
+                            "expected an identifier"
+                        },
+                    )
+                })?;
+            let name = ident.unraw().to_string();
+            if path.is_empty() && is_non_value_js_keyword(&name) && name != "default" {
+                let msg = format!("a class cannot start with the JS keyword `{name}`");
+                return Err(syn::Error::new(ident.span(), msg));
+            }
+            path.push(name);
+            if input.parse::<Token![.]>().is_err() {
+                break;
+            }
+        }
+        class = Some(path);
+    }
+
+    let mut properties = Vec::new();
+    if input.peek(syn::token::Bracket) {
+        let content;
+        syn::bracketed!(content in input);
+        let parsed = content.parse_terminated(parse_type_test_property, Token![,])?;
+        properties.extend(parsed);
+    }
+
+    Ok(ast::TypeTestAlternative { class, properties })
+}
+
+fn parse_type_test_property(input: ParseStream) -> SynResult<ast::TypeTestProperty> {
+    const EXPECTED: &str = "expected a property, `name` or `name = literal`";
+
+    let name = match input.parse::<syn::LitStr>() {
+        Ok(str) => str.value(),
+        Err(_) => input
+            .parse::<AnyIdent>()
+            .map_err(|e| syn::Error::new(e.span(), EXPECTED))?
+            .0
+            .unraw()
+            .to_string(),
+    };
+    let value = if input.peek(Token![=]) && !input.peek(Token![==]) {
+        input.parse::<Token![=]>()?;
+        Some(parse_type_test_value(input)?)
+    } else if input.is_empty() || input.peek(Token![,]) {
+        None
+    } else {
+        return Err(input.error(EXPECTED));
+    };
+    Ok(ast::TypeTestProperty { name, value })
+}
+
+fn parse_type_test_value(input: ParseStream) -> SynResult<ast::TypeTestValue> {
+    const EXPECTED: &str = "expected a string, a number, a boolean or `null`";
+
+    let span = input.span();
+    if let Ok(AnyIdent(ident)) = input.fork().parse() {
+        if ident == "null" {
+            input.parse::<AnyIdent>()?;
+            return Ok(ast::TypeTestValue::Null);
+        }
+    }
+    let negative = input.parse::<Token![-]>().is_ok();
+    let lit = input
+        .parse::<syn::Lit>()
+        .map_err(|_| syn::Error::new(span, EXPECTED))?;
+    let (digits, suffix) = match &lit {
+        syn::Lit::Str(str) if !negative => return Ok(ast::TypeTestValue::String(str.value())),
+        syn::Lit::Bool(bool) if !negative => return Ok(ast::TypeTestValue::Bool(bool.value)),
+        syn::Lit::Int(int) => (int.base10_digits(), int.suffix()),
+        syn::Lit::Float(float) => (float.base10_digits(), float.suffix()),
+        _ => return Err(syn::Error::new(span, EXPECTED)),
+    };
+    if !suffix.is_empty() {
+        return Err(syn::Error::new(
+            lit.span(),
+            "a number a property is equal to has no type suffix",
+        ));
+    }
+    // JS has the one number type, so a literal is the `f64` it reads as there.
+    let number = match digits.parse::<f64>() {
+        Ok(number) if number.is_finite() => number,
+        _ => return Err(syn::Error::new(lit.span(), "expected a finite number")),
+    };
+    let number = if negative { -number } else { number };
+    Ok(ast::TypeTestValue::Number(number.to_string()))
 }
 
 struct AnyIdent(Ident);
@@ -1408,9 +1582,24 @@ impl<'a>
             &unraw_ident,
             js_namespace,
             inline_js_snippet(program, module),
-            cfg_attrs,
+            &cfg_attrs,
         ));
         let shim = format!("__wbg_instanceof_{unraw_ident}_{hash}");
+        // A class that an `is_type_of` tests in JS is found as the type's own
+        // is, so what locates one is part of that shim's identity.
+        let is_type_of_shim = match &is_type_of {
+            Some(ast::IsTypeOf::Test(test)) => {
+                let hash = ShortHash((
+                    test,
+                    module,
+                    &unraw_ident,
+                    inline_js_snippet(program, module),
+                    &cfg_attrs,
+                ));
+                format!("__wbg_istypeof_{unraw_ident}_{hash}")
+            }
+            Some(ast::IsTypeOf::Expr(_)) | None => String::new(),
+        };
         let mut extends = Vec::new();
         let mut vendor_prefixes = Vec::new();
         let no_deref = attrs.no_deref().is_some();
@@ -1452,6 +1641,7 @@ impl<'a>
             doc_comment: None,
             instanceof_shim: shim,
             is_type_of,
+            is_type_of_shim,
             rust_name: self.ident,
             typescript_type,
             js_name,
@@ -3997,6 +4187,71 @@ mod tests {
         assert_eq!(try_unescape("hello\\u{0}").unwrap(), "hello\0");
         assert_eq!(try_unescape("hello\\u{000000}").unwrap(), "hello\0");
         assert_eq!(try_unescape("hello\\u{0000000}"), None);
+    }
+
+    /// Whether an `is_type_of` with this value is a test in JS, with the
+    /// number of its alternatives, and not a Rust expression.
+    fn type_test_alternatives(value: proc_macro2::TokenStream) -> Option<usize> {
+        use super::{ast, BindgenAttr, BindgenAttrs};
+
+        let attrs: BindgenAttrs = syn::parse2(quote::quote! { is_type_of = #value, final })
+            .unwrap_or_else(|e| panic!("`{value}`: {e}"));
+        assert_eq!(attrs.attrs.len(), 2, "`{value}`");
+        match &attrs.attrs[0].1 {
+            BindgenAttr::IsTypeOf(_, ast::IsTypeOf::Test(test)) => Some(test.alternatives.len()),
+            BindgenAttr::IsTypeOf(_, ast::IsTypeOf::Expr(_)) => None,
+            _ => panic!("`{value}`"),
+        }
+    }
+
+    #[test]
+    fn is_type_of_test_or_expression() {
+        use quote::quote;
+
+        // A path alone, a closure and whatever else is no list or `|` chain
+        // of paths is the Rust expression it has always been.
+        for expr in [
+            quote! { JsValue::is_object },
+            quote! { is_object },
+            quote! { Array::is_array },
+            quote! { checks.is_object },
+            quote! { |_| false },
+            quote! { |v| v.is_string() | v.is_symbol() },
+            quote! { |v| a | b },
+            quote! { move |v| check },
+            quote! { (CHECKS[0]) },
+            quote! { checks::CHECKS[0] },
+            quote! { checks()[0] },
+            quote! { a::b | c },
+            quote! { a || b },
+            quote! { if a { b } else { c } },
+        ] {
+            assert_eq!(type_test_alternatives(expr.clone()), None, "`{expr}`");
+        }
+
+        for (test, alternatives) in [
+            (quote! { [] }, 1),
+            (quote! { [body, bodyUsed] }, 1),
+            (quote! { [kind = "ok"] }, 1),
+            (quote! { DOMException[] }, 1),
+            (quote! { DOMException[name = "AbortError"] }, 1),
+            (
+                quote! { self.DOMException[name = "AbortError", code = 20,] },
+                1,
+            ),
+            (quote! { Temporal.Duration[sign = -1] | Date }, 2),
+            (quote! { TypeError | RangeError }, 2),
+            (
+                quote! { a.b.C | [d] | E[f = 1.5, "g-h" = null, r#type = true] },
+                3,
+            ),
+        ] {
+            assert_eq!(
+                type_test_alternatives(test.clone()),
+                Some(alternatives),
+                "`{test}`"
+            );
+        }
     }
 
     /// Return the namespace for each parsed import.

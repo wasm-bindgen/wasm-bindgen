@@ -371,8 +371,10 @@ pub struct ImportType {
     pub doc_comment: Option<String>,
     /// The name of the shim to check instanceof for this type
     pub instanceof_shim: String,
-    /// The name of the remote function to use for the generated is_type_of
-    pub is_type_of: Option<syn::Expr>,
+    /// The test to use for the generated is_type_of
+    pub is_type_of: Option<IsTypeOf>,
+    /// The name of the shim of an is_type_of that is a test in JS
+    pub is_type_of_shim: String,
     /// The list of classes this extends, if any
     pub extends: Vec<syn::Path>,
     /// A custom prefix to add and attempt to fall back to, if the type isn't found
@@ -404,6 +406,60 @@ pub enum EnumLiteral {
     /// A finite number as its JS source text, which is the same for equal
     /// numbers
     Number(String),
+}
+
+/// The `is_type_of` of an imported type
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone)]
+pub enum IsTypeOf {
+    /// A Rust `fn(&JsValue) -> bool`
+    Expr(syn::Expr),
+    /// A test of the value in JS
+    Test(TypeTest),
+}
+
+/// A test of a JS value that passes when any of its alternatives does
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone, Hash)]
+pub struct TypeTest {
+    /// The alternatives, in the order they are tried
+    pub alternatives: Vec<TypeTestAlternative>,
+}
+
+/// One alternative of a [`TypeTest`]
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone, Hash)]
+pub struct TypeTestAlternative {
+    /// The path of the JS class a value is an `instanceof`. With none, a
+    /// value is any non-null object.
+    pub class: Option<Vec<String>>,
+    /// The properties a value has, each tested in order
+    pub properties: Vec<TypeTestProperty>,
+}
+
+/// A property tested by a [`TypeTestAlternative`]
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone, Hash)]
+pub struct TypeTestProperty {
+    /// The name of the property
+    pub name: String,
+    /// The value the property is strictly equal to. With none, the property
+    /// is only present.
+    pub value: Option<TypeTestValue>,
+}
+
+/// The literal a [`TypeTestProperty`] is equal to
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone, Hash)]
+pub enum TypeTestValue {
+    /// A string
+    String(String),
+    /// A finite number, as Rust formats an `f64`
+    Number(String),
+    /// A boolean
+    Bool(bool),
+    /// `null`
+    Null,
 }
 
 /// The metadata for a String Enum

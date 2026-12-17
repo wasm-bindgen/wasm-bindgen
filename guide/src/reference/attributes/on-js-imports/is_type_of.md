@@ -1,0 +1,105 @@
+# `is_type_of`
+
+The `is_type_of` attribute sets the test that tells whether a JS value is of an
+imported type, in place of `instanceof` of the type's class. It is what
+[`JsCast::is_type_of`] runs, and so what `has_type`, `dyn_into`, `dyn_ref`,
+`TryFromJsValue` and the variants of a
+[dynamic union](../../types/enums.md#dynamic-unions) go by.
+`JsCast::instanceof` and `is_instance_of` stay the `instanceof` of the type's
+own class.
+
+The test is either a Rust function or a test of the value in JS.
+
+[`JsCast::is_type_of`]: https://docs.rs/wasm-bindgen/latest/wasm_bindgen/trait.JsCast.html#method.is_type_of
+
+## A Rust function
+
+Any expression of type `fn(&JsValue) -> bool`:
+
+```rust
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = JsValue::is_object)]
+    type Options;
+
+    #[wasm_bindgen(is_type_of = |value| value.as_f64().is_some())]
+    type Count;
+}
+```
+
+## A test in JS
+
+A type that JS has no class for, such as a TypeScript interface, is told from
+others by its properties. The test is written in the attribute and runs as one
+call into JS:
+
+```rust
+#[wasm_bindgen]
+extern "C" {
+    type Entry;
+
+    // Any object that has both properties.
+    #[wasm_bindgen(extends = Entry, is_type_of = [body, bodyUsed])]
+    type EntryBody;
+
+    // An instance of a class whose property is equal to a literal.
+    #[wasm_bindgen(extends = DomException, is_type_of = DOMException[name = "AbortError"])]
+    type AbortError;
+
+    // Either alternative.
+    #[wasm_bindgen(is_type_of = [kind = "fail"] | [kind = "fatal", code = 1])]
+    type Failure;
+}
+```
+
+for which the generated JS tests are
+
+```js
+typeof value === 'object' && value !== null && "body" in value && "bodyUsed" in value
+
+value instanceof DOMException && value.name === "AbortError"
+
+typeof value === 'object' && value !== null && value.kind === "fail"
+// and, if that is false,
+typeof value === 'object' && value !== null && value.kind === "fatal" && value.code === 1
+```
+
+The test is one or more alternatives joined by `|`, and a value that passes
+any of them is of the type. An alternative is a class, a list of properties in
+brackets, or both:
+
+* A **class** is a JS path such as `DOMException` or `Temporal.Duration`, and
+  the value is an `instanceof` it. The path is written in full, whatever the
+  `js_namespace` and `js_name` of the type, and is found as the type's own
+  name is: in the `module` of its `extern` block, and otherwise as a global.
+  Without a class, the value is any non-null object, as `JsValue::is_object`
+  has it: a function is not one.
+* A **property** is `name`, which the value has (`"name" in value`), or
+  `name = literal`, which the value's property is strictly equal to
+  (`value.name === literal`). A literal is a string, a number, `true`, `false`
+  or `null`, and a name that is no identifier is a string:
+  `["content-type", "last-error" = null]`. The properties are tested in order.
+
+An alternative whose class isn't defined where the code runs is false, and so
+is one where reading a property throws, as a getter or a proxy may: the
+others are still tried.
+
+A path alone is a Rust function, so a class alone has empty brackets:
+`is_type_of = DOMException[]`. In all, a value that starts with a bracket, and
+one made of dotted paths, brackets and `|` that has a bracket or a `|`, is a
+test in JS. Anything else is a Rust expression, which parentheses always
+make of one that would read as a test.
+
+With a test of its own, a type can be a variant of a dynamic union ahead of
+the type it extends:
+
+```rust
+#[wasm_bindgen(fallback)]
+pub enum GetResult {
+    EntryBody(EntryBody),
+    Entry(Entry),
+}
+```
+
+An object with `body` and `bodyUsed` is read as `GetResult::EntryBody`, and
+anything else as `GetResult::Entry`.

@@ -1,0 +1,83 @@
+error: expected a JS class, or properties in brackets, after `|`
+ --> ui-tests/invalid-is-type-of.rs:5:37
+  |
+5 |     #[wasm_bindgen(is_type_of = [a] |)]
+  |                                     ^
+
+error: expected an identifier
+  --> ui-tests/invalid-is-type-of.rs:11:37
+   |
+11 |     #[wasm_bindgen(is_type_of = Foo.[a])]
+   |                                     ^
+
+error: a class cannot start with the JS keyword `class`
+  --> ui-tests/invalid-is-type-of.rs:17:33
+   |
+17 |     #[wasm_bindgen(is_type_of = class[a])]
+   |                                 ^^^^^
+
+error: expected `,`
+  --> ui-tests/invalid-is-type-of.rs:23:40
+   |
+23 |     #[wasm_bindgen(is_type_of = [a] | b::C)]
+   |                                        ^
+
+error: expected a property, `name` or `name = literal`
+  --> ui-tests/invalid-is-type-of.rs:29:36
+   |
+29 |     #[wasm_bindgen(is_type_of = [a b])]
+   |                                    ^
+
+error: expected a property, `name` or `name = literal`
+  --> ui-tests/invalid-is-type-of.rs:35:35
+   |
+35 |     #[wasm_bindgen(is_type_of = [1])]
+   |                                   ^
+
+error: expected a property, `name` or `name = literal`
+  --> ui-tests/invalid-is-type-of.rs:41:35
+   |
+41 |     #[wasm_bindgen(is_type_of = [a.b])]
+   |                                   ^
+
+error: expected a property, `name` or `name = literal`
+  --> ui-tests/invalid-is-type-of.rs:47:36
+   |
+47 |     #[wasm_bindgen(is_type_of = [a == 1])]
+   |                                    ^
+
+error: expected a property, `name` or `name = literal`
+  --> ui-tests/invalid-is-type-of.rs:53:40
+   |
+53 |     #[wasm_bindgen(is_type_of = TABLE[0])]
+   |                                        ^
+
+error: expected a string, a number, a boolean or `null`
+  --> ui-tests/invalid-is-type-of.rs:59:38
+   |
+59 |     #[wasm_bindgen(is_type_of = [a = ])]
+   |                                      ^
+
+error: expected a string, a number, a boolean or `null`
+  --> ui-tests/invalid-is-type-of.rs:65:38
+   |
+65 |     #[wasm_bindgen(is_type_of = [a = b])]
+   |                                      ^
+
+error: expected a string, a number, a boolean or `null`
+  --> ui-tests/invalid-is-type-of.rs:71:38
+   |
+71 |     #[wasm_bindgen(is_type_of = [a = -"b"])]
+   |                                      ^
+
+error: a number a property is equal to has no type suffix
+  --> ui-tests/invalid-is-type-of.rs:77:38
+   |
+77 |     #[wasm_bindgen(is_type_of = [a = 1u8])]
+   |                                      ^^^
+
+error: expected a finite number
+  --> ui-tests/invalid-is-type-of.rs:83:38
+   |
+83 |     #[wasm_bindgen(is_type_of = [a = 1e999])]
+   |                                      ^^^^^
