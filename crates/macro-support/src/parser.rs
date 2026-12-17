@@ -2831,6 +2831,75 @@ impl MacroParse<&ClassMarker> for &mut syn::ImplItemFn {
     }
 }
 
+/// The `is_type_of` of each variant of an enum, which is the one attribute
+/// that is read of a variant. Every other is left as it is written: unread,
+/// and with it dropped where the variants are not emitted as they are
+/// written, and for rustc to reject where they are.
+fn variant_is_type_of(
+    enum_: &syn::ItemEnum,
+) -> Result<Vec<Option<(Span, ast::IsTypeOf)>>, Diagnostic> {
+    let mut tests = Vec::new();
+    for variant in enum_.variants.iter() {
+        let mut test = None;
+        for attr in variant.attrs.iter() {
+            if attr.path().segments[0].ident != "wasm_bindgen" {
+                continue;
+            }
+            let syn::Meta::List(list) = &attr.meta else {
+                continue;
+            };
+            if !matches!(list.delimiter, MacroDelimiter::Paren(_)) {
+                continue;
+            }
+            for (span, is_type_of) in list.parse_args_with(parse_variant_is_type_of)? {
+                if test.is_some() {
+                    return Err(Diagnostic::span_error(
+                        span,
+                        "unused wasm_bindgen attribute",
+                    ));
+                }
+                test = Some((span, is_type_of));
+            }
+        }
+        tests.push(test);
+    }
+    Ok(tests)
+}
+
+/// Parses each `is_type_of` among the attributes of a variant, and skips the
+/// others, which are separated by the commas outside of any brackets.
+fn parse_variant_is_type_of(input: ParseStream) -> SynResult<Vec<(Span, ast::IsTypeOf)>> {
+    let mut found = Vec::new();
+    while !input.is_empty() {
+        if matches!(input.fork().parse(), Ok(AnyIdent(name)) if name.unraw() == "is_type_of") {
+            if let BindgenAttr::IsTypeOf(span, is_type_of) = input.parse()? {
+                found.push((span, is_type_of));
+            }
+            if input.is_empty() {
+                break;
+            }
+            input.parse::<Token![,]>()?;
+        } else {
+            while !input.is_empty() && input.parse::<Token![,]>().is_err() {
+                input.parse::<proc_macro2::TokenTree>()?;
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// As [`variant_is_type_of`], for an enum whose variants have no payload for
+/// a test to tell.
+fn no_variant_is_type_of(enum_: &syn::ItemEnum) -> Result<(), Diagnostic> {
+    match variant_is_type_of(enum_)?.into_iter().flatten().next() {
+        Some((span, _)) => Err(Diagnostic::span_error(span, VARIANT_IS_TYPE_OF)),
+        None => Ok(()),
+    }
+}
+
+const VARIANT_IS_TYPE_OF: &str =
+    "the `is_type_of` attribute is only supported on the tuple variants of dynamic unions";
+
 fn string_enum(
     enum_: syn::ItemEnum,
     program: &mut ast::Program,
@@ -2842,6 +2911,8 @@ fn string_enum(
 ) -> Result<(), Diagnostic> {
     let mut variants = vec![];
     let mut literals = EnumLiterals::default();
+
+    no_variant_is_type_of(&enum_)?;
 
     for v in enum_.variants.iter() {
         let (_, expr) = match &v.discriminant {
@@ -2881,6 +2952,36 @@ fn string_enum(
     Ok(())
 }
 
+/// The `is_type_of` of each variant of a dynamic union, which a variant has
+/// where its payload is read by a test.
+fn variant_is_type_of_tests(
+    enum_: &syn::ItemEnum,
+    fallback: bool,
+) -> Result<Vec<Option<ast::IsTypeOf>>, Diagnostic> {
+    let tests = variant_is_type_of(enum_)?;
+    let is_tuple = |v: &syn::Variant| matches!(v.fields, syn::Fields::Unnamed(_));
+    let last_tuple = enum_.variants.iter().rposition(is_tuple);
+    let mut is_type_of = Vec::new();
+    for (i, (v, test)) in enum_.variants.iter().zip(tests).enumerate() {
+        let Some((span, test)) = test else {
+            is_type_of.push(None);
+            continue;
+        };
+        if !is_tuple(v) {
+            return Err(Diagnostic::span_error(span, VARIANT_IS_TYPE_OF));
+        }
+        if fallback && Some(i) == last_tuple {
+            return Err(Diagnostic::span_error(
+                span,
+                "the `is_type_of` of the last tuple variant of a `fallback` union would never \
+                 run: the variant takes every value that no variant before it does",
+            ));
+        }
+        is_type_of.push(Some(test));
+    }
+    Ok(is_type_of)
+}
+
 fn dynamic_union(
     enum_: syn::ItemEnum,
     program: &mut ast::Program,
@@ -2893,8 +2994,25 @@ fn dynamic_union(
     let mut variants = vec![];
     let mut literals = EnumLiterals::default();
     let mut variant_fields = vec![];
+    let mut variant_is_type_of = vec![];
+    let mut variant_is_type_of_shims = vec![];
 
-    for v in enum_.variants.iter() {
+    let tests = variant_is_type_of_tests(&enum_, fallback)?;
+    let enum_name = enum_.ident.unraw().to_string();
+
+    for (v, test) in enum_.variants.iter().zip(tests) {
+        // The class of a test in JS is a global, an enum being in the block
+        // of no module, so the test and the names are all of its identity.
+        variant_is_type_of_shims.push(match &test {
+            Some(ast::IsTypeOf::Test(test)) => {
+                let variant_name = v.ident.unraw().to_string();
+                let hash = ShortHash((test, &enum_name, &variant_name));
+                format!("__wbg_istypeof_{enum_name}_{variant_name}_{hash}")
+            }
+            Some(ast::IsTypeOf::Expr(_)) | None => String::new(),
+        });
+        variant_is_type_of.push(test);
+
         match &v.fields {
             syn::Fields::Unit => {
                 let (_, expr) = match &v.discriminant {
@@ -2937,6 +3055,8 @@ fn dynamic_union(
             variants,
             variant_values,
             variant_fields,
+            variant_is_type_of,
+            variant_is_type_of_shims,
             comments,
             rust_attrs: enum_.attrs,
             generate_typescript,
@@ -3184,6 +3304,8 @@ impl<'a> MacroParse<(&'a mut TokenStream, BindgenAttrs)> for syn::ItemEnum {
             syn::Visibility::Public(_) => {}
             _ => bail_span!(self, "only public enums are allowed with #[wasm_bindgen]"),
         }
+
+        no_variant_is_type_of(&self)?;
 
         // Go through all variants once first to determine whether the enum is
         // signed or unsigned. We don't need to actually parse the discriminant

@@ -421,17 +421,25 @@ fn shared_import_type<'a>(i: &'a ast::ImportType, intern: &'a Interner) -> Impor
         name: &i.js_name,
         instanceof_shim: &i.instanceof_shim,
         vendor_prefixes: i.vendor_prefixes.iter().map(|x| intern.intern(x)).collect(),
-        is_type_of: match &i.is_type_of {
-            Some(ast::IsTypeOf::Test(test)) => Some(TypeTest {
-                shim: &i.is_type_of_shim,
-                alternatives: test
-                    .alternatives
-                    .iter()
-                    .map(shared_type_test_alternative)
-                    .collect(),
-            }),
-            Some(ast::IsTypeOf::Expr(_)) | None => None,
-        },
+        is_type_of: shared_type_test(&i.is_type_of, &i.is_type_of_shim),
+    }
+}
+
+/// The test in JS of an `is_type_of`, if it is one, which runs as its shim.
+fn shared_type_test<'a>(
+    is_type_of: &'a Option<ast::IsTypeOf>,
+    shim: &'a str,
+) -> Option<TypeTest<'a>> {
+    match is_type_of {
+        Some(ast::IsTypeOf::Test(test)) => Some(TypeTest {
+            shim,
+            alternatives: test
+                .alternatives
+                .iter()
+                .map(shared_type_test_alternative)
+                .collect(),
+        }),
+        Some(ast::IsTypeOf::Expr(_)) | None => None,
     }
 }
 
@@ -514,6 +522,12 @@ fn shared_import_dynamic_union<'a>(
         fallback: i.fallback,
         variant_literals,
         variant_type_cnt,
+        variant_tests: i
+            .variant_is_type_of
+            .iter()
+            .zip(&i.variant_is_type_of_shims)
+            .filter_map(|(is_type_of, shim)| shared_type_test(is_type_of, shim))
+            .collect(),
         comments: i.comments.iter().map(|s| &**s).collect(),
     }
 }

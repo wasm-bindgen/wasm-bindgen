@@ -2010,26 +2010,7 @@ impl<'a> Context<'a> {
         let generate_typescript = import.generate_typescript;
 
         if let Some(test) = &type_.is_type_of {
-            if let Some((import_id, _id)) = self.function_imports.get(test.shim).copied() {
-                let id = self.import_adapter(
-                    import_id,
-                    Function {
-                        arguments: vec![Descriptor::Ref(Box::new(Descriptor::Externref))],
-                        shim_idx: 0,
-                        ret: Descriptor::Boolean,
-                        inner_ret: None,
-                    },
-                    AdapterJsImportKind::Normal,
-                )?;
-                let alternatives = test
-                    .alternatives
-                    .iter()
-                    .map(|alternative| self.type_test_alternative(&import.module, alternative))
-                    .collect::<Result<_, _>>()?;
-                self.aux
-                    .import_map
-                    .insert(id, AuxImport::TypeTest(alternatives));
-            }
+            self.type_test(&import.module, test)?;
         }
 
         let (import_id, _id) = match self.function_imports.get(type_.instanceof_shim) {
@@ -2077,6 +2058,37 @@ impl<'a> Context<'a> {
         self.aux
             .import_map
             .insert(id, AuxImport::Instanceof(js_import));
+        Ok(())
+    }
+
+    /// Binds the shim of an `is_type_of` that is a test in JS, where the
+    /// classes it names are found in `module`, if the shim is called.
+    fn type_test(
+        &mut self,
+        module: &Option<ImportModule<'_>>,
+        test: &decode::TypeTest<'_>,
+    ) -> Result<(), Error> {
+        let Some((import_id, _id)) = self.function_imports.get(test.shim).copied() else {
+            return Ok(());
+        };
+        let id = self.import_adapter(
+            import_id,
+            Function {
+                arguments: vec![Descriptor::Ref(Box::new(Descriptor::Externref))],
+                shim_idx: 0,
+                ret: Descriptor::Boolean,
+                inner_ret: None,
+            },
+            AdapterJsImportKind::Normal,
+        )?;
+        let alternatives = test
+            .alternatives
+            .iter()
+            .map(|alternative| self.type_test_alternative(module, alternative))
+            .collect::<Result<_, _>>()?;
+        self.aux
+            .import_map
+            .insert(id, AuxImport::TypeTest(alternatives));
         Ok(())
     }
 
@@ -2182,6 +2194,12 @@ impl<'a> Context<'a> {
 
     fn dynamic_union(&mut self, dynamic_union: &decode::DynamicUnion<'_>) -> Result<(), Error> {
         use crate::wit::AuxDynamicUnionVariant;
+
+        // An enum is in the block of no module, so a class that the test of a
+        // variant names is a global.
+        for test in dynamic_union.variant_tests.iter() {
+            self.type_test(&None, test)?;
+        }
 
         let mut variants = Vec::new();
 

@@ -1567,6 +1567,29 @@ impl TryToTokens for ast::ImportKind {
     }
 }
 
+/// A function `is_type_of` of a `&JsValue` that is the call of the shim of an
+/// `is_type_of` that is a test in JS.
+fn type_test_fn(shim: &str, wasm_bindgen: &syn::Path) -> TokenStream {
+    let shim = Ident::new(shim, Span::call_site());
+    quote! {
+        fn is_type_of(val: &#wasm_bindgen::JsValue) -> bool {
+            #[link(wasm_import_module = "__wbindgen_placeholder__")]
+            #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
+            extern "C" {
+                fn #shim(val: u32) -> u32;
+            }
+            #[cfg(not(all(target_family = "wasm", not(target_os = "wasi"))))]
+            unsafe fn #shim(_: u32) -> u32 {
+                panic!("cannot check is_type_of on non-wasm targets");
+            }
+            unsafe {
+                let idx = #wasm_bindgen::convert::IntoWasmAbi::into_abi(val);
+                #shim(idx) != 0
+            }
+        }
+    }
+}
+
 impl TryToTokens for ast::ImportType {
     fn try_to_tokens(&self, tokens: &mut TokenStream) -> Result<(), Diagnostic> {
         let vis = &self.vis;
@@ -1613,26 +1636,7 @@ impl TryToTokens for ast::ImportType {
                     is_type_of(val)
                 }
             },
-            ast::IsTypeOf::Test(_) => {
-                let is_type_of_shim = Ident::new(&self.is_type_of_shim, Span::call_site());
-                quote! {
-                    fn is_type_of(val: &JsValue) -> bool {
-                        #[link(wasm_import_module = "__wbindgen_placeholder__")]
-                        #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
-                        extern "C" {
-                            fn #is_type_of_shim(val: u32) -> u32;
-                        }
-                        #[cfg(not(all(target_family = "wasm", not(target_os = "wasi"))))]
-                        unsafe fn #is_type_of_shim(_: u32) -> u32 {
-                            panic!("cannot check is_type_of on non-wasm targets");
-                        }
-                        unsafe {
-                            let idx = val.into_abi();
-                            #is_type_of_shim(idx) != 0
-                        }
-                    }
-                }
-            }
+            ast::IsTypeOf::Test(_) => type_test_fn(&self.is_type_of_shim, wasm_bindgen),
         });
 
         let no_deref = self.no_deref;
@@ -2712,12 +2716,45 @@ impl ToTokens for ast::DynamicUnion {
             None
         };
 
+        // A variant with an `is_type_of` is read by that test alone: a value
+        // that passes it is the variant, by the unchecked cast that the last
+        // variant under `fallback` is read by, and no other value is. The
+        // test is a function `is_type_of` in a block of its own.
+        let variant_tests: Vec<_> = self
+            .variant_fields
+            .iter()
+            .zip(
+                self.variant_is_type_of
+                    .iter()
+                    .zip(&self.variant_is_type_of_shims),
+            )
+            .filter(|(fields, _)| !fields.is_empty())
+            .map(|(_, (is_type_of, shim))| match is_type_of {
+                Some(ast::IsTypeOf::Expr(is_type_of)) => Some(quote! {
+                    let is_type_of: fn(&#wasm_bindgen::JsValue) -> bool = #is_type_of;
+                }),
+                Some(ast::IsTypeOf::Test(_)) => Some(type_test_fn(shim, wasm_bindgen)),
+                None => None,
+            })
+            .collect();
+
         let fallback_from_arms: Vec<_> = fallback_variants
             .iter()
             .enumerate()
             .map(|(idx, (name, fields))| {
                 let ty = &fields[0];
-                if Some(idx) == last_fallback_idx {
+                if let Some(is_type_of) = &variant_tests[idx] {
+                    quote! {
+                        {
+                            #is_type_of
+                            if is_type_of(&js_value) {
+                                return #wasm_bindgen::__rt::core::result::Result::Ok(#enum_name::#name(
+                                    <#wasm_bindgen::JsValue as #wasm_bindgen::JsCast>::unchecked_into::<#ty>(js_value)
+                                ));
+                            }
+                        }
+                    }
+                } else if Some(idx) == last_fallback_idx {
                     quote! {
                         return #wasm_bindgen::__rt::core::result::Result::Ok(#enum_name::#name(
                             <#wasm_bindgen::JsValue as #wasm_bindgen::JsCast>::unchecked_into::<#ty>(js_value)
@@ -2741,7 +2778,20 @@ impl ToTokens for ast::DynamicUnion {
             .enumerate()
             .map(|(idx, (name, fields))| {
                 let ty = &fields[0];
-                if Some(idx) == last_fallback_idx {
+                if let Some(is_type_of) = &variant_tests[idx] {
+                    quote! {
+                        {
+                            #is_type_of
+                            if is_type_of(&value) {
+                                return #wasm_bindgen::__rt::core::result::Result::Ok(
+                                    #enum_name::#name(
+                                        <#wasm_bindgen::JsValue as #wasm_bindgen::JsCast>::unchecked_into::<#ty>(value)
+                                    )
+                                );
+                            }
+                        }
+                    }
+                } else if Some(idx) == last_fallback_idx {
                     quote! {
                         return #wasm_bindgen::__rt::core::result::Result::Ok(
                             #enum_name::#name(

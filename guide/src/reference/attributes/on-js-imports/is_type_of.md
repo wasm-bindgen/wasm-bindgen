@@ -8,7 +8,9 @@ imported type, in place of `instanceof` of the type's class. It is what
 `JsCast::instanceof` and `is_instance_of` stay the `instanceof` of the type's
 own class.
 
-The test is either a Rust function or a test of the value in JS.
+The test is either a Rust function or a test of the value in JS. A
+[variant of a dynamic union](#on-a-variant-of-a-dynamic-union) takes one as
+well, in place of the test of its type.
 
 [`JsCast::is_type_of`]: https://docs.rs/wasm-bindgen/latest/wasm_bindgen/trait.JsCast.html#method.is_type_of
 
@@ -136,3 +138,53 @@ pub enum GetResult {
 
 An object with `body` and `bodyUsed` is read as `GetResult::EntryBody`, and
 anything else as `GetResult::Entry`.
+
+## On a variant of a dynamic union
+
+Two types of a union may both pass their own tests of one value, where what
+tells them apart is only known to the union. A tuple variant of a
+[dynamic union](../../types/enums.md#dynamic-unions) takes an `is_type_of` of
+its own for this, which is then the test the variant is read by, in place of
+the test of its type:
+
+```rust
+#[wasm_bindgen]
+extern "C" {
+    // `{ role, content }`, where `content` is an array.
+    #[wasm_bindgen(is_type_of = [role, content])]
+    type Message;
+
+    // `{ role, content }`, where `content` is a string or an array.
+    #[wasm_bindgen(is_type_of = [role, content])]
+    type EasyMessage;
+}
+
+#[wasm_bindgen]
+pub enum SendItem {
+    #[wasm_bindgen(is_type_of = [role = "user", content: array] | [role = "system", content: array])]
+    Message(Message),
+    EasyMessage(EasyMessage),
+}
+```
+
+`{ role: "user", content: [] }` is read as `SendItem::Message` and
+`{ role: "user", content: "hi" }` as `SendItem::EasyMessage`, where without
+the attribute both are a `Message`, the first variant whose type they are.
+
+The attribute takes what it takes on a type, a test in JS or a Rust function,
+and a test in JS runs as one call into JS. A value that passes the test is
+the variant, and one that doesn't is not:
+
+* The test is all that is run. The value is cast to the type of the variant
+  unchecked, by `JsCast::unchecked_into`, so that type is one that implements
+  `JsCast`, as an imported type and `JsValue` do, and a value that passes need
+  not pass the test of the type.
+* The variants are tried in the order they are written as before, the
+  literals first, and a variant without the attribute is read by the test of
+  its type.
+* A class that the test names is a global, since an enum is not declared in
+  the `extern` block of a module.
+
+The attribute is an error on a variant with no type, and on the last tuple
+variant of a `fallback` union, which takes whatever is left and so would
+never run it.

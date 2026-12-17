@@ -11,6 +11,15 @@ export function read(value) {
 }
 
 /**
+ * @param {Sent} value
+ * @returns {boolean}
+ */
+export function read_sent(value) {
+    const ret = wasm.read_sent(value);
+    return ret !== 0;
+}
+
+/**
  * @param {any} value
  * @returns {number}
  */
@@ -110,6 +119,27 @@ export function __wbg_istypeof_Polygon_7c2affe69d90cfc6(arg0) {
     try {
         result = arg0 instanceof shapes.Polygon;
     } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Sent_Date_2e89882c440aa5bb(arg0) {
+    let result = false;
+    try {
+        result = arg0 instanceof Date;
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Sent_Message_805c90d6f70d4bc9(arg0) {
+    let result = false;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && arg0.role === "user" && Array.isArray(arg0.content);
+    } catch (_) {}
+    if (!result) {
+        try {
+            result = typeof arg0 === 'object' && arg0 !== null && arg0.role === "system" && Array.isArray(arg0.content);
+        } catch (_) {}
+    }
     const ret = result;
     return ret;
 }

@@ -226,6 +226,30 @@ pub enum Shape {
 }
 ```
 
+### A test on a variant
+
+Where two payload types both pass their own tests of a value, a tuple variant
+can be given the test it is read by, with
+[`is_type_of`](../attributes/on-js-imports/is_type_of.md#on-a-variant-of-a-dynamic-union)
+on the variant. It is then that test alone that tells the variant, in place of
+the test of its type:
+
+```rust
+#[wasm_bindgen]
+pub enum SendItem {
+    // A message whose `content` is an array.
+    #[wasm_bindgen(is_type_of = [role = "user", content: array] | [role = "system", content: array])]
+    Message(Message),
+    // Any other message, by the test of `EasyMessage`.
+    EasyMessage(EasyMessage),
+}
+```
+
+A value that passes the test is cast to the payload type unchecked, so the
+payload is a type that implements `JsCast`, such as an imported type or
+`JsValue`. Variants are still tried in source order, and a variant without
+the attribute is tested as described above.
+
 ### Fallback variant
 
 Mark the enum with `#[wasm_bindgen(fallback)]` to make the *last* tuple
@@ -259,8 +283,8 @@ Dispatch still runs the literal match first, so `"loading"` and
 number, or other value — is unconditionally accepted as `Anything(_)`.
 
 The fallback rule applies only to the last tuple variant. Earlier tuple
-variants still run their normal runtime check, so you can place narrower
-typed variants before the catch-all:
+variants still run their normal runtime check, or their own `is_type_of`, so
+you can place narrower typed variants before the catch-all:
 
 ```rust
 #[wasm_bindgen(fallback)]
