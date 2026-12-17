@@ -682,7 +682,8 @@ fn parse_type_test_alternative(input: ParseStream) -> SynResult<ast::TypeTestAlt
             if type_test_word(word).is_some() {
                 let msg = format!(
                     "`{word}` is a type in TypeScript, not a class; \
-                     write `globalThis.{word}` for a class of that name"
+                     write `globalThis.{word}` for a global class of that name, \
+                     outside an `extern` block with a `module`"
                 );
                 return Err(syn::Error::new(span, msg));
             }
@@ -4538,7 +4539,8 @@ mod tests {
         ] {
             let error = format!(
                 "`{word}` is a type in TypeScript, not a class; \
-                     write `globalThis.{word}` for a class of that name"
+                     write `globalThis.{word}` for a global class of that name, \
+                     outside an `extern` block with a `module`"
             );
             for value in [
                 format!("{word} | {{ a: any }}"),

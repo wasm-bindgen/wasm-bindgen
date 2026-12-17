@@ -22,7 +22,7 @@ error: expected `,`
 23 |     #[wasm_bindgen(is_type_of = { a: any } | b::C)]
    |                                               ^
 
-error: `string` is a type in TypeScript, not a class; write `globalThis.string` for a class of that name
+error: `string` is a type in TypeScript, not a class; write `globalThis.string` for a global class of that name, outside an `extern` block with a `module`
   --> ui-tests/invalid-is-type-of.rs:29:33
    |
 29 |     #[wasm_bindgen(is_type_of = string | { a: any })]

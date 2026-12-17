@@ -6299,8 +6299,8 @@ if (require('worker_threads').isMainThread) {{
                             }
                         }
                     }
-                    // A class that isn't defined and a property whose read
-                    // throws fail the one alternative, not the test.
+                    // A global class that isn't defined and a property whose
+                    // read throws fail the one alternative, not the test.
                     let test = format!(
                         "\
                         try {{

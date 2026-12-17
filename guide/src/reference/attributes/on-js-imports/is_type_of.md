@@ -108,9 +108,19 @@ parentheses, and any intersection but that of a class and an object type. A
 property that the value doesn't have is `undefined`, which is equal to no
 literal here.
 
-An alternative whose class isn't defined where the code runs is false, and so
-is one where reading a property throws, as a getter or a proxy may: the
-others are still tried.
+An alternative whose class is a global that isn't defined where the code runs
+is false, and so is one where reading a property throws, as a getter or a
+proxy may: the others are still tried.
+
+In an `extern` block with a `module`, a class that a test names is not a
+global but an import of that module, as in
+`import { Shape } from './shapes.js'`, so the module has to export it. Where
+the generated JS is an ES module, an import that the module doesn't export is
+an error of loading the whole of it, which no test catches. What is imported
+is the first name of a path, so `globalThis.Shape` is no global there either.
+A type of such a block whose test names a global class is declared in an
+`extern` block of its own, without `module`; its constructor and static
+methods stay in the block of the module.
 
 A path alone is a Rust function, so a class alone has an object type with no
 property beside it: `is_type_of = DOMException & {}`. In all, a value made of
