@@ -153,9 +153,30 @@ A dynamic union variant whose payload is `Shape` will *never* match
 through the normal dispatch chain. The next section describes the
 supported pattern for this case.
 
-For interface-only types you can also supply your own predicate via
-`#[wasm_bindgen(is_type_of = my_check)]` if a runtime test is genuinely
-possible (e.g., checking for a discriminant property).
+For interface-only types you can also supply your own test via
+[`is_type_of`](../attributes/on-js-imports/is_type_of.md) if a runtime test
+is genuinely possible, which is then how a variant of the type is told from
+the others. It is a Rust predicate, `#[wasm_bindgen(is_type_of = my_check)]`,
+or a test of the value's properties that runs as one call into JS:
+
+```rust
+#[wasm_bindgen]
+extern "C" {
+    // An object whose `kind` is `"circle"`.
+    #[wasm_bindgen(is_type_of = [kind = "circle"])]
+    pub type Circle;
+
+    // An object that has a `sides` property.
+    #[wasm_bindgen(is_type_of = [sides])]
+    pub type Polygon;
+}
+
+#[wasm_bindgen]
+pub enum Shape {
+    Circle(Circle),
+    Polygon(Polygon),
+}
+```
 
 ### Fallback variant
 

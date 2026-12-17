@@ -1680,12 +1680,32 @@ impl TryToTokens for ast::ImportType {
             }
         };
 
-        let is_type_of = self.is_type_of.as_ref().map(|is_type_of| {
-            quote! {
+        let is_type_of = self.is_type_of.as_ref().map(|is_type_of| match is_type_of {
+            ast::IsTypeOf::Expr(is_type_of) => quote! {
                 #[inline]
                 fn is_type_of(val: &JsValue) -> bool {
                     let is_type_of: fn(&JsValue) -> bool = #is_type_of;
                     is_type_of(val)
+                }
+            },
+            ast::IsTypeOf::Test(_) => {
+                let is_type_of_shim = Ident::new(&self.is_type_of_shim, Span::call_site());
+                quote! {
+                    fn is_type_of(val: &JsValue) -> bool {
+                        #[link(wasm_import_module = "__wbindgen_placeholder__")]
+                        #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
+                        extern "C" {
+                            fn #is_type_of_shim(val: u32) -> u32;
+                        }
+                        #[cfg(not(all(target_family = "wasm", not(target_os = "wasi"))))]
+                        unsafe fn #is_type_of_shim(_: u32) -> u32 {
+                            panic!("cannot check is_type_of on non-wasm targets");
+                        }
+                        unsafe {
+                            let idx = val.into_abi();
+                            #is_type_of_shim(idx) != 0
+                        }
+                    }
                 }
             }
         });

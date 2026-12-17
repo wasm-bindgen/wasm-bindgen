@@ -1,0 +1,80 @@
+class Shape {
+  constructor(sides) {
+    this.sides = sides;
+  }
+}
+
+class Circle {}
+
+class Polygon {
+  constructor(sides) {
+    this.sides = sides;
+  }
+}
+
+class Halted extends Error {
+  constructor(name) {
+    super('halted');
+    this.name = name;
+  }
+}
+
+const values = {
+  null: () => null,
+  undefined: () => undefined,
+  number: () => 1,
+  string: () => 'body',
+  function: () => Object.assign(() => {}, { kind: 'ok', body: 1, bodyUsed: 1 }),
+  empty: () => ({}),
+  array: () => [],
+
+  stored: () => ({ key: 'a' }),
+  storedBody: () => ({ key: 'b', body: 'text', bodyUsed: false }),
+  storedBodyInherited: () => Object.create({ body: 'text' }, { bodyUsed: { value: undefined } }),
+  storedHalfBody: () => ({ key: 'c', body: 'text' }),
+
+  ok: () => ({ kind: 'ok' }),
+  fail: () => ({ kind: 'fail' }),
+  fatal: () => ({ kind: 'fatal', code: 1 }),
+  fatalOther: () => ({ kind: 'fatal', code: 2 }),
+  fatalString: () => ({ kind: 'fatal', code: '1' }),
+
+  literals: () => ({ count: 2, ratio: -1.5, ready: true, 'last-error': null }),
+  literalsCount: () => ({ count: 3, ratio: -1.5, ready: true, 'last-error': null }),
+  literalsRatio: () => ({ count: 2, ratio: 1.5, ready: true, 'last-error': null }),
+  literalsReady: () => ({ count: 2, ratio: -1.5, ready: 1, 'last-error': null }),
+  literalsLastError: () => ({ count: 2, ratio: -1.5, ready: true }),
+
+  names: () => ({ 'content-type': 0, type: 0, class: 'x', 'quo"te': 'a\\b"c' }),
+  namesQuote: () => ({ 'content-type': 0, type: 0, class: 'x', 'quo"te': 'a\\b' }),
+
+  shape: () => new Shape(3),
+  square: () => new Shape(4),
+  squareLike: () => ({ sides: 4 }),
+  circle: () => new Circle(),
+  polygon: () => new Polygon(4),
+  triangle: () => new Polygon(3),
+
+  error: () => new Error('plain'),
+  abort: () => Object.assign(new Error('aborted'), { name: 'AbortError' }),
+  abortLike: () => ({ name: 'AbortError' }),
+  halted: () => new Halted('Halted'),
+  haltedOther: () => new Halted('Other'),
+
+  throwingGetter: () => ({ get kind() { throw new Error('getter'); } }),
+  throwingProxy: () => new Proxy({}, {
+    has() { throw new Error('has'); },
+    get() { throw new Error('get'); },
+    getPrototypeOf() { throw new Error('getPrototypeOf'); },
+  }),
+};
+
+exports.Shape = Shape;
+exports.Circle = Circle;
+exports.Halted = Halted;
+exports.shapes = { Polygon, nested: { Polygon } };
+
+exports.type_test_value = name => values[name]();
+exports.type_test_stored = name => values[name]();
+exports.type_test_outcome = name => values[name]();
+exports.type_test_figure = name => values[name]();

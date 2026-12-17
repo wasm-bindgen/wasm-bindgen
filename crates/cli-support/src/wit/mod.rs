@@ -1992,6 +1992,30 @@ impl<'a> Context<'a> {
         };
 
         let generate_typescript = import.generate_typescript;
+
+        if let Some(test) = &type_.is_type_of {
+            if let Some((import_id, _id)) = self.function_imports.get(test.shim).copied() {
+                let id = self.import_adapter(
+                    import_id,
+                    Function {
+                        arguments: vec![Descriptor::Ref(Box::new(Descriptor::Externref))],
+                        shim_idx: 0,
+                        ret: Descriptor::Boolean,
+                        inner_ret: None,
+                    },
+                    AdapterJsImportKind::Normal,
+                )?;
+                let alternatives = test
+                    .alternatives
+                    .iter()
+                    .map(|alternative| self.type_test_alternative(&import.module, alternative))
+                    .collect::<Result<_, _>>()?;
+                self.aux
+                    .import_map
+                    .insert(id, AuxImport::TypeTest(alternatives));
+            }
+        }
+
         let (import_id, _id) = match self.function_imports.get(type_.instanceof_shim) {
             Some(pair) => *pair,
             None => {
@@ -2038,6 +2062,44 @@ impl<'a> Context<'a> {
             .import_map
             .insert(id, AuxImport::Instanceof(js_import));
         Ok(())
+    }
+
+    fn type_test_alternative(
+        &self,
+        module: &Option<ImportModule<'_>>,
+        alternative: &decode::TypeTestAlternative<'_>,
+    ) -> Result<AuxTypeTestAlternative, Error> {
+        // A class is written as its whole path, which is found as the name
+        // of the type itself is: in the module of its block, or as a global.
+        let class = match alternative.class.as_deref() {
+            Some([namespace @ .., name]) => {
+                let namespace = (!namespace.is_empty())
+                    .then(|| namespace.iter().map(|s| s.to_string()).collect());
+                Some(self.determine_import(module, &namespace, name)?)
+            }
+            Some([]) => bail!("empty class path in the `is_type_of` of an imported type"),
+            None => None,
+        };
+        let properties = alternative
+            .properties
+            .iter()
+            .map(|property| {
+                let value = match &property.value {
+                    Some(decode::TypeTestValue::String(s)) => {
+                        Some(AuxTypeTestValue::String(s.to_string()))
+                    }
+                    Some(decode::TypeTestValue::Number(n)) => match n.parse::<f64>() {
+                        Ok(n) if n.is_finite() => Some(AuxTypeTestValue::Number(n)),
+                        _ => bail!("invalid number `{n}` in the `is_type_of` of an imported type"),
+                    },
+                    Some(decode::TypeTestValue::Bool(b)) => Some(AuxTypeTestValue::Bool(*b)),
+                    Some(decode::TypeTestValue::Null) => Some(AuxTypeTestValue::Null),
+                    None => None,
+                };
+                Ok((property.name.to_string(), value))
+            })
+            .collect::<Result<_, Error>>()?;
+        Ok(AuxTypeTestAlternative { class, properties })
     }
 
     fn string_enum(&mut self, string_enum: &decode::StringEnum<'_>) -> Result<(), Error> {

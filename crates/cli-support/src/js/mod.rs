@@ -9,7 +9,7 @@ use crate::wit::{
     AuxReceiverKind, AuxStringEnum, AuxValue,
 };
 use crate::wit::{AdapterKind, Instruction, InstructionData};
-use crate::wit::{AuxEnum, AuxExport, AuxExportKind, AuxImport, AuxStruct};
+use crate::wit::{AuxEnum, AuxExport, AuxExportKind, AuxImport, AuxStruct, AuxTypeTestValue};
 use crate::wit::{JsImport, JsImportName, NonstandardWitSection, StaticSlot, WasmBindgenAux};
 use crate::{
     Bindgen, EncodeInto, OutputMode, INITIAL_HEAP_OFFSET, INITIAL_HEAP_VALUES, PLACEHOLDER_MODULE,
@@ -5424,6 +5424,14 @@ if (require('worker_threads').isMainThread) {{
     fn prestore_global_import_identifiers(&mut self) -> Result<(), Error> {
         for import in self.aux.import_map.values() {
             let js = match import {
+                AuxImport::TypeTest(alternatives) => {
+                    for class in alternatives.iter().filter_map(|a| a.class.as_ref()) {
+                        if let JsImportName::Global { .. } = class.name {
+                            self.import_name(class)?;
+                        }
+                    }
+                    continue;
+                }
                 AuxImport::Value(AuxValue::Bare(js))
                 | AuxImport::Value(AuxValue::ClassGetter(js, ..))
                 | AuxImport::Value(AuxValue::Getter(js, ..))
@@ -6227,6 +6235,54 @@ if (require('worker_threads').isMainThread) {{
                     args[0],
                 )
                 .unwrap();
+                Ok("result".to_owned())
+            }
+
+            AuxImport::TypeTest(alternatives) => {
+                assert!(kind == AdapterJsImportKind::Normal);
+                assert!(!variadic);
+                assert_eq!(args.len(), 1);
+                let value = &args[0];
+                prelude.push_str("let result = false;\n");
+                for (i, alternative) in alternatives.iter().enumerate() {
+                    let mut test = match &alternative.class {
+                        Some(class) => format!("{value} instanceof {}", self.import_name(class)?),
+                        None => format!("typeof {value} === 'object' && {value} !== null"),
+                    };
+                    for (name, literal) in &alternative.properties {
+                        let key = js_string_literal(name);
+                        test.push_str(" && ");
+                        let literal = match literal {
+                            None => {
+                                write!(test, "{key} in {value}").unwrap();
+                                continue;
+                            }
+                            Some(AuxTypeTestValue::String(s)) => js_string_literal(s),
+                            Some(AuxTypeTestValue::Number(n)) => n.to_string(),
+                            Some(AuxTypeTestValue::Bool(b)) => b.to_string(),
+                            Some(AuxTypeTestValue::Null) => "null".to_string(),
+                        };
+                        if is_valid_ident(name) {
+                            write!(test, "{value}.{name} === {literal}").unwrap();
+                        } else {
+                            write!(test, "{value}[{key}] === {literal}").unwrap();
+                        }
+                    }
+                    // A class that isn't defined and a property whose read
+                    // throws fail the one alternative, not the test.
+                    let test = format!(
+                        "\
+                        try {{
+                            result = {test};
+                        }} catch (_) {{}}
+                        "
+                    );
+                    if i == 0 {
+                        prelude.push_str(&test);
+                    } else {
+                        write!(prelude, "if (!result) {{\n{test}}}\n").unwrap();
+                    }
+                }
                 Ok("result".to_owned())
             }
 

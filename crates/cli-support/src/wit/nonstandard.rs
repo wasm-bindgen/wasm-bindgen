@@ -396,6 +396,11 @@ pub enum AuxImport {
     /// of import here?
     Instanceof(JsImport),
 
+    /// This import is expected to be a function that takes an `externref` and
+    /// returns a `bool`. It's expected that it tests if the argument passes
+    /// any of the alternatives listed, the `is_type_of` of an imported type.
+    TypeTest(Vec<AuxTypeTestAlternative>),
+
     /// This import is expected to be a shim that returns the JS value named by
     /// `JsImport`.
     Static { js: JsImport, optional: bool },
@@ -518,6 +523,26 @@ pub enum AuxImport {
     /// instance of the given exported class. The class name is one that is
     /// exported from the Rust/wasm.
     UnwrapExportedClass(String),
+}
+
+/// One alternative of an `AuxImport::TypeTest`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AuxTypeTestAlternative {
+    /// The class a value is an `instanceof`. With none, a value is any
+    /// non-null object.
+    pub class: Option<JsImport>,
+    /// The properties of a value, each with the literal it is strictly equal
+    /// to, or `None` where it is only present.
+    pub properties: Vec<(String, Option<AuxTypeTestValue>)>,
+}
+
+/// The literal a property of an `AuxTypeTestAlternative` is equal to.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AuxTypeTestValue {
+    String(String),
+    Number(f64),
+    Bool(bool),
+    Null,
 }
 
 /// Values that can be imported verbatim to hook up to an import.
