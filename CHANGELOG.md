@@ -84,6 +84,14 @@
 
 ### Changed
 
+* **Breaking (unstable `convert` API):** `WasmAbi` has a required `Cell`
+  associated type, the ABI as stored in memory, with `into_cell` and
+  `from_cell`. An ABI that stores the record of its primitives, as every
+  existing one does, adds `wasm_bindgen::__wbindgen_abi_cell!();` to its
+  impl. Any other cell must implement the `unsafe` marker trait
+  `CellOf<Self>`, promising that it has the layout JS gives it.
+  [#5535](https://github.com/wasm-bindgen/wasm-bindgen/pull/5535)
+
 * CLI MSRV bumped from 1.86 to 1.88, which `walrus` 0.29 requires.
   [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
 
