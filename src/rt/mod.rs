@@ -1126,6 +1126,7 @@ pub use wasm_bindgen_shared::module_path_hash;
         note = "a class in the test of an `is_type_of` is the path of an imported type"
     )
 )]
+#[doc(hidden)]
 pub trait ImportedClass {
     /// The import that the JS class of the type is, as the declaration of
     /// the type has it and the schema encodes it, which a test that names
@@ -1133,7 +1134,8 @@ pub trait ImportedClass {
     const CLASS: &'static [u8];
 
     /// A call into the object file that declares the type, which only a type
-    /// of a local file or of an `inline_js` has: the JS is in the custom
+    /// of a local file, of an `inline_js` or of a module of a crate that has
+    /// a `package.json` has: the JS and the dependencies are in the custom
     /// section of that object file, which what names the type is linked with
     /// by this.
     #[inline(always)]
