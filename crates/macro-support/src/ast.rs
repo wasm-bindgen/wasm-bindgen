@@ -378,9 +378,9 @@ pub struct ImportType {
     /// The import that the JS class of the type is, as the schema encodes an
     /// `ImportedClass`
     pub class: Vec<u8>,
-    /// Whether the class is of a local file or of an `inline_js`, which the
-    /// program of this declaration holds
-    pub class_in_snippet: bool,
+    /// Whether the program of this declaration holds what the class needs:
+    /// the local file or the `inline_js` that it is of, or a `package.json`
+    pub class_in_program: bool,
     /// The list of classes this extends, if any
     pub extends: Vec<syn::Path>,
     /// A custom prefix to add and attempt to fall back to, if the type isn't found

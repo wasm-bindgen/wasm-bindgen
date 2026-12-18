@@ -42,8 +42,9 @@ pub fn encode(program: &ast::Program) -> Result<EncodeResult, Diagnostic> {
 }
 
 /// The import that the JS class of an imported type is, as the tests that
-/// name the type hold it, and whether the JS of the class is in the program
-/// of the declaration of the type.
+/// name the type hold it, and whether the program of the declaration of the
+/// type has what the class needs: its JS, or the `package.json` that says
+/// which version of its module the crate depends on.
 pub(crate) fn imported_class(
     program: &ast::Program,
     module: &Option<ast::ImportModule>,
@@ -53,15 +54,19 @@ pub(crate) fn imported_class(
 ) -> (Vec<u8>, bool) {
     let crate_ = crate::hash::unique_crate_identifier();
     let identifier;
+    let mut has_package_json = false;
     let module = match module {
         // A local file, named as `Interner::resolve_import_module` names it.
         Some(ast::ImportModule::Named(path, _)) if path.starts_with('/') => {
             identifier = format!("{crate_}{path}");
             Some(ImportedClassModule::Named(&identifier))
         }
-        Some(ast::ImportModule::Named(module, _) | ast::ImportModule::RawNamed(module, _)) => {
+        Some(ast::ImportModule::Named(module, _)) => {
+            has_package_json = env::var_os("CARGO_MANIFEST_DIR")
+                .is_some_and(|root| PathBuf::from(root).join("package.json").exists());
             Some(ImportedClassModule::RawNamed(module))
         }
+        Some(ast::ImportModule::RawNamed(module, _)) => Some(ImportedClassModule::RawNamed(module)),
         Some(ast::ImportModule::Inline(idx)) => {
             identifier =
                 wasm_bindgen_shared::inline_js_identifier(&crate_, &program.inline_js[*idx]);
@@ -69,10 +74,11 @@ pub(crate) fn imported_class(
         }
         None => None,
     };
-    let in_snippet = matches!(
-        module,
-        Some(ImportedClassModule::Named(_) | ImportedClassModule::Inline(_))
-    );
+    let in_program = has_package_json
+        || matches!(
+            module,
+            Some(ImportedClassModule::Named(_) | ImportedClassModule::Inline(_))
+        );
     let vendor_prefixes: Vec<_> = vendor_prefixes.iter().map(|x| x.to_string()).collect();
     let class = ImportedClass {
         module,
@@ -83,7 +89,7 @@ pub(crate) fn imported_class(
     let mut e = Encoder::new();
     class.encode(&mut e);
     match e.finish().as_slice() {
-        [EncodeChunk::EncodedBuf(buf)] => (buf.clone(), in_snippet),
+        [EncodeChunk::EncodedBuf(buf)] => (buf.clone(), in_program),
         _ => unreachable!("a class holds no expression"),
     }
 }

@@ -1920,7 +1920,7 @@ impl<'a>
         }
 
         // The class that the type is declared as, whatever its own test.
-        let (class, class_in_snippet) =
+        let (class, class_in_program) =
             encode::imported_class(program, module, js_namespace, &js_name, &vendor_prefixes);
 
         Ok(ast::ImportKind::Type(ast::ImportType {
@@ -1931,7 +1931,7 @@ impl<'a>
             is_type_of,
             is_type_of_shim,
             class,
-            class_in_snippet,
+            class_in_program,
             rust_name: self.ident,
             typescript_type,
             js_name,

@@ -1706,9 +1706,10 @@ fn type_test_classes(test: &ast::TypeTest, shim: &str, wasm_bindgen: &syn::Path)
             const _: &[u8] = #class_expr;
         }
     });
-    // The JS of a class of a local file or of an `inline_js` is in the
-    // custom section of the object file that declares the type, which the
-    // linker leaves out where nothing of it is used. The CLI removes this.
+    // The JS of a class of a local file or of an `inline_js`, and the
+    // `package.json` of its crate, are in the custom section of the object
+    // file that declares the type, which the linker leaves out where nothing
+    // of it is used. The CLI removes this.
     let keep = format!("{}{shim}_", shared::KEEP_EXPORT_PREFIX);
     let site = encode::type_test_site();
     let paths = classes.iter().map(|class| &class.0);
@@ -1792,7 +1793,7 @@ impl TryToTokens for ast::ImportType {
         let class = syn::LitByteStr::new(&self.class, Span::call_site());
         // Of no type argument, so that it is in the object file of this
         // module whatever the type is instantiated with.
-        let class_linked = self.class_in_snippet.then(|| {
+        let class_linked = self.class_in_program.then(|| {
             quote! {
                 fn linked() {
                     #[inline(never)]
