@@ -67,8 +67,8 @@ pub enum NoComma {
     B(String),
 }
 
-// A `cfg_attr` is applied where this macro doesn't see, so an attribute in
-// one would go unread.
+// A `cfg_attr` is applied where this macro doesn't see, so an `is_type_of`
+// in one would go unread.
 #[wasm_bindgen]
 pub enum CfgAttr {
     #[cfg_attr(all(), wasm_bindgen(is_type_of = { a: any }))]
@@ -78,7 +78,7 @@ pub enum CfgAttr {
 
 #[wasm_bindgen]
 pub enum CfgAttrNested {
-    #[cfg_attr(all(), doc = "a", cfg_attr(all(), wasm_bindgen(is_type_of = { a: !!! })))]
+    #[cfg_attr(all(), doc = "a", cfg_attr(all(), wasm_bindgen(js_name = "a", is_type_of = { a: !!! })))]
     A(JsValue),
     B(String),
 }

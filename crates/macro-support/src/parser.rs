@@ -3269,9 +3269,10 @@ fn string_enum(
     Ok(())
 }
 
-/// Where a `cfg_attr` holds a `wasm_bindgen` attribute, which is applied or
-/// not where this macro doesn't see.
-fn cfg_attr_wasm_bindgen(meta: &syn::Meta) -> Option<Span> {
+/// Where a `cfg_attr` holds an `is_type_of` of `wasm_bindgen`, which is
+/// applied or not where this macro doesn't see. Any other attribute of
+/// `wasm_bindgen` in one is unread, as it is on the variant itself.
+fn cfg_attr_is_type_of(meta: &syn::Meta) -> Option<Span> {
     use syn::parse::Parser;
 
     let syn::Meta::List(list) = meta else {
@@ -3284,12 +3285,33 @@ fn cfg_attr_wasm_bindgen(meta: &syn::Meta) -> Option<Span> {
         .parse2(list.tokens.clone())
         .ok()?;
     metas.iter().skip(1).find_map(|meta| {
-        if meta.path().segments[0].ident == "wasm_bindgen" {
-            Some(meta.path().span())
-        } else {
-            cfg_attr_wasm_bindgen(meta)
+        if meta.path().segments[0].ident != "wasm_bindgen" {
+            return cfg_attr_is_type_of(meta);
+        }
+        match meta {
+            syn::Meta::List(list) if matches!(list.delimiter, MacroDelimiter::Paren(_)) => {
+                list.parse_args_with(find_variant_is_type_of).ok().flatten()
+            }
+            _ => None,
         }
     })
+}
+
+/// Where an `is_type_of` is among the attributes of a variant, which are
+/// split as [`parse_variant_is_type_of`] splits them and not parsed.
+fn find_variant_is_type_of(input: ParseStream) -> SynResult<Option<Span>> {
+    let mut found = None;
+    while !input.is_empty() {
+        if let Ok(AnyIdent(name)) = input.fork().parse() {
+            if name.unraw() == "is_type_of" {
+                found = found.or(Some(name.span()));
+            }
+        }
+        while !input.is_empty() && input.parse::<Token![,]>().is_err() {
+            input.parse::<proc_macro2::TokenTree>()?;
+        }
+    }
+    Ok(found)
 }
 
 /// The `is_type_of` of each variant of a dynamic union, which a variant has
@@ -3303,11 +3325,11 @@ fn variant_is_type_of_tests(
     let last_tuple = enum_.variants.iter().rposition(is_tuple);
     let mut is_type_of = Vec::new();
     for (i, (v, test)) in enum_.variants.iter().zip(tests).enumerate() {
-        if let Some(span) = v.attrs.iter().find_map(|a| cfg_attr_wasm_bindgen(&a.meta)) {
+        if let Some(span) = v.attrs.iter().find_map(|a| cfg_attr_is_type_of(&a.meta)) {
             return Err(Diagnostic::span_error(
                 span,
-                "a `wasm_bindgen` attribute in a `cfg_attr` is not supported on a variant \
-                 of a dynamic union, where it would not be read",
+                "an `is_type_of` in a `cfg_attr` is not supported on a variant of a dynamic \
+                 union, where it would not be read",
             ));
         }
         let Some((span, test)) = test else {
