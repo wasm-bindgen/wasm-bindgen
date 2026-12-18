@@ -45,6 +45,8 @@ const CRATES_TO_AVOID_PUBLISH: &[&str] = &[
     "msrv-resolver-test",
     "private-dedupe-a",
     "private-dedupe-b",
+    "is-type-of-inline",
+    "is-type-of-local",
     "wasm-bindgen-test-runner-fixture",
 ];
 
