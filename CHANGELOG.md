@@ -25,27 +25,33 @@
 
 * `#[wasm_bindgen(is_type_of = ...)]` on an imported type also takes a test
   of the value that runs as one call into JS, for a type JS has no class for.
-  It is written as a TypeScript type: an object type whose properties are
-  `any` or literals, optionally a class the value is an instance of, and
-  alternatives of these, as in `is_type_of = { body: any, bodyUsed: any }`,
-  `is_type_of = DOMException & { name: "AbortError" }` and
-  `is_type_of = { kind: "fail" } | { kind: "fatal", code: 1 | 2 }`. Being the
-  type's `JsCast::is_type_of`, it is how `dyn_into`, `dyn_ref` and the
-  variants of a dynamic union tell such a type from others.
+  It is written as a TypeScript type: an object type whose properties only
+  have to be there or are equal to literals, optionally a class the value is
+  an instance of, and alternatives of these, as in
+  `is_type_of = { body, bodyUsed }`,
+  `is_type_of = web_sys::DomException & { name: "AbortError" }` and
+  `is_type_of = { kind: "fail" } | { kind: "fatal", code: 1 | 2 }`. A class is
+  the Rust path of an imported type, and is the JS class that the declaration
+  of that type imports, in whichever `extern` block the test is written.
+  Being the type's `JsCast::is_type_of`, it is how `dyn_into`, `dyn_ref` and
+  the variants of a dynamic union tell such a type from others. A value that
+  was a Rust block of a name, `is_type_of = { f }`, now reads as the test of
+  a property `f`: the function is written `is_type_of = f`.
   [#5532](https://github.com/wasm-bindgen/wasm-bindgen/pull/5532)
 
 * The type of a property in an `is_type_of` test that runs in JS may also be
   `string`, `number`, `boolean` or `bigint` for what `typeof` tells, `any[]`
-  for `Array.isArray`, a class the property is an instance of, and a union of
-  these and of literals, as in
-  `is_type_of = { role: "user", content: string | any[], sent: Date }`.
+  for `Array.isArray`, the Rust path of an imported type whose JS class the
+  property is an instance of, and a union of these and of literals, as in
+  `is_type_of = { role: "user", content: string | any[], sent: js_sys::Date }`.
   [#5533](https://github.com/wasm-bindgen/wasm-bindgen/pull/5533)
 
 * `#[wasm_bindgen(is_type_of = ...)]` is also an attribute of a tuple variant
   of a dynamic union, which is then read by that test in place of the test of
   its type. It tells apart two types of a union whose own tests both pass, as
   in `#[wasm_bindgen(is_type_of = { content: any[] })] Message(Message)` ahead
-  of `EasyMessage(EasyMessage)`.
+  of `EasyMessage(EasyMessage)`. A class in it is the Rust path of an imported
+  type, as it is in the test of a type.
   [#5533](https://github.com/wasm-bindgen/wasm-bindgen/pull/5533)
 
 * `Vec<T>` and `Box<[T]>` cross for every `T` that crosses on its own, and

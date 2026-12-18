@@ -51,7 +51,8 @@ extern "C" {
     #[wasm_bindgen(is_type_of = {})]
     pub type AnyObject;
 
-    // A class of the block's module, with and without properties.
+    // A class is the path of an imported type: here of types of this block,
+    // with and without properties.
     pub type Shape;
     #[wasm_bindgen(method, getter)]
     fn sides(this: &Shape) -> u32;
@@ -62,14 +63,68 @@ extern "C" {
     #[wasm_bindgen(is_type_of = Shape & {})]
     pub type AnyShape;
 
-    #[wasm_bindgen(is_type_of = Shape | Circle)]
+    // A type names its class whatever its own test is, and so its own: a
+    // class that a property of its instances narrows.
+    #[wasm_bindgen(js_name = Shape, is_type_of = FourSided & { sides: 4 })]
+    pub type FourSided;
+
+    #[wasm_bindgen(is_type_of = FourSided | Round)]
+    pub type ShapeOrRound;
+
+    #[cfg(any())]
+    pub type NotCompiled;
+
+    #[cfg(any())]
+    #[wasm_bindgen(is_type_of = NotCompiled & { sides: 4 })]
+    pub type OfNotCompiled;
+
+    #[cfg(all())]
+    #[cfg_attr(all(), cfg(not(any())))]
+    #[wasm_bindgen(is_type_of = Shape & { sides: 4 })]
+    pub type Compiled;
+
+    // The class is what the declaration of the type says it is: of another
+    // name in JS, in a namespace, or what the module exports by default.
+    #[wasm_bindgen(js_name = Circle)]
+    pub type Round;
+
+    #[wasm_bindgen(is_type_of = Shape | Round)]
     pub type ShapeOrCircle;
 
-    #[wasm_bindgen(is_type_of = shapes.nested.Polygon & { sides: 3 })]
+    #[wasm_bindgen(js_namespace = ["shapes", "nested"], js_name = Polygon)]
+    pub type NestedPolygon;
+
+    #[wasm_bindgen(is_type_of = NestedPolygon & { sides: 3 })]
     pub type Triangle;
+
+    pub type Halted;
 
     #[wasm_bindgen(is_type_of = Halted & { name: "Halted" })]
     pub type HaltedError;
+
+    #[wasm_bindgen(js_name = default)]
+    pub type Pentagon;
+    #[wasm_bindgen(js_namespace = default, js_name = Circle)]
+    pub type PentagonCircle;
+
+    #[wasm_bindgen(is_type_of = PentagonCircle & {} | Pentagon & { sides: 5 })]
+    pub type DefaultExport;
+
+    // A generic type is of the one class whatever its arguments, and an
+    // alias is of the class of its type.
+    #[wasm_bindgen(js_namespace = shapes, js_name = Polygon)]
+    pub type PolygonOf<T>;
+
+    #[wasm_bindgen(is_type_of = PolygonOf & { sides: 4 } | PolygonOf<js_sys::Number> & { sides: 5 })]
+    pub type FourOrFive;
+
+    #[wasm_bindgen(is_type_of = AnyRound & {} | js_sys::Array<js_sys::JsString>)]
+    pub type RoundOrArray;
+
+    // A global class in a block with a `module`, which exports a `Date` of
+    // its own: the class is that of the type, of another crate here.
+    #[wasm_bindgen(is_type_of = js_sys::Date & { tagged: true })]
+    pub type TaggedDate;
 
     // The class of a test is not the class of the type, which the other
     // attributes of a type still name.
@@ -88,7 +143,7 @@ extern "C" {
     pub type OrderedLiterals;
 
     // The type of value a property holds: what `typeof` tells, an array, and
-    // an instance of a class of the block's module.
+    // an instance of the class of an imported type, here of this block.
     #[wasm_bindgen(is_type_of = { content: string })]
     pub type StringContent;
 
@@ -110,8 +165,30 @@ extern "C" {
     #[wasm_bindgen(is_type_of = { content: Shape })]
     pub type ShapeContent;
 
-    #[wasm_bindgen(is_type_of = { content: shapes.nested.Polygon })]
+    // A type is its class as the type of a property too, whatever its own
+    // test is.
+    #[wasm_bindgen(is_type_of = { content: FourSided | number })]
+    pub type FourSidedContent;
+
+    #[cfg(any())]
+    #[wasm_bindgen(is_type_of = { content: NotCompiled | string })]
+    pub type NotCompiledContent;
+
+    // A class in a namespace, and what the block's module exports by
+    // default, each as its type is declared.
+    #[wasm_bindgen(is_type_of = { content: NestedPolygon })]
     pub type PolygonContent;
+
+    #[wasm_bindgen(is_type_of = { content: PentagonCircle | Pentagon })]
+    pub type DefaultContent;
+
+    // A global class of another crate, in a block whose module exports a
+    // `Date` of its own, and a generic type, whose arguments are of no test.
+    #[wasm_bindgen(is_type_of = { content: js_sys::Date })]
+    pub type DateContent;
+
+    #[wasm_bindgen(is_type_of = { content: ::js_sys::Array<js_sys::JsString> | PolygonOf<Shape> })]
+    pub type ArrayClassContent;
 
     // A union of types, of literals too, any of which the property is of.
     #[wasm_bindgen(is_type_of = { content: string | any[] })]
@@ -120,14 +197,14 @@ extern "C" {
     #[wasm_bindgen(is_type_of = { content: "hi" | number | null })]
     pub type LiteralOrNumberContent;
 
-    #[wasm_bindgen(is_type_of = { content: Shape | shapes.nested.Polygon | bigint | false })]
+    #[wasm_bindgen(is_type_of = { content: Shape | self::NestedPolygon | bigint | false })]
     pub type ClassOrBigIntContent;
 
     // Every form of property in one object type, under a class and without
     // one.
     #[wasm_bindgen(
-        is_type_of = Shape & { sides: 4, tags: any[], label: any }
-            | { role: "user", content: any[], id: any, "content-type": string, type: Circle }
+        is_type_of = Shape & { sides: 4, tags: any[], label }
+            | { role: "user", content: any[], id, "content-type": string, type: Round }
     )]
     pub type Mixed;
 
@@ -136,11 +213,11 @@ extern "C" {
     pub type Ordered;
 
     // A property whose type is a union is read the once.
-    #[wasm_bindgen(is_type_of = { kind: "ok", content: string | any[] | Shape, after: any })]
+    #[wasm_bindgen(is_type_of = { kind: "ok", content: string | any[] | Shape, after })]
     pub type OrderedUnion;
 
     // Two types that a message with any `content` passes the test of.
-    #[wasm_bindgen(is_type_of = { role: any, content: any })]
+    #[wasm_bindgen(is_type_of = { role, content })]
     pub type ItemMessage;
     #[wasm_bindgen(method, getter)]
     fn content(this: &ItemMessage) -> js_sys::Array;
@@ -151,6 +228,7 @@ extern "C" {
     fn content(this: &EasyMessage) -> JsValue;
 
     fn type_test_value(name: &str) -> JsValue;
+    fn type_test_content(content: JsValue) -> JsValue;
     fn type_test_reads() -> Vec<String>;
     fn type_test_send_item(name: &str) -> SendItem;
     fn type_test_send_item_option(name: &str) -> Option<SendItem>;
@@ -162,43 +240,205 @@ extern "C" {
     fn type_test_send_items(names: Vec<String>) -> Vec<SendItem>;
     fn type_test_send_items_export(names: Vec<String>) -> Vec<String>;
     fn type_test_tested(name: &str) -> Tested;
+    fn type_test_classed(value: JsValue) -> Classed;
     fn type_test_stored(name: &str) -> StoredUnion;
     fn type_test_outcome(name: &str) -> Outcome;
     fn type_test_figure(name: &str) -> Figure;
 }
 
+pub type AnyRound = Round;
+
+// The same global class in a block with a `raw_module` and in one with an
+// `inline_js`, neither of which it is imported from.
+#[wasm_bindgen(raw_module = "./tests/wasm/is_type_of.js")]
+extern "C" {
+    #[wasm_bindgen(is_type_of = js_sys::Date & { tagged: true })]
+    pub type RawTaggedDate;
+}
+
+#[wasm_bindgen(inline_js = "export class Date {} export class Inline {} \
+                            export function type_test_inline() { return new Inline(); }")]
+extern "C" {
+    #[wasm_bindgen(is_type_of = ::js_sys::Date & { tagged: true })]
+    pub type InlineTaggedDate;
+
+    pub type Inline;
+    fn type_test_inline() -> JsValue;
+}
+
+#[wasm_bindgen(module = "/tests/wasm/is_type_of_local.js")]
+extern "C" {
+    pub type Local;
+    fn type_test_local() -> JsValue;
+}
+
 #[wasm_bindgen]
 extern "C" {
-    // A global class.
-    #[wasm_bindgen(extends = js_sys::Error, is_type_of = Error & { name: "AbortError" })]
+    // A global class, of another crate.
+    #[wasm_bindgen(extends = js_sys::Error, is_type_of = js_sys::Error & { name: "AbortError" })]
     pub type AbortError;
 
+    // Classes of a module, of an `inline_js` and of a local file, in a block
+    // with no `module`.
+    #[wasm_bindgen(is_type_of = Shape & { sides: 4 } | self::Round)]
+    pub type SquareOrCircle;
+
+    #[wasm_bindgen(is_type_of = Inline | Local)]
+    pub type InlineOrLocal;
+
+    // A class under one of its vendor prefixes.
+    #[wasm_bindgen(vendor_prefix = webkit)]
+    pub type TypeTestPrefixed;
+
+    #[wasm_bindgen(is_type_of = TypeTestPrefixed & { kind: "ok" })]
+    pub type PrefixedOk;
+
     // A class that isn't defined fails its alternative alone.
+    pub type TypeNotDefined;
+    #[wasm_bindgen(js_namespace = TypeNotDefined, js_name = Inner)]
+    pub type TypeNotDefinedInner;
+
     #[wasm_bindgen(is_type_of = TypeNotDefined & {})]
     pub type NotDefined;
 
-    #[wasm_bindgen(is_type_of = TypeNotDefined.Inner & { kind: "ok" } | { kind: "fail" })]
+    #[wasm_bindgen(is_type_of = TypeNotDefinedInner & { kind: "ok" } | { kind: "fail" })]
     pub type NotDefinedOrFail;
 
-    // A global class as the type of a property, which `Array` is too.
-    #[wasm_bindgen(is_type_of = { content: Date })]
-    pub type DateContent;
+    // A class of the name that the JS of a test holds a property under.
+    #[wasm_bindgen(js_name = property)]
+    pub type Property;
 
-    #[wasm_bindgen(is_type_of = { content: Array })]
-    pub type ArrayClassContent;
+    #[wasm_bindgen(is_type_of = Property & { kind: "ok" | "fail" })]
+    pub type PropertyClass;
+
+    // And of the name that it holds its result under.
+    #[wasm_bindgen(js_name = result)]
+    pub type ResultNamed;
+
+    #[wasm_bindgen(is_type_of = ResultNamed & { kind: "ok" | "fail" } | Property & { kind: "ok" })]
+    pub type ResultClass;
+
+    #[wasm_bindgen(is_type_of = { content: Property | string })]
+    pub type PropertyContent;
+
+    #[wasm_bindgen(is_type_of = { content: ResultNamed | Property | string })]
+    pub type ResultContent;
+
+    // Classes of a module, of an `inline_js` and of a local file as the type
+    // of a property, in a block with no `module`, and one under a vendor
+    // prefix.
+    #[wasm_bindgen(is_type_of = { content: Shape | Inline | Local })]
+    pub type ModuleContent;
+
+    #[wasm_bindgen(is_type_of = { content: TypeTestPrefixed })]
+    pub type PrefixedContent;
 
     // A class that isn't defined fails its alternative alone, as the type of
     // a property too.
     #[wasm_bindgen(is_type_of = { content: TypeNotDefined })]
     pub type NotDefinedContent;
 
-    #[wasm_bindgen(is_type_of = { content: TypeNotDefined.Inner } | { content: string })]
+    #[wasm_bindgen(is_type_of = { content: TypeNotDefinedInner } | { content: string })]
     pub type NotDefinedOrStringContent;
 
     // In a union, it fails the alternative of a property that no member
     // ahead of it is the type of.
     #[wasm_bindgen(is_type_of = { content: string | TypeNotDefined | number })]
     pub type StringOrNotDefinedContent;
+
+    // A name alone is a property that only has to be there.
+    #[wasm_bindgen(is_type_of = { body, bodyUsed })]
+    pub type Shorthand;
+
+    #[wasm_bindgen(is_type_of = { "last-error", kind: "ok" | "fail"; type } | Shape & { sides })]
+    pub type ShorthandMixed;
+
+    #[wasm_bindgen(is_type_of = { body, content: any[] | js_sys::Date, bodyUsed })]
+    pub type ShorthandContent;
+}
+
+// A type named as a word of a test is: the word alone is the word, and a
+// path is the type.
+pub mod words {
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen(module = "tests/wasm/is_type_of.js")]
+    extern "C" {
+        #[allow(non_camel_case_types)]
+        #[wasm_bindgen(js_name = Circle)]
+        pub type string<T>;
+
+        #[wasm_bindgen(is_type_of = { content: string })]
+        pub type WordContent;
+
+        #[wasm_bindgen(is_type_of = { content: self::string })]
+        pub type PathContent;
+
+        #[wasm_bindgen(is_type_of = { content: number | string<JsValue> })]
+        pub type ArgumentsContent;
+    }
+}
+
+// One name, and one test, in two modules: each is of the class of the type
+// of its own module.
+pub mod a {
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen(module = "tests/wasm/is_type_of.js")]
+    extern "C" {
+        #[wasm_bindgen(js_name = WidgetA)]
+        pub type Widget;
+
+        #[wasm_bindgen(js_name = type_test_value)]
+        pub fn part(name: &str) -> Part;
+    }
+
+    // The test of a variant too, of an enum of the one name.
+    #[wasm_bindgen(private)]
+    pub enum Part {
+        #[wasm_bindgen(is_type_of = Widget & {} | { content: Widget })]
+        Widget(JsValue),
+        Other(JsValue),
+    }
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(is_type_of = Widget & {})]
+        pub type AnyWidget;
+
+        #[wasm_bindgen(is_type_of = { content: Widget })]
+        pub type WidgetContent;
+    }
+}
+
+pub mod b {
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen(module = "tests/wasm/is_type_of.js")]
+    extern "C" {
+        #[wasm_bindgen(js_name = WidgetB)]
+        pub type Widget;
+
+        #[wasm_bindgen(js_name = type_test_value)]
+        pub fn part(name: &str) -> Part;
+    }
+
+    // The test of a variant too, of an enum of the one name.
+    #[wasm_bindgen(private)]
+    pub enum Part {
+        #[wasm_bindgen(is_type_of = Widget & {} | { content: Widget })]
+        Widget(JsValue),
+        Other(JsValue),
+    }
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(is_type_of = Widget & {})]
+        pub type AnyWidget;
+
+        #[wasm_bindgen(is_type_of = { content: Widget })]
+        pub type WidgetContent;
+    }
 }
 
 // The first variant extends the last, which takes whatever is left.
@@ -278,9 +518,11 @@ pub enum Tested {
     Loading = "loading",
     #[wasm_bindgen(is_type_of = { kind: "square" })]
     Square(Shape),
-    // A class of a variant's test is a global.
-    #[wasm_bindgen(is_type_of = Error & { name: string, code: number })]
+    // A class of a variant's test is the path of an imported type, as that
+    // of a type's test is: here of another crate.
+    #[wasm_bindgen(is_type_of = js_sys::Error & { name: string, code: number })]
     Coded(js_sys::Error),
+    // One that isn't defined fails its alternative alone.
     #[wasm_bindgen(
         is_type_of = TypeNotDefined & {} | { content: TypeNotDefined } | { content: bigint }
     )]
@@ -291,6 +533,33 @@ pub enum Tested {
     #[wasm_bindgen(is_type_of = |value| value.as_f64().is_some_and(|n| n > 0.0))]
     Positive(js_sys::Number),
     Done(Done),
+    Other(JsValue),
+}
+
+// The paths of a variant's test are read where the enum is written, which is
+// in no `extern` block: classes of a module, in a namespace of it, of an
+// `inline_js`, of a local file, under a vendor prefix and of another crate.
+#[wasm_bindgen(private)]
+pub enum Classed {
+    #[wasm_bindgen(is_type_of = Shape & { sides: 4 })]
+    Square(Shape),
+    #[wasm_bindgen(is_type_of = self::NestedPolygon | AnyRound | { content: Round })]
+    Curved(JsValue),
+    #[wasm_bindgen(is_type_of = Inline | { content: Local | Inline })]
+    Snippet(JsValue),
+    #[wasm_bindgen(is_type_of = js_sys::Date & { tagged: true } | { content: ::js_sys::Date })]
+    Dated(JsValue),
+    #[wasm_bindgen(is_type_of = TypeTestPrefixed & {} | words::string<JsValue>)]
+    Prefixed(JsValue),
+    Text(String),
+}
+
+// A type is its class in the test of a variant too, whatever its own test
+// is.
+#[wasm_bindgen(private)]
+pub enum OfTested {
+    #[wasm_bindgen(is_type_of = FourSided | { content: FourSided })]
+    Shape(JsValue),
     Other(JsValue),
 }
 
@@ -427,6 +696,19 @@ fn class() {
     assert!(!has_type::<AnyShape>("squareLike"));
     assert!(!has_type::<AnyShape>("circle"));
 
+    // The class of a type whose own test is in JS is its class all the
+    // same, which `is_instance_of` is still the `instanceof` of.
+    assert!(has_type::<FourSided>("square"));
+    assert!(!has_type::<FourSided>("shape"));
+    assert!(!has_type::<FourSided>("squareLike"));
+    assert!(type_test_value("shape").is_instance_of::<FourSided>());
+    assert!(!type_test_value("squareLike").is_instance_of::<FourSided>());
+    assert!(has_type::<ShapeOrRound>("shape"));
+    assert!(has_type::<ShapeOrRound>("circle"));
+    assert!(!has_type::<ShapeOrRound>("squareLike"));
+    assert!(has_type::<Compiled>("square"));
+    assert!(!has_type::<Compiled>("shape"));
+
     assert!(has_type::<ShapeOrCircle>("shape"));
     assert!(has_type::<ShapeOrCircle>("circle"));
     assert!(!has_type::<ShapeOrCircle>("polygon"));
@@ -439,6 +721,114 @@ fn class() {
     assert!(has_type::<HaltedError>("halted"));
     assert!(!has_type::<HaltedError>("haltedOther"));
     assert!(!has_type::<HaltedError>("error"));
+
+    assert!(has_type::<DefaultExport>("circle"));
+    assert!(has_type::<DefaultExport>("pentagon"));
+    assert!(!has_type::<DefaultExport>("polygon"));
+    assert!(!has_type::<DefaultExport>("shape"));
+}
+
+#[wasm_bindgen_test]
+fn generic_class() {
+    assert!(has_type::<FourOrFive>("polygon"));
+    assert!(has_type::<FourOrFive>("polygonFive"));
+    assert!(!has_type::<FourOrFive>("triangle"));
+    assert!(!has_type::<FourOrFive>("square"));
+
+    // An array is an `Array` whatever it holds, and to this test whatever
+    // `Array.isArray` says of what is no instance of it.
+    assert!(has_type::<RoundOrArray>("circle"));
+    assert!(has_type::<RoundOrArray>("array"));
+    assert!(!has_type::<RoundOrArray>("arrayLike"));
+    assert!(!has_type::<RoundOrArray>("shape"));
+}
+
+#[wasm_bindgen_test]
+fn global_class_in_a_module_block() {
+    for name in ["taggedDate", "date", "moduleDate", "empty"] {
+        // The module's own `Date` is not the class.
+        let tagged = name == "taggedDate";
+        assert_eq!(has_type::<TaggedDate>(name), tagged, "{name}");
+        assert_eq!(has_type::<RawTaggedDate>(name), tagged, "{name}");
+        assert_eq!(has_type::<InlineTaggedDate>(name), tagged, "{name}");
+    }
+}
+
+#[wasm_bindgen_test]
+fn module_class_in_a_global_block() {
+    assert!(has_type::<SquareOrCircle>("square"));
+    assert!(has_type::<SquareOrCircle>("circle"));
+    assert!(!has_type::<SquareOrCircle>("shape"));
+    assert!(!has_type::<SquareOrCircle>("squareLike"));
+
+    assert!(type_test_inline().has_type::<InlineOrLocal>());
+    assert!(type_test_local().has_type::<InlineOrLocal>());
+    assert!(!has_type::<InlineOrLocal>("shape"));
+    assert!(!has_type::<InlineOrLocal>("empty"));
+}
+
+#[wasm_bindgen_test]
+fn same_name_in_two_modules() {
+    assert!(has_type::<a::AnyWidget>("widgetA"));
+    assert!(!has_type::<a::AnyWidget>("widgetB"));
+    assert!(has_type::<b::AnyWidget>("widgetB"));
+    assert!(!has_type::<b::AnyWidget>("widgetA"));
+
+    has_content::<a::WidgetContent>(&[]);
+    has_content::<b::WidgetContent>(&[]);
+    assert!(has_type::<a::WidgetContent>("contentWidgetA"));
+    assert!(!has_type::<a::WidgetContent>("contentWidgetB"));
+    assert!(has_type::<b::WidgetContent>("contentWidgetB"));
+    assert!(!has_type::<b::WidgetContent>("contentWidgetA"));
+
+    for name in ["widgetA", "contentWidgetA"] {
+        assert!(matches!(a::part(name), a::Part::Widget(_)), "{name}");
+        assert!(matches!(b::part(name), b::Part::Other(_)), "{name}");
+        let value = type_test_value(name);
+        assert!(matches!(
+            a::Part::try_from_js_value(value.clone()),
+            Ok(a::Part::Widget(_))
+        ));
+        assert!(matches!(
+            b::Part::try_from_js_value(value),
+            Ok(b::Part::Other(_))
+        ));
+    }
+    for name in ["widgetB", "contentWidgetB"] {
+        assert!(matches!(a::part(name), a::Part::Other(_)), "{name}");
+        assert!(matches!(b::part(name), b::Part::Widget(_)), "{name}");
+        let value = type_test_value(name);
+        assert!(matches!(
+            a::Part::try_from_js_value(value.clone()),
+            Ok(a::Part::Other(_))
+        ));
+        assert!(matches!(
+            b::Part::try_from_js_value(value),
+            Ok(b::Part::Widget(_))
+        ));
+    }
+}
+
+#[wasm_bindgen_test]
+fn shorthand() {
+    assert!(has_type::<Shorthand>("storedBody"));
+    assert!(has_type::<Shorthand>("storedBodyInherited"));
+    assert!(!has_type::<Shorthand>("storedHalfBody"));
+    for name in NON_OBJECTS {
+        assert!(!has_type::<Shorthand>(name), "{name}");
+    }
+
+    assert!(has_type::<ShorthandMixed>("shorthand"));
+    assert!(!has_type::<ShorthandMixed>("shorthandKind"));
+    assert!(!has_type::<ShorthandMixed>("shorthandType"));
+    assert!(has_type::<ShorthandMixed>("shape"));
+    assert!(!has_type::<ShorthandMixed>("squareLike"));
+
+    assert!(has_type::<ShorthandContent>("bodyArray"));
+    assert!(has_type::<ShorthandContent>("bodyDate"));
+    assert!(!has_type::<ShorthandContent>("bodyString"));
+    assert!(!has_type::<ShorthandContent>("bodyUnused"));
+    assert!(!has_type::<ShorthandContent>("contentArray"));
 }
 
 #[wasm_bindgen_test]
@@ -448,6 +838,23 @@ fn global_class() {
     assert!(!has_type::<AbortError>("abortLike"));
     let abort = type_test_value("abort").dyn_into::<AbortError>().unwrap();
     assert_eq!(abort.message(), "aborted");
+
+    has_content::<PropertyContent>(&["contentString"]);
+    assert!(has_type::<PropertyContent>("contentProperty"));
+    has_content::<ResultContent>(&["contentString"]);
+    assert!(has_type::<ResultContent>("contentProperty"));
+    assert!(has_type::<ResultContent>("contentResult"));
+    assert!(has_type::<PropertyClass>("propertyOk"));
+    assert!(!has_type::<PropertyClass>("propertyDone"));
+    assert!(has_type::<ResultClass>("resultOk"));
+    assert!(!has_type::<ResultClass>("resultDone"));
+    assert!(has_type::<ResultClass>("propertyOk"));
+    assert!(!has_type::<ResultClass>("propertyDone"));
+    assert!(!has_type::<PropertyClass>("ok"));
+
+    assert!(has_type::<PrefixedOk>("prefixedOk"));
+    assert!(!has_type::<PrefixedOk>("prefixedDone"));
+    assert!(!has_type::<PrefixedOk>("ok"));
 }
 
 #[wasm_bindgen_test]
@@ -497,7 +904,7 @@ fn in_order() {
 }
 
 /// The values whose `content` is of each type, and of none.
-const CONTENTS: [&str; 16] = [
+const CONTENTS: [&str; 18] = [
     "contentString",
     "contentNumber",
     "contentBoolean",
@@ -506,11 +913,13 @@ const CONTENTS: [&str; 16] = [
     "contentShape",
     "contentPolygon",
     "contentDate",
+    "contentModuleDate",
     "contentNull",
     "contentUndefined",
     "contentObject",
     "contentStringObject",
     "contentArrayLike",
+    "contentNoPrototypeArray",
     "contentFunction",
     "empty",
     "contentThrows",
@@ -534,14 +943,19 @@ fn kind() {
     has_content::<NumberContent>(&["contentNumber"]);
     has_content::<BooleanContent>(&["contentBoolean"]);
     has_content::<BigIntContent>(&["contentBigInt"]);
-    // An object with a `length` is no array.
-    has_content::<ArrayContent>(&["contentArray"]);
-    has_content::<UnknownArrayContent>(&["contentArray"]);
+    // An object with a `length` is no array, and an array of no prototype
+    // is one.
+    has_content::<ArrayContent>(&["contentArray", "contentNoPrototypeArray"]);
+    has_content::<UnknownArrayContent>(&["contentArray", "contentNoPrototypeArray"]);
 }
 
 #[wasm_bindgen_test]
 fn union_of_kinds() {
-    has_content::<StringOrArrayContent>(&["contentString", "contentArray"]);
+    has_content::<StringOrArrayContent>(&[
+        "contentString",
+        "contentArray",
+        "contentNoPrototypeArray",
+    ]);
     has_content::<LiteralOrNumberContent>(&["contentString", "contentNumber", "contentNull"]);
     assert!(!has_type::<LiteralOrNumberContent>("contentOtherString"));
     has_content::<ClassOrBigIntContent>(&[
@@ -556,9 +970,36 @@ fn union_of_kinds() {
 #[wasm_bindgen_test]
 fn kind_class() {
     has_content::<ShapeContent>(&["contentShape"]);
+    has_content::<FourSidedContent>(&["contentShape", "contentNumber"]);
     has_content::<PolygonContent>(&["contentPolygon"]);
+    has_content::<DefaultContent>(&[]);
+    assert!(has_type::<DefaultContent>("contentCircle"));
+    assert!(has_type::<DefaultContent>("contentPentagon"));
+    // The global `Date`, and not the one the module of the block exports.
     has_content::<DateContent>(&["contentDate"]);
-    has_content::<ArrayClassContent>(&["contentArray"]);
+    // `instanceof Array`, which an array of no prototype is not, and a
+    // `Polygon` whatever the arguments of the type say it is of.
+    has_content::<ArrayClassContent>(&["contentArray", "contentPolygon"]);
+}
+
+#[wasm_bindgen_test]
+fn kind_class_of_a_module_in_a_global_block() {
+    has_content::<ModuleContent>(&["contentShape"]);
+    assert!(type_test_content(type_test_inline()).has_type::<ModuleContent>());
+    assert!(type_test_content(type_test_local()).has_type::<ModuleContent>());
+
+    has_content::<PrefixedContent>(&[]);
+    assert!(has_type::<PrefixedContent>("contentPrefixed"));
+}
+
+#[wasm_bindgen_test]
+fn kind_class_named_as_a_word() {
+    has_content::<words::WordContent>(&["contentString"]);
+    assert!(!has_type::<words::WordContent>("contentCircle"));
+    has_content::<words::PathContent>(&[]);
+    assert!(has_type::<words::PathContent>("contentCircle"));
+    has_content::<words::ArgumentsContent>(&["contentNumber"]);
+    assert!(has_type::<words::ArgumentsContent>("contentCircle"));
 }
 
 #[wasm_bindgen_test]
@@ -816,4 +1257,67 @@ fn variant_test_in_place_of_type() {
     assert!(matches!(tested("fail"), Tested::Other(_)));
     assert!(matches!(tested("throwingProxy"), Tested::Other(_)));
     assert!(matches!(tested("null"), Tested::Other(_)));
+}
+
+#[wasm_bindgen_test]
+fn variant_test_class() {
+    let classed = |value: JsValue| {
+        let classed = type_test_classed(value.clone());
+        // Read either way, a value is the one variant.
+        let tried = Classed::try_from_js_value(value).ok().unwrap();
+        assert_eq!(
+            core::mem::discriminant(&classed),
+            core::mem::discriminant(&tried)
+        );
+        classed
+    };
+    let named = |name: &str| classed(type_test_value(name));
+
+    // Classes of the module that the types are declared in.
+    assert!(matches!(named("square"), Classed::Square(square) if square.sides() == 4));
+    assert!(matches!(named("polygon"), Classed::Curved(_)));
+    assert!(matches!(named("circle"), Classed::Curved(_)));
+    assert!(matches!(named("contentCircle"), Classed::Curved(_)));
+    // Of an `inline_js` and of a local file.
+    assert!(matches!(classed(type_test_inline()), Classed::Snippet(_)));
+    assert!(matches!(
+        classed(type_test_content(type_test_local())),
+        Classed::Snippet(_)
+    ));
+    assert!(matches!(
+        classed(type_test_content(type_test_inline())),
+        Classed::Snippet(_)
+    ));
+    // The global `Date`, and not the one that the module exports.
+    assert!(matches!(named("taggedDate"), Classed::Dated(_)));
+    assert!(matches!(named("contentDate"), Classed::Dated(_)));
+    assert!(matches!(named("prefixedOk"), Classed::Prefixed(_)));
+    assert!(matches!(named("string"), Classed::Text(text) if text == "body"));
+
+    let of_tested = |name: &str| OfTested::try_from_js_value(type_test_value(name)).ok();
+    assert!(matches!(of_tested("shape"), Some(OfTested::Shape(_))));
+    assert!(matches!(
+        of_tested("contentShape"),
+        Some(OfTested::Shape(_))
+    ));
+    assert!(matches!(of_tested("squareLike"), Some(OfTested::Other(_))));
+
+    // What passes the test of no variant is no value of the union.
+    for name in [
+        "shape",
+        "squareLike",
+        "date",
+        "moduleDate",
+        "contentModuleDate",
+        "contentShape",
+        "empty",
+        "null",
+        "throwingProxy",
+    ] {
+        assert!(
+            Classed::try_from_js_value(type_test_value(name)).is_err(),
+            "{name}"
+        );
+    }
+    assert!(Classed::try_from_js_value(type_test_local()).is_err());
 }

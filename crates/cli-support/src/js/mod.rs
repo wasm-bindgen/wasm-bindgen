@@ -10,7 +10,9 @@ use crate::wit::{
 };
 use crate::wit::{AdapterKind, Instruction, InstructionData};
 use crate::wit::{AuxEnum, AuxExport, AuxExportKind, AuxImport, AuxStruct};
-use crate::wit::{AuxTypeTestMember, AuxTypeTestProperty, AuxTypeTestValue};
+use crate::wit::{
+    AuxTypeTestAlternative, AuxTypeTestMember, AuxTypeTestProperty, AuxTypeTestValue,
+};
 use crate::wit::{JsImport, JsImportName, NonstandardWitSection, StaticSlot, WasmBindgenAux};
 use crate::{
     Bindgen, EncodeInto, OutputMode, INITIAL_HEAP_OFFSET, INITIAL_HEAP_VALUES, PLACEHOLDER_MODULE,
@@ -4867,6 +4869,37 @@ if (require('worker_threads').isMainThread) {{
         })
     }
 
+    /// The names that a test holds its result and a property under, which no
+    /// class of the test is read from.
+    fn type_test_locals(
+        &mut self,
+        alternatives: &[AuxTypeTestAlternative],
+    ) -> Result<[String; 2], Error> {
+        let mut classes = Vec::new();
+        for alternative in alternatives {
+            let members = alternative.properties.iter().flat_map(|p| &p.members);
+            let of_members = members.filter_map(|member| match member {
+                AuxTypeTestMember::Class(class) => Some(class),
+                _ => None,
+            });
+            for class in alternative.class.iter().chain(of_members) {
+                classes.push(self.import_name(class)?);
+            }
+        }
+        Ok(["result", "property"].map(|name| {
+            let mut local = name.to_string();
+            let mut taken = 0;
+            while classes
+                .iter()
+                .any(|class| class.split(['.', '[']).next() == Some(&local))
+            {
+                taken += 1;
+                local = format!("{name}{taken}");
+            }
+            local
+        }))
+    }
+
     fn import_name(&mut self, import: &JsImport) -> Result<String, Error> {
         if let Some(name) = self.imported_names.get(&import.name) {
             let mut name = name.clone();
@@ -6331,12 +6364,13 @@ if (require('worker_threads').isMainThread) {{
                 assert!(!variadic);
                 assert_eq!(args.len(), 1);
                 let value = &args[0];
-                prelude.push_str("let result = false;\n");
+                let [result, local] = self.type_test_locals(alternatives)?;
+                writeln!(prelude, "let {result} = false;").unwrap();
                 // A property is read the once, so one that more than the one
                 // thing is asked of is held for it.
                 let held = |property: &AuxTypeTestProperty| property.members.len() > 1;
                 if alternatives.iter().any(|a| a.properties.iter().any(held)) {
-                    prelude.push_str("let property;\n");
+                    writeln!(prelude, "let {local};").unwrap();
                 }
                 for (i, alternative) in alternatives.iter().enumerate() {
                     let mut test = match &alternative.class {
@@ -6362,29 +6396,28 @@ if (require('worker_threads').isMainThread) {{
                             members => {
                                 let mut tests = Vec::new();
                                 for member in members {
-                                    tests.push(self.type_test_member("property", member)?);
+                                    tests.push(self.type_test_member(&local, member)?);
                                 }
-                                write!(test, "(property = {read}, {})", tests.join(" || "))
-                                    .unwrap();
+                                write!(test, "({local} = {read}, {})", tests.join(" || ")).unwrap();
                             }
                         }
                     }
-                    // A class that isn't defined and a property whose read
-                    // throws fail the one alternative, not the test.
+                    // A global class that isn't defined and a property whose
+                    // read throws fail the one alternative, not the test.
                     let test = format!(
                         "\
                         try {{
-                            result = {test};
+                            {result} = {test};
                         }} catch (_) {{}}
                         "
                     );
                     if i == 0 {
                         prelude.push_str(&test);
                     } else {
-                        write!(prelude, "if (!result) {{\n{test}}}\n").unwrap();
+                        write!(prelude, "if (!{result}) {{\n{test}}}\n").unwrap();
                     }
                 }
-                Ok("result".to_owned())
+                Ok(result)
             }
 
             AuxImport::Static { js, optional } => {

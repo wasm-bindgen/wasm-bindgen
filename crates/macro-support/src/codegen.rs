@@ -198,6 +198,24 @@ impl TryToTokens for ast::Program {
                     field_values.push(quote!(#body));
                     chunk_lens.push(quote!(5 + #len));
                 }
+                EncodeChunk::EncodedExpr(expr) => {
+                    // As the body of a `StrExpr`, with no header: what is
+                    // encoded says where it ends.
+                    let bytes = quote::format_ident!("_CHUNK_{}_BYTES", i);
+                    let len = quote::format_ident!("_CHUNK_{}_LEN", i);
+                    let body = quote::format_ident!("_CHUNK_{}_BODY", i);
+                    chunk_consts.push(quote! {
+                        const #bytes: &[u8] = #expr;
+                        const #len: usize = #bytes.len();
+                        const #body: [u8; #len] = match #bytes.first_chunk::<#len>() {
+                            ::core::option::Option::Some(bytes) => *bytes,
+                            ::core::option::Option::None => ::core::panic!(),
+                        };
+                    });
+                    field_types.push(quote!([u8; #len]));
+                    field_values.push(quote!(#body));
+                    chunk_lens.push(quote!(#len));
+                }
             }
         }
 
@@ -1569,13 +1587,21 @@ impl TryToTokens for ast::ImportKind {
 
 /// A function `is_type_of` of a `&JsValue` that is the call of the shim of an
 /// `is_type_of` that is a test in JS.
-fn type_test_fn(shim: &str, wasm_bindgen: &syn::Path) -> TokenStream {
+fn type_test_fn(test: &ast::TypeTest, shim: &str, wasm_bindgen: &syn::Path) -> TokenStream {
+    // A class is named by a path, which is of one type only where it is
+    // written: one test in two modules is two tests, and so two shims.
+    let link_name = test.classes().next().map(|_| {
+        let prefix = format!("{shim}_");
+        let site = encode::type_test_site();
+        quote!(#[link_name = concat!(#prefix, #site)])
+    });
     let shim = Ident::new(shim, Span::call_site());
     quote! {
         fn is_type_of(val: &#wasm_bindgen::JsValue) -> bool {
             #[link(wasm_import_module = "__wbindgen_placeholder__")]
             #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
             extern "C" {
+                #link_name
                 fn #shim(val: u32) -> u32;
             }
             #[cfg(not(all(target_family = "wasm", not(target_os = "wasi"))))]
@@ -1587,6 +1613,41 @@ fn type_test_fn(shim: &str, wasm_bindgen: &syn::Path) -> TokenStream {
                 #shim(idx) != 0
             }
         }
+    }
+}
+
+/// What a test that names classes has beside its shim, where the paths of
+/// the classes are read as they are written: a check of each on every
+/// target, and what keeps their declarations linked.
+fn type_test_classes(test: &ast::TypeTest, shim: &str, wasm_bindgen: &syn::Path) -> TokenStream {
+    let classes: Vec<_> = test.classes().collect();
+    let checks = classes.iter().map(|class| {
+        // All of it at the path, which a failure is then reported at.
+        let path = &class.0;
+        let span = path.span();
+        let wasm_bindgen = respan_path(wasm_bindgen, span);
+        let class_expr = encode::imported_class_expr(class, &wasm_bindgen);
+        quote_spanned! {span=>
+            const _: &[u8] = #class_expr;
+        }
+    });
+    // The JS of a class of a local file or of an `inline_js`, and the
+    // `package.json` of its crate, are in the custom section of the object
+    // file that declares the type, which the linker leaves out where nothing
+    // of it is used. The CLI removes this.
+    let keep = format!("{}{shim}_", shared::KEEP_EXPORT_PREFIX);
+    let site = encode::type_test_site();
+    let paths = classes.iter().map(|class| &class.0);
+    quote! {
+        #(#checks)*
+
+        #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
+        const _: () = {
+            #[export_name = concat!(#keep, #site)]
+            pub extern "C" fn __wbindgen_keep() {
+                #(<#paths as #wasm_bindgen::__rt::ImportedClass>::linked();)*
+            }
+        };
     }
 }
 
@@ -1636,7 +1697,35 @@ impl TryToTokens for ast::ImportType {
                     is_type_of(val)
                 }
             },
-            ast::IsTypeOf::Test(_) => type_test_fn(&self.is_type_of_shim, wasm_bindgen),
+            ast::IsTypeOf::Test(test) => type_test_fn(test, &self.is_type_of_shim, wasm_bindgen),
+        });
+        // Beside the type and not among its impls, where a path could be of
+        // what those import.
+        let type_test_classes = match &self.is_type_of {
+            Some(ast::IsTypeOf::Test(test)) if test.classes().next().is_some() => {
+                let classes = type_test_classes(test, &self.is_type_of_shim, wasm_bindgen);
+                quote! {
+                    #(#cfg_attrs)*
+                    #[automatically_derived]
+                    const _: () = {
+                        #classes
+                    };
+                }
+            }
+            _ => TokenStream::new(),
+        };
+
+        let class = syn::LitByteStr::new(&self.class, Span::call_site());
+        // Of no type argument, so that it is in the object file of this
+        // module whatever the type is instantiated with.
+        let class_linked = self.class_in_program.then(|| {
+            quote! {
+                fn linked() {
+                    #[inline(never)]
+                    fn linked() {}
+                    linked()
+                }
+            }
         });
 
         let no_deref = self.no_deref;
@@ -1855,6 +1944,8 @@ impl TryToTokens for ast::ImportType {
             #partial_eq_impl
             #eq_impl
 
+            #type_test_classes
+
             #(#cfg_attrs)*
             #[automatically_derived]
             const _: () = {
@@ -2005,6 +2096,12 @@ impl TryToTokens for ast::ImportType {
                     fn from(obj: #rust_name #ty_generics) -> JsValue {
                         obj.obj.into()
                     }
+                }
+
+                #[automatically_derived]
+                impl #impl_generics #wasm_bindgen::__rt::ImportedClass for #rust_name #ty_generics #where_clause {
+                    const CLASS: &'static [u8] = #class;
+                    #class_linked
                 }
 
                 #[automatically_derived]
@@ -2733,7 +2830,7 @@ impl ToTokens for ast::DynamicUnion {
                 Some(ast::IsTypeOf::Expr(is_type_of)) => Some(quote! {
                     let is_type_of: fn(&#wasm_bindgen::JsValue) -> bool = #is_type_of;
                 }),
-                Some(ast::IsTypeOf::Test(_)) => Some(type_test_fn(shim, wasm_bindgen)),
+                Some(ast::IsTypeOf::Test(test)) => Some(type_test_fn(test, shim, wasm_bindgen)),
                 None => None,
             })
             .collect();
@@ -2836,11 +2933,34 @@ impl ToTokens for ast::DynamicUnion {
         let type_count = type_variants.len() as u32;
         let item_origin = describe_item_origin(wasm_bindgen);
 
+        // Beside the enum, where the paths of the classes that the tests of
+        // its variants name are read as they are written.
+        let cfg_attrs = crate::cfg_gate_attrs(attrs);
+        let type_test_classes = self
+            .variant_is_type_of
+            .iter()
+            .zip(&self.variant_is_type_of_shims)
+            .filter_map(|(is_type_of, shim)| match is_type_of {
+                Some(ast::IsTypeOf::Test(test)) if test.classes().next().is_some() => {
+                    let classes = type_test_classes(test, shim, wasm_bindgen);
+                    Some(quote! {
+                        #(#cfg_attrs)*
+                        #[automatically_derived]
+                        const _: () = {
+                            #classes
+                        };
+                    })
+                }
+                _ => None,
+            });
+
         (quote! {
             #(#attrs)*
             #vis enum #enum_name {
                 #enum_def
             }
+
+            #(#type_test_classes)*
 
             #[automatically_derived]
             impl #wasm_bindgen::convert::IntoWasmAbi for #enum_name {

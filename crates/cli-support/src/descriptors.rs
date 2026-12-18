@@ -57,6 +57,14 @@ impl WasmBindgenDescriptorsSection {
         }
 
         for export in module.exports.iter() {
+            // Only there for what it had linked.
+            if export
+                .name
+                .starts_with(wasm_bindgen_shared::KEEP_EXPORT_PREFIX)
+            {
+                to_remove.push(export.id());
+                continue;
+            }
             let prefix = "__wbindgen_describe_";
             if !export.name.starts_with(prefix) {
                 continue;
