@@ -194,6 +194,7 @@ use __rt::wbg_cast;
 /// owned by the `wasm-bindgen` generated JS glue code. Eventually the ownership
 /// will transfer into Wasm directly and this will likely become more efficient,
 /// but for now it may be slightly slow.
+#[repr(transparent)]
 pub struct JsValue {
     idx: u32,
     _marker: PhantomData<*mut u8>, // not at all threadsafe
