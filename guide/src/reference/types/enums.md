@@ -168,7 +168,7 @@ extern "C" {
     pub type Circle;
 
     // An object that has a `sides` property.
-    #[wasm_bindgen(is_type_of = { sides: any })]
+    #[wasm_bindgen(is_type_of = { sides })]
     pub type Polygon;
 }
 

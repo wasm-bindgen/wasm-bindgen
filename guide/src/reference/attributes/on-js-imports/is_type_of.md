@@ -40,11 +40,11 @@ extern "C" {
     type Entry;
 
     // Any object that has both properties.
-    #[wasm_bindgen(extends = Entry, is_type_of = { body: any, bodyUsed: any })]
+    #[wasm_bindgen(extends = Entry, is_type_of = { body, bodyUsed })]
     type EntryBody;
 
     // An instance of a class whose property is equal to a literal.
-    #[wasm_bindgen(extends = DomException, is_type_of = DOMException & { name: "AbortError" })]
+    #[wasm_bindgen(is_type_of = web_sys::DomException & { name: "AbortError" })]
     type AbortError;
 
     // Either alternative, the second with a property that is either literal.
@@ -70,34 +70,86 @@ is checked one level deep: of the value and of each property it names, not of
 what a property holds in turn.
 
 The test is one or more alternatives joined by `|`, and a value that passes
-any of them is of the type. An alternative is a class, an object type, or
-both joined by `&`:
+any of them is of the type. An alternative is a [class](#classes), an
+[object type](#object-types), or both joined by `&`.
 
-* A **class** is a JS path such as `DOMException` or `Temporal.Duration`, and
-  the value is an `instanceof` it. The path is written in full, whatever the
-  `js_namespace` and `js_name` of the type, and is found as the type's own
-  name is: in the `module` of its `extern` block, and otherwise as a global.
-  Its first name is one that JS reads as an identifier, so no reserved word
-  such as `new` or `class`.
-* An **object type** is a list of properties in braces, each `name: type`,
-  with a `,` or a `;` between them. Without a class, the value is a non-null
-  object, as `JsValue::is_object` has it. Unlike in TypeScript, a primitive
-  such as a string therefore passes no object type, and neither does a
-  function. `{}` is any such object, and `Class & {}` any instance of the
-  class.
+### Classes
 
-  A name is written as it is in JS, where any word is one, `type` and `true`
-  included, and a name that is no identifier is a string,
-  `{ "content-type": any }`. The properties are tested in the order they are
-  written, after the class. Each is read once, and none is read once one has
-  failed.
+A class is the Rust path of an imported type, and the value is an
+`instanceof` the JS class of that type:
+
+```rust
+#[wasm_bindgen(module = "./shapes.js")]
+extern "C" {
+    type Shape;
+
+    #[wasm_bindgen(js_namespace = geometry, js_name = Point)]
+    type Dot;
+
+    // `value instanceof Shape && value.sides === 4`, of the `Shape` that
+    // `./shapes.js` exports.
+    #[wasm_bindgen(extends = Shape, is_type_of = Shape & { sides: 4 })]
+    type Square;
+
+    // `value instanceof geometry.Point`, or `value instanceof Date` of the
+    // global `Date`.
+    #[wasm_bindgen(is_type_of = Dot | js_sys::Date)]
+    type DotOrDate;
+}
+```
+
+The path is read where the attribute is written, as the path of any type is:
+`Shape`, `self::Shape`, `js_sys::Date`, an alias, a type of another crate.
+The class is the one that the declaration of that type imports, by the
+`module` of its `extern` block and its `js_namespace`, `js_name` and
+`vendor_prefix`. So a test names the same class in whichever block it is
+written, with a `module` or without, and no name of JS is written in it.
+
+* Type arguments are allowed and change nothing: `js_sys::Array<JsString>`
+  is `instanceof Array`.
+* The test is `instanceof` and nothing more, also of a type whose own
+  `is_type_of` is a Rust function: `js_sys::Array` is `instanceof Array`
+  here, and not `Array.isArray`.
+* A path that is no imported type is a compile error. So is a type whose own
+  `is_type_of` is a test in JS, which has no class.
+* A word that is a type in TypeScript, such as `string` or `any`, is no
+  class. An imported type of such a name is written as a longer path,
+  `self::string`.
+* A path alone is a Rust function, so a class alone has an object type with
+  no property beside it: `is_type_of = Shape & {}`.
+
+### Object types
+
+An object type is a list of properties in braces, with a `,` or a `;`
+between them:
+
+```rust
+#[wasm_bindgen]
+extern "C" {
+    // `"body" in value && value.kind === "ok" && "content-type" in value`
+    #[wasm_bindgen(is_type_of = { body, kind: "ok", "content-type" })]
+    type Body;
+}
+```
+
+Without a class, the value is a non-null object, as `JsValue::is_object` has
+it. Unlike in TypeScript, a primitive such as a string therefore passes no
+object type, and neither does a function. `{}` is any such object, and
+`Class & {}` any instance of the class.
+
+A property is a name, or `name: type`. A name alone is `name: any`, as a
+property without a type is in TypeScript: it only has to be there. A name is
+written as it is in JS, where any word is one, `type` and `true` included, and
+a name that is no identifier is a string, `"content-type"`. The properties
+are tested in the order they are written, after the class. Each is read once,
+and none is read once one has failed.
 
 The **type** of a property is one of the following, or a union of them joined
 by `|`, which a property that is of any of its members passes:
 
 | Type | Test |
 |---|---|
-| `name: any`, `name: unknown` | `"name" in value`: the property is there, whatever it holds |
+| `name`, `name: any`, `name: unknown` | `"name" in value`: the property is there, whatever it holds |
 | `name: "text"`, `name: 1.5`, `name: true`, `name: null` | `value.name === "text"`, and so on: a string, a number, `true`, `false` or `null` |
 
 `any` and `unknown` are not members of a union, of which they would be the
@@ -114,23 +166,16 @@ An alternative whose class is a global that isn't defined where the code runs
 is false, and so is one where reading a property throws, as a getter or a
 proxy may: the others are still tried.
 
-In an `extern` block with a `module`, a class that a test names is not a
-global but an import of that module, as in
-`import { Shape } from './shapes.js'`, so the module has to export it. Where
-the generated JS is an ES module, an import that the module doesn't export is
-an error of loading the whole of it, which no test catches. What is imported
-is the first name of a path, so `globalThis.Shape` is no global there either,
-and `default` is what the module exports by default, which no test of a block
-without a `module` can name. A test in a block with a `module` therefore
-names only what that module exports. A global class can't be named there, so
-a test that needs one is written with properties, or as a Rust function.
+### A test or a Rust expression
 
-A path alone is a Rust function, so a class alone has an object type with no
-property beside it: `is_type_of = DOMException & {}`. In all, a value made of
-dotted paths and object types, joined by `|` and by the `&` of a class and its
-object type, is a test in JS if it has an object type or a `|`. Braces are an
-object type where they are empty or start with a property and its `:`.
-Anything else is a Rust expression, as a block `{ check }` and a closure are.
+A value made of paths and object types, joined by `|` and by the `&` of a
+class and its object type, is a test in JS if it has an object type or a `|`.
+Anything else is a Rust expression, as a path alone and a closure are.
+
+Braces are an object type where they are empty or start with a property: a
+name and then a `:`, a `,`, a `;` or the closing brace. So `{ check }` is the
+test of a property named `check`, and not a block that evaluates to a
+function: that function is written `check`.
 
 With a test of its own, a type can be a variant of a dynamic union ahead of
 the type it extends:
