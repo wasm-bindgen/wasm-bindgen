@@ -96,8 +96,20 @@ pub(crate) fn imported_class(
 
 /// Where a test is written, as far as the macro can have rustc tell it: what
 /// the name of the shim of a test that names a class ends with.
+///
+/// All that one call of a `macro_rules!` macro expands to has the line and
+/// the column of the call. Two types of one name there, in two function
+/// bodies, whose tests are spelled the same have one site, and so one
+/// symbol twice, which is a compile error.
 pub(crate) fn type_test_site() -> syn::Expr {
-    syn::parse_quote!(concat!(module_path!(), "_", line!(), "_", column!()))
+    // A file may be a module of the library of a package and of a binary,
+    // an example, a test or a bench of it, which is linked with the library
+    // and may have its name. Cargo sets these for no library.
+    let root = ["CARGO_BIN_NAME", "CARGO_TARGET_TMPDIR"]
+        .iter()
+        .any(|var| env::var_os(var).is_some());
+    let target = if root { "_bin" } else { "" };
+    syn::parse_quote!(concat!(module_path!(), "_", line!(), "_", column!(), #target))
 }
 
 /// The `ImportedClass::CLASS` of the imported type at a path, with the span

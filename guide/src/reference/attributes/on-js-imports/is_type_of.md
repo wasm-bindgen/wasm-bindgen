@@ -119,6 +119,9 @@ written, with a `module` or without, and no name of JS is written in it.
   `self::string`.
 * A path alone is a Rust function, so a class alone has an object type with
   no property beside it: `is_type_of = Shape & {}`.
+* Two types of one name whose tests name a class and are written the same,
+  in two function bodies that one call of a `macro_rules!` macro expands to,
+  are a compile error: a symbol is defined twice.
 
 ### Object types
 
