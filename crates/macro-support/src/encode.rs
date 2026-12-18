@@ -1,4 +1,4 @@
-use proc_macro2::{Ident, Span};
+use proc_macro2::{Ident, Span, TokenStream};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::env;
@@ -142,8 +142,29 @@ impl Interner {
 
     /// The class of the imported type at a path, which rustc finds through
     /// the type.
-    fn class(&self, class: &ast::TypeTestClass) -> ImportedClassExpr<'_> {
-        let expr = imported_class_expr(class, &self.wasm_bindgen);
+    ///
+    /// The type is there under the `cfg` of the item that the test is on, and
+    /// the program is described whatever it is: without it the class is one
+    /// of no name, which nothing reads, as the shim of the test is not there.
+    fn class(
+        &self,
+        class: &ast::TypeTestClass,
+        cfg: &Option<TokenStream>,
+    ) -> ImportedClassExpr<'_> {
+        let mut expr = imported_class_expr(class, &self.wasm_bindgen);
+        if let Some(cfg) = cfg {
+            let (absent, _) = imported_class(&ast::Program::default(), &None, None, "", &[]);
+            let absent = syn::LitByteStr::new(&absent, Span::call_site());
+            expr = syn::parse_quote! {
+                {
+                    #[cfg(#cfg)]
+                    const CLASS: &[u8] = #expr;
+                    #[cfg(not(#cfg))]
+                    const CLASS: &[u8] = #absent;
+                    CLASS
+                }
+            };
+        }
         ImportedClassExpr(self.bump.alloc(expr))
     }
 
@@ -500,7 +521,7 @@ fn shared_import_type<'a>(i: &'a ast::ImportType, intern: &'a Interner) -> Impor
         name: &i.js_name,
         instanceof_shim: &i.instanceof_shim,
         vendor_prefixes: i.vendor_prefixes.iter().map(|x| intern.intern(x)).collect(),
-        is_type_of: shared_type_test(&i.is_type_of, &i.is_type_of_shim, intern),
+        is_type_of: shared_type_test(&i.is_type_of, &i.is_type_of_shim, &i.attrs, intern),
     }
 }
 
@@ -508,8 +529,10 @@ fn shared_import_type<'a>(i: &'a ast::ImportType, intern: &'a Interner) -> Impor
 fn shared_type_test<'a>(
     is_type_of: &'a Option<ast::IsTypeOf>,
     shim: &'a str,
+    attrs: &[syn::Attribute],
     intern: &'a Interner,
 ) -> Option<TypeTest<'a>> {
+    let cfg = crate::cfg_gate_all(attrs);
     match is_type_of {
         Some(ast::IsTypeOf::Test(test)) => Some(TypeTest {
             shim,
@@ -520,7 +543,7 @@ fn shared_type_test<'a>(
             alternatives: test
                 .alternatives
                 .iter()
-                .map(|alternative| shared_type_test_alternative(alternative, intern))
+                .map(|alternative| shared_type_test_alternative(alternative, &cfg, intern))
                 .collect(),
         }),
         Some(ast::IsTypeOf::Expr(_)) | None => None,
@@ -529,10 +552,11 @@ fn shared_type_test<'a>(
 
 fn shared_type_test_alternative<'a>(
     i: &'a ast::TypeTestAlternative,
+    cfg: &Option<TokenStream>,
     intern: &'a Interner,
 ) -> TypeTestAlternative<'a> {
     TypeTestAlternative {
-        class: i.class.as_ref().map(|class| intern.class(class)),
+        class: i.class.as_ref().map(|class| intern.class(class, cfg)),
         properties: i
             .properties
             .iter()

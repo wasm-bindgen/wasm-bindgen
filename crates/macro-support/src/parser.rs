@@ -4823,6 +4823,24 @@ mod tests {
             0,
             "{tokens}"
         );
+
+        // Under the `cfg` of its type, a class is in the description of the
+        // program only where the type is.
+        let tokens = expand_extern_block(
+            quote! {},
+            quote! {
+                extern "C" {
+                    #[cfg(feature = "a")]
+                    #[cfg_attr(b, cfg(c))]
+                    #[wasm_bindgen(is_type_of = Foo & {})]
+                    type Gated;
+                }
+            },
+        );
+        let cfg = "cfg (all (feature = \"a\" , any (not (b) , c)))";
+        let absent = "cfg (not (all (feature = \"a\" , any (not (b) , c))))";
+        assert_eq!(count(&tokens, &format!("# [{cfg}] const CLASS")), 1);
+        assert_eq!(count(&tokens, &format!("# [{absent}] const CLASS")), 1);
     }
 
     #[test]

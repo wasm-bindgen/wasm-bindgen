@@ -71,6 +71,18 @@ extern "C" {
     #[wasm_bindgen(is_type_of = FourSided | Round)]
     pub type ShapeOrRound;
 
+    #[cfg(any())]
+    pub type NotCompiled;
+
+    #[cfg(any())]
+    #[wasm_bindgen(is_type_of = NotCompiled & { sides: 4 })]
+    pub type OfNotCompiled;
+
+    #[cfg(all())]
+    #[cfg_attr(all(), cfg(not(any())))]
+    #[wasm_bindgen(is_type_of = Shape & { sides: 4 })]
+    pub type Compiled;
+
     // The class is what the declaration of the type says it is: of another
     // name in JS, in a namespace, or what the module exports by default.
     #[wasm_bindgen(js_name = Circle)]
@@ -410,6 +422,8 @@ fn class() {
     assert!(has_type::<ShapeOrRound>("shape"));
     assert!(has_type::<ShapeOrRound>("circle"));
     assert!(!has_type::<ShapeOrRound>("squareLike"));
+    assert!(has_type::<Compiled>("square"));
+    assert!(!has_type::<Compiled>("shape"));
 
     assert!(has_type::<ShapeOrCircle>("shape"));
     assert!(has_type::<ShapeOrCircle>("circle"));
