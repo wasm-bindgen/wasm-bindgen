@@ -118,6 +118,9 @@ const values = {
   widgetA: () => new WidgetA(),
   widgetB: () => new WidgetB(),
 
+  shorthand: () => ({ 'last-error': undefined, kind: 'fail', type: 0 }),
+  shorthandKind: () => ({ 'last-error': undefined, kind: 'fatal', type: 0 }),
+  shorthandType: () => ({ 'last-error': undefined, kind: 'fail' }),
 
   error: () => new Error('plain'),
   abort: () => Object.assign(new Error('aborted'), { name: 'AbortError' }),

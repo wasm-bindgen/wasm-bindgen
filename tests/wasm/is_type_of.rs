@@ -193,6 +193,13 @@ extern "C" {
 
     #[wasm_bindgen(is_type_of = Property & { kind: "ok" | "fail" })]
     pub type PropertyClass;
+
+    // A name alone is a property that only has to be there.
+    #[wasm_bindgen(is_type_of = { body, bodyUsed })]
+    pub type Shorthand;
+
+    #[wasm_bindgen(is_type_of = { "last-error", kind: "ok" | "fail"; type } | Shape & { sides })]
+    pub type ShorthandMixed;
 }
 
 // One name, and one test, in two modules: each is of the class of the type
@@ -449,6 +456,22 @@ fn same_name_in_two_modules() {
     assert!(!has_type::<a::AnyWidget>("widgetB"));
     assert!(has_type::<b::AnyWidget>("widgetB"));
     assert!(!has_type::<b::AnyWidget>("widgetA"));
+}
+
+#[wasm_bindgen_test]
+fn shorthand() {
+    assert!(has_type::<Shorthand>("storedBody"));
+    assert!(has_type::<Shorthand>("storedBodyInherited"));
+    assert!(!has_type::<Shorthand>("storedHalfBody"));
+    for name in NON_OBJECTS {
+        assert!(!has_type::<Shorthand>(name), "{name}");
+    }
+
+    assert!(has_type::<ShorthandMixed>("shorthand"));
+    assert!(!has_type::<ShorthandMixed>("shorthandKind"));
+    assert!(!has_type::<ShorthandMixed>("shorthandType"));
+    assert!(has_type::<ShorthandMixed>("shape"));
+    assert!(!has_type::<ShorthandMixed>("squareLike"));
 }
 
 #[wasm_bindgen_test]

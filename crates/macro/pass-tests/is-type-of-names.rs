@@ -29,6 +29,10 @@ extern "C" {
 
     #[wasm_bindgen(is_type_of = { a: any, true: true, null: 1 })]
     pub type Later;
+
+    // And one alone is a property that only has to be there.
+    #[wasm_bindgen(is_type_of = { true } | { type, fn; "content-type" } | { any, a: 1 })]
+    pub type Alone;
 }
 
 fn main() {}

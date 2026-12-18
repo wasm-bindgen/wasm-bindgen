@@ -151,6 +151,14 @@ export function __wbg_istypeof_Role_752416ac325c0bfa(arg0) {
     const ret = result;
     return ret;
 }
+export function __wbg_istypeof_Shorthand_2dc0c1dea8547a04(arg0) {
+    let result = false;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && "body" in arg0 && "content-type" in arg0 && arg0.kind === "ok";
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
 export function __wbg_istypeof_Square_87fd55126977d489_5ad940ac(arg0) {
     let result = false;
     try {

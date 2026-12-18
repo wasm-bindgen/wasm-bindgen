@@ -10,6 +10,10 @@ extern "C" {
     #[wasm_bindgen(extends = Stored, is_type_of = { body: any, bodyUsed: unknown })]
     pub type StoredBody;
 
+    // A name alone is a property that only has to be there.
+    #[wasm_bindgen(is_type_of = { body, "content-type"; kind: "ok" })]
+    pub type Shorthand;
+
     // A class is the path of an imported type, and a property equal to a
     // literal.
     pub type DOMException;
@@ -149,6 +153,7 @@ pub fn read(value: StoredUnion) -> bool {
 #[wasm_bindgen]
 pub fn test(value: &JsValue) -> u32 {
     value.has_type::<AbortError>() as u32
+        + value.has_type::<Shorthand>() as u32
         + value.has_type::<Failed>() as u32
         + value.has_type::<Literals>() as u32
         + value.has_type::<Role>() as u32

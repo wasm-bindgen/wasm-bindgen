@@ -696,9 +696,12 @@ fn type_test_literal_name(input: ParseStream) -> Option<Span> {
     name(&input.fork()).unwrap_or(None)
 }
 
-/// Skips the braces of an object type, which hold nothing or start with the
-/// name of a property and its `:`, as no block of Rust does, and tells if
-/// they hold nothing.
+/// Skips the braces of an object type, which hold nothing or start with a
+/// property: a name and then a `:`, a `,`, a `;` or the end of the braces.
+/// Tells if they hold nothing.
+///
+/// A block of Rust that is a name alone, `{ check }`, is so read as the
+/// object type of a property that only has to be there.
 fn skip_type_test_object(input: ParseStream) -> SynResult<bool> {
     let content;
     syn::braced!(content in input);
@@ -712,11 +715,12 @@ fn skip_type_test_object(input: ParseStream) -> SynResult<bool> {
     } else {
         content.parse::<AnyIdent>()?;
     }
-    content.parse::<Option<Token![?]>>()?;
-    if content.peek(Token![::]) {
-        return Err(content.error("a path"));
+    let optional = content.parse::<Option<Token![?]>>()?.is_some();
+    let typed = content.peek(Token![:]) && !content.peek(Token![::]);
+    let alone = content.is_empty() || content.peek(Token![,]) || content.peek(Token![;]);
+    if !typed && (optional || !alone) {
+        return Err(content.error("no property"));
     }
-    content.parse::<Token![:]>()?;
     content.parse::<TokenStream>()?;
     Ok(false)
 }
@@ -879,7 +883,12 @@ fn parse_type_test_property(input: ParseStream) -> SynResult<ast::TypeTestProper
     } else {
         let span = input.span();
         let name = parse_type_test_word(input, EXPECTED)?;
-        if name == "readonly" && !input.peek(Token![?]) && !input.peek(Token![:]) {
+        let named = input.is_empty()
+            || input.peek(Token![?])
+            || input.peek(Token![:])
+            || input.peek(Token![,])
+            || input.peek(Token![;]);
+        if name == "readonly" && !named {
             return Err(syn::Error::new(
                 span,
                 "`readonly` is not supported: write the property alone",
@@ -893,11 +902,16 @@ fn parse_type_test_property(input: ParseStream) -> SynResult<ast::TypeTestProper
             "a property that may be absent, `name?: type`, is not supported",
         ));
     }
+    // A name alone is `name: any`, as an unannotated property is in
+    // TypeScript.
+    if input.is_empty() || input.peek(Token![,]) || input.peek(Token![;]) {
+        let members = vec![ast::TypeTestMember::Any];
+        return Ok(ast::TypeTestProperty { name, members });
+    }
     if !input.peek(Token![:]) || input.peek(Token![::]) {
         return Err(error_at(
             input,
-            "expected `: type` after the name of a property: \
-             one that only has to be there is `name: any`",
+            "expected `: type`, `,` or `;` after the name of a property",
         ));
     }
     input.parse::<Token![:]>()?;
@@ -4499,12 +4513,7 @@ mod tests {
             quote! { a & b },
             quote! { a & b & {} },
             quote! { if a { b } else { c } },
-            // Braces that start with no property and its `:` are a block.
-            quote! { { check } },
-            quote! { { true } },
-            quote! { { false } },
-            quote! { check & { other } },
-            quote! { check | { other } },
+            // Braces that start with no property are a block.
             quote! { { checks::check } },
             quote! { { let check = a; check } },
             quote! { { check? } },
@@ -4553,6 +4562,17 @@ mod tests {
             (quote! { { undefined: any } }, 1),
             (quote! { { readonly: any } }, 1),
             (quote! { Foo & { true: any } | { false: 1 } }, 2),
+            // A name alone is a property too, which is what a block that is
+            // a name alone is read as.
+            (quote! { { body } }, 1),
+            (quote! { { body, bodyUsed } }, 1),
+            (quote! { { body; bodyUsed; } }, 1),
+            (quote! { { body, kind: "ok" } }, 1),
+            (quote! { { "$ref" } }, 1),
+            (quote! { { true } }, 1),
+            (quote! { { type, fn } }, 1),
+            (quote! { check & { other } }, 1),
+            (quote! { check | { other } }, 2),
             (quote! { DOMException & {} }, 1),
             (quote! { DOMException & { name: "AbortError" } }, 1),
             (
@@ -4817,8 +4837,7 @@ mod tests {
         const PARENTHESES: &str = "parentheses are not supported: \
                                    the type of a property is `any` or a union of literals";
         const ARRAY: &str = "an array type is not supported";
-        const NO_TYPE: &str = "expected `: type` after the name of a property: \
-                               one that only has to be there is `name: any`";
+        const AFTER_NAME: &str = "expected `: type`, `,` or `;` after the name of a property";
         const OPTIONAL: &str = "a property that may be absent, `name?: type`, is not supported";
         const ANY: &str = "`any` and `unknown` are every value, so the rest of a union with one \
                      tests nothing: write `any` alone";
@@ -4870,12 +4889,33 @@ mod tests {
                 ),
                 // A property may be given again, as far as its syntax goes.
                 ("{ a: any, a: 1 }", &[("a", "any"), ("a", "1")]),
+                // A name alone is a property that only has to be there.
+                ("{ a }", &[("a", "any")]),
+                ("{ a, b }", &[("a", "any"), ("b", "any")]),
+                ("{ a; b; }", &[("a", "any"), ("b", "any")]),
+                ("{ a: any, b }", &[("a", "any"), ("b", "any")]),
+                (
+                    "{ a, b: 1 | 2, \"c-d\", e: any; }",
+                    &[("a", "any"), ("b", "1 | 2"), ("c-d", "any"), ("e", "any")],
+                ),
+                ("{ \"$ref\" }", &[("$ref", "any")]),
+                (
+                    "{ type, in, true, null }",
+                    &[
+                        ("type", "any"),
+                        ("in", "any"),
+                        ("true", "any"),
+                        ("null", "any"),
+                    ],
+                ),
+                ("Foo & { a } | { b }", &[("a", "any"), ("b", "any")]),
             ],
             &[
-                ("{ a: any, b }", NO_TYPE),
-                ("{ a: any, b = 1 }", NO_TYPE),
-                ("{ a: any, b(): any }", NO_TYPE),
-                ("{ a: any, b:: c }", NO_TYPE),
+                ("{ a: any, b = 1 }", AFTER_NAME),
+                ("{ a: any, b(): any }", AFTER_NAME),
+                ("{ a: any, b:: c }", AFTER_NAME),
+                ("{ a, b c }", AFTER_NAME),
+                ("{ a, b | c }", AFTER_NAME),
                 ("{ a?: 1 }", OPTIONAL),
                 ("{ a: any, \"b\"?: any }", OPTIONAL),
                 ("{ a: any, b? }", OPTIONAL),
@@ -4935,11 +4975,29 @@ mod tests {
                     "{ a: any, readonly b: any }",
                     "`readonly` is not supported: write the property alone",
                 ),
+                (
+                    "{ a, readonly b }",
+                    "`readonly` is not supported: write the property alone",
+                ),
+                (
+                    "{ a, r#b }",
+                    "`r#b` is written `b` in a test, as it is in TypeScript",
+                ),
             ],
         );
 
         // A property may be named as a modifier of one is.
-        assert_type_tests(&[("{ readonly: any }", &[("readonly", "any")])], &[]);
+        assert_type_tests(
+            &[
+                ("{ readonly: any }", &[("readonly", "any")]),
+                ("{ readonly }", &[("readonly", "any")]),
+                (
+                    "{ readonly, a; readonly; }",
+                    &[("readonly", "any"), ("a", "any"), ("readonly", "any")],
+                ),
+            ],
+            &[],
+        );
         // And as a literal is, first among the properties or not.
         assert_type_tests(
             &[

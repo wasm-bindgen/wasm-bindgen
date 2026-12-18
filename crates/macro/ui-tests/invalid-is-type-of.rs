@@ -74,12 +74,6 @@ extern "C" {
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(is_type_of = { a: any, b })]
-    type NoType;
-}
-
-#[wasm_bindgen]
-extern "C" {
     #[wasm_bindgen(is_type_of = { a: any, b.c: any })]
     type NestedProperty;
 }
