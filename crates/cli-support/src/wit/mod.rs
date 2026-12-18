@@ -2268,6 +2268,10 @@ impl<'a> Context<'a> {
     fn dynamic_union(&mut self, dynamic_union: &decode::DynamicUnion<'_>) -> Result<(), Error> {
         use crate::wit::AuxDynamicUnionVariant;
 
+        for test in dynamic_union.variant_tests.iter() {
+            self.type_test(test)?;
+        }
+
         let mut variants = Vec::new();
 
         // Add all string variants as pre-rendered literals.

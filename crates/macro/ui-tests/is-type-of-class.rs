@@ -38,4 +38,14 @@ extern "C" {
     type HoldsString;
 }
 
+// The test of a variant of a dynamic union reads its classes the same way.
+#[wasm_bindgen]
+pub enum Union {
+    #[wasm_bindgen(is_type_of = Exported & {} | { a: Plain })]
+    A(JsValue),
+    #[wasm_bindgen(is_type_of = Imported | Missing)]
+    B(JsValue),
+    C(String),
+}
+
 fn main() {}

@@ -28,6 +28,15 @@ error[E0412]: cannot find type `Missing` in crate `js_sys`
 34 |     #[wasm_bindgen(is_type_of = { a: Imported | Missing } | { b: js_sys::Missing })]
    |                                                                          ^^^^^^^ not found in `js_sys`
 
+error[E0412]: cannot find type `Missing` in this scope
+  --> ui-tests/is-type-of-class.rs:46:44
+   |
+8  | #[wasm_bindgen]
+   | --------------- similarly named struct `OfMissing` defined here
+...
+46 |     #[wasm_bindgen(is_type_of = Imported | Missing)]
+   |                                            ^^^^^^^ help: a struct with a similar name exists: `OfMissing`
+
 error[E0277]: `Exported` is not an imported type, whose JS class an `is_type_of` can test
   --> ui-tests/is-type-of-class.rs:12:33
    |
@@ -187,6 +196,44 @@ error[E0277]: `String` is not an imported type, whose JS class an `is_type_of` c
    |                                      ^^^^^^ not a `type` of an `extern` block of `#[wasm_bindgen]`
    |
    = help: the trait `ImportedClass` is not implemented for `String`
+   = note: a class in the test of an `is_type_of` is the path of an imported type
+   = help: the following other types implement trait `ImportedClass`:
+             AggregateError
+             Array<T>
+             ArrayBuffer
+             ArrayBufferOptions
+             ArrayTuple<T>
+             AsyncDisposableStack
+             AsyncGenerator<T>
+             Base64Options
+           and $N others
+
+error[E0277]: `Exported` is not an imported type, whose JS class an `is_type_of` can test
+  --> ui-tests/is-type-of-class.rs:44:33
+   |
+44 |     #[wasm_bindgen(is_type_of = Exported & {} | { a: Plain })]
+   |                                 ^^^^^^^^ not a `type` of an `extern` block of `#[wasm_bindgen]`
+   |
+   = help: the trait `ImportedClass` is not implemented for `Exported`
+   = note: a class in the test of an `is_type_of` is the path of an imported type
+   = help: the following other types implement trait `ImportedClass`:
+             AggregateError
+             Array<T>
+             ArrayBuffer
+             ArrayBufferOptions
+             ArrayTuple<T>
+             AsyncDisposableStack
+             AsyncGenerator<T>
+             Base64Options
+           and $N others
+
+error[E0277]: `Plain` is not an imported type, whose JS class an `is_type_of` can test
+  --> ui-tests/is-type-of-class.rs:44:54
+   |
+44 |     #[wasm_bindgen(is_type_of = Exported & {} | { a: Plain })]
+   |                                                      ^^^^^ not a `type` of an `extern` block of `#[wasm_bindgen]`
+   |
+   = help: the trait `ImportedClass` is not implemented for `Plain`
    = note: a class in the test of an `is_type_of` is the path of an imported type
    = help: the following other types implement trait `ImportedClass`:
              AggregateError

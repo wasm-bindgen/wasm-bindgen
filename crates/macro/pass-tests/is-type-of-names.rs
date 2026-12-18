@@ -57,4 +57,13 @@ extern "C" {
     pub type ReadonlyPath;
 }
 
+#[wasm_bindgen]
+pub enum Union {
+    #[wasm_bindgen(is_type_of = { true: any })]
+    True(JsValue),
+    #[wasm_bindgen(is_type_of = { false: 1 } | { null })]
+    False(JsValue),
+    Other(JsValue),
+}
+
 fn main() {}

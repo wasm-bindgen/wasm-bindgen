@@ -69,6 +69,18 @@ pub mod inner {
         )]
         pub type OfAll;
     }
+
+    // The test of a variant reads a path where the enum is written.
+    #[wasm_bindgen]
+    pub enum AnyOf {
+        #[wasm_bindgen(is_type_of = Shape & {} | { a: super::Shape })]
+        Inner(Shape),
+        #[wasm_bindgen(is_type_of = js_sys::Date | super::Figure & { sides: 4 })]
+        Dated(JsValue),
+        #[wasm_bindgen(is_type_of = { a: Checked | super::Polygon<JsValue> | crate::string } | Tested)]
+        Holds(JsValue),
+        Other(String),
+    }
 }
 
 fn main() {}

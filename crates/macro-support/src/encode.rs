@@ -648,7 +648,7 @@ fn shared_import_enum<'a>(i: &'a ast::StringEnum, _intern: &'a Interner) -> Stri
 
 fn shared_import_dynamic_union<'a>(
     i: &'a ast::DynamicUnion,
-    _intern: &'a Interner,
+    intern: &'a Interner,
 ) -> DynamicUnion<'a> {
     let mut variant_strings = Vec::new();
     let mut variant_type_cnt = 0;
@@ -668,6 +668,14 @@ fn shared_import_dynamic_union<'a>(
         fallback: i.fallback,
         variant_strings,
         variant_type_cnt,
+        variant_tests: i
+            .variant_is_type_of
+            .iter()
+            .zip(&i.variant_is_type_of_shims)
+            .filter_map(|(is_type_of, shim)| {
+                shared_type_test(is_type_of, shim, &i.rust_attrs, intern)
+            })
+            .collect(),
         comments: i.comments.iter().map(|s| &**s).collect(),
     }
 }

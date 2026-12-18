@@ -398,7 +398,8 @@ pub enum AuxImport {
 
     /// This import is expected to be a function that takes an `externref` and
     /// returns a `bool`. It's expected that it tests if the argument passes
-    /// any of the alternatives listed, the `is_type_of` of an imported type.
+    /// any of the alternatives listed, the `is_type_of` of an imported type
+    /// or of a variant of a dynamic union.
     TypeTest(Vec<AuxTypeTestAlternative>),
 
     /// This import is expected to be a shim that returns the JS value named by

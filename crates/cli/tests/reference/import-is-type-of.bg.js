@@ -14,6 +14,33 @@ export function read(value) {
 }
 
 /**
+ * @param {PartA} value
+ * @returns {boolean}
+ */
+export function read_part_a(value) {
+    const ret = wasm.read_part_a(value);
+    return ret !== 0;
+}
+
+/**
+ * @param {PartB} value
+ * @returns {boolean}
+ */
+export function read_part_b(value) {
+    const ret = wasm.read_part_b(value);
+    return ret !== 0;
+}
+
+/**
+ * @param {Sent} value
+ * @returns {boolean}
+ */
+export function read_sent(value) {
+    const ret = wasm.read_sent(value);
+    return ret !== 0;
+}
+
+/**
  * @param {any} value
  * @returns {number}
  */
@@ -188,6 +215,22 @@ export function __wbg_istypeof_Outlined_b845848d6d57b2bf_5ad940ac(arg0) {
     const ret = result;
     return ret;
 }
+export function __wbg_istypeof_Part_Widget_483b009f59ccd55b_4579d50b(arg0) {
+    let result = false;
+    try {
+        result = arg0 instanceof Widget;
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Part_Widget_483b009f59ccd55b_4679d69e(arg0) {
+    let result = false;
+    try {
+        result = arg0 instanceof Widget2;
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
 export function __wbg_istypeof_PropertyContent_ee781f40c27b7ad1_5ad940ac(arg0) {
     let result = false;
     let property1;
@@ -211,6 +254,43 @@ export function __wbg_istypeof_Role_752416ac325c0bfa(arg0) {
     let property;
     try {
         result = typeof arg0 === 'object' && arg0 !== null && (property = arg0.role, property === "user" || property === "system" || property === "developer") && (property = arg0.code, property === 1 || property === "1" || property === null);
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Sent_Date_10314c0601d9a4bc_5ad940ac(arg0) {
+    let result = false;
+    let property;
+    try {
+        result = arg0 instanceof Date;
+    } catch (_) {}
+    if (!result) {
+        try {
+            result = typeof arg0 === 'object' && arg0 !== null && (property = arg0.at, property instanceof Date || property instanceof Date2);
+        } catch (_) {}
+    }
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Sent_Figure_d1d8de65c1b9ba57_5ad940ac(arg0) {
+    let result = false;
+    let property;
+    try {
+        result = arg0 instanceof Shape && arg0.sides === 4;
+    } catch (_) {}
+    if (!result) {
+        try {
+            result = typeof arg0 === 'object' && arg0 !== null && (property = arg0.outline, property instanceof Shape || property instanceof Widget);
+        } catch (_) {}
+    }
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Sent_Message_c5098aa82032b37c(arg0) {
+    let result = false;
+    let property;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && (property = arg0.role, property === "user" || property === "system") && Array.isArray(arg0.content);
     } catch (_) {}
     const ret = result;
     return ret;

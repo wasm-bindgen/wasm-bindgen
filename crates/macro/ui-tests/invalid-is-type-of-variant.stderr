@@ -1,0 +1,59 @@
+error: the `is_type_of` attribute is only supported on the tuple variants of dynamic unions
+ --> ui-tests/invalid-is-type-of-variant.rs:5:20
+  |
+5 |     #[wasm_bindgen(is_type_of = { a: any })]
+  |                    ^^^^^^^^^^
+
+error: the `is_type_of` attribute is only supported on the tuple variants of dynamic unions
+  --> ui-tests/invalid-is-type-of-variant.rs:12:20
+   |
+12 |     #[wasm_bindgen(is_type_of = { a: any })]
+   |                    ^^^^^^^^^^
+
+error: the `is_type_of` attribute is only supported on the tuple variants of dynamic unions
+  --> ui-tests/invalid-is-type-of-variant.rs:19:20
+   |
+19 |     #[wasm_bindgen(is_type_of = { a: any })]
+   |                    ^^^^^^^^^^
+
+error: the `is_type_of` of the last tuple variant of a `fallback` union would never run: the variant takes every value that no variant before it does
+  --> ui-tests/invalid-is-type-of-variant.rs:29:20
+   |
+29 |     #[wasm_bindgen(is_type_of = { c: any })]
+   |                    ^^^^^^^^^^
+
+error: expected the type of a property: a literal, `any`, `string`, `number`, `boolean`, `bigint`, `any[]` or a JS class
+  --> ui-tests/invalid-is-type-of-variant.rs:36:47
+   |
+36 |     #[wasm_bindgen(is_type_of = { a: string | })]
+   |                                               ^
+
+error: unused wasm_bindgen attribute
+  --> ui-tests/invalid-is-type-of-variant.rs:43:45
+   |
+43 |     #[wasm_bindgen(is_type_of = { a: any }, is_type_of = { b: any })]
+   |                                             ^^^^^^^^^^
+
+error: unused wasm_bindgen attribute
+  --> ui-tests/invalid-is-type-of-variant.rs:51:20
+   |
+51 |     #[wasm_bindgen(is_type_of = { b: any })]
+   |                    ^^^^^^^^^^
+
+error: a test in JS is written as a type, such as `{ name: any }`
+  --> ui-tests/invalid-is-type-of-variant.rs:58:33
+   |
+58 |     #[wasm_bindgen(is_type_of = [a])]
+   |                                 ^
+
+error: expected `,`
+  --> ui-tests/invalid-is-type-of-variant.rs:65:44
+   |
+65 |     #[wasm_bindgen(is_type_of = { a: any } skip)]
+   |                                            ^^^^
+
+error: expected non-macro attribute, found attribute macro `wasm_bindgen`
+  --> ui-tests/invalid-is-type-of-variant.rs:74:7
+   |
+74 |     #[wasm_bindgen(js_name = "a")]
+   |       ^^^^^^^^^^^^ not a non-macro attribute
