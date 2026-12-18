@@ -79,7 +79,7 @@ A class is the Rust path of an imported type, and the value is an
 `instanceof` the JS class of that type:
 
 ```rust
-#[wasm_bindgen(module = "./shapes.js")]
+#[wasm_bindgen(raw_module = "./shapes.js")]
 extern "C" {
     type Shape;
 
@@ -106,7 +106,8 @@ The class is the one that the declaration of that type imports, by the
 written, with a `module` or without, and no name of JS is written in it.
 
 * Type arguments are allowed and change nothing: `js_sys::Array<JsString>`
-  is `instanceof Array`.
+  is `instanceof Array`. A type parameter of the type that the test is on
+  is not in scope in it, so it can't be one of them.
 * The test is `instanceof` and nothing more, whatever the `is_type_of` of
   the type that is named: `js_sys::Array` is `instanceof Array` here, and not
   `Array.isArray`. So a type can name itself, for a class that a property
@@ -142,8 +143,8 @@ A property is a name, or `name: type`. A name alone is `name: any`, as a
 property without a type is in TypeScript: it only has to be there. A name is
 written as it is in JS, where any word is one, `type` and `true` included, and
 a name that is no identifier is a string, `"content-type"`. The properties
-are tested in the order they are written, after the class. Each is read once,
-and none is read once one has failed.
+are tested in the order they are written, after the class. Each is named
+once in an object type and read once, and none is read once one has failed.
 
 The **type** of a property is one of the following, or a union of them joined
 by `|`, which a property that is of any of its members passes:
