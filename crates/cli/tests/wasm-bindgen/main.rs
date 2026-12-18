@@ -4121,7 +4121,17 @@ fn emscripten_end_to_end() {
             assert(polled, 'synchronous first poll');
             assert([1, 2].includes(await p), 'first poll result');
         }
-        assert(await m.tokio_isolated_ready() === 3, 'isolated root settling in its first poll');
+        {
+            // The caller's tick runs the root, so spawning it asks no host
+            // turn of an idle loop.
+            const setImmediate = globalThis.setImmediate;
+            let posted = 0;
+            globalThis.setImmediate = (...args) => { posted++; return setImmediate(...args); };
+            const p = m.tokio_isolated_ready();
+            globalThis.setImmediate = setImmediate;
+            assert(posted === 0, `host turns posted by a root settling in its first poll: ${posted}`);
+            assert(await p === 3, 'isolated root settling in its first poll');
+        }
 
         // A loop-extending task outlives its isolated root.
         {

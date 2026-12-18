@@ -20,7 +20,9 @@ use core::ffi::c_void;
 use core::future::Future;
 use core::mem::ManuallyDrop;
 use core::time::Duration;
+use std::boxed::Box;
 use std::cell::{Cell, RefCell};
+use std::fmt;
 use std::io;
 use std::os::fd::{AsRawFd, RawFd};
 use std::rc::{Rc, Weak};
@@ -172,6 +174,15 @@ impl Hold {
     }
 }
 
+#[derive(Default)]
+struct Deliver(Cell<Option<Box<dyn FnOnce()>>>);
+
+impl fmt::Debug for Deliver {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Deliver")
+    }
+}
+
 /// A tokio event loop attached to the host loop. Every host callback
 /// receives the `Host` as its argument; it lives in an `Rc` at a fixed
 /// address, and detaches on drop before the loop's descriptor closes. A
@@ -187,6 +198,8 @@ pub(super) struct Host {
     /// [`turn`](Self::turn) as a JavaScript function, which a tick calls
     /// it through.
     turn: Closure<dyn Fn()>,
+    /// What the tick in progress runs inside its turn.
+    deliver: Deliver,
     /// The reactor's epoll fd, with the I/O driver.
     epfd: Option<RawFd>,
     listening: Cell<bool>,
@@ -221,6 +234,7 @@ impl Host {
                     }
                 }
             }),
+            deliver: Deliver::default(),
             epfd,
             listening: Cell::new(false),
             deadline: Cell::new(None),
@@ -256,7 +270,11 @@ impl Host {
     /// under `panic=abort` it passes without running a single drop, leaving
     /// the runtime entered for good. Only JavaScript can catch it, so the
     /// tick runs under a JavaScript frame that does.
-    pub(super) fn tick(&self) {
+    ///
+    /// `deliver` runs inside the turn with the loop entered, so what it
+    /// spawns is polled in this tick without notifying the host.
+    pub(super) fn tick(&self, deliver: Option<Box<dyn FnOnce()>>) {
+        self.deliver.0.set(deliver);
         let driving = Driving::enter();
         let turn: &Function = self.turn.as_ref().unchecked_ref();
         if let Err(exception) = turn.call0(&JsValue::UNDEFINED) {
@@ -270,7 +288,8 @@ impl Host {
 
     fn turn(&self) {
         let mut rt = self.rt.borrow_mut();
-        rt.tick(BATCH);
+        let deliver = self.deliver.0.take();
+        rt.tick_with(BATCH, || deliver.map(|deliver| deliver()));
         self.after_turn(&rt);
     }
 
@@ -383,7 +402,7 @@ impl Host {
             DEFERRED.with(|deferred| deferred.borrow_mut().push(self.this.clone()));
             return;
         }
-        self.tick();
+        self.tick(None);
     }
 }
 

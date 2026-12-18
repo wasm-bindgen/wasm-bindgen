@@ -48,6 +48,7 @@ mod host;
 extern crate std;
 
 use core::future::Future;
+use std::boxed::Box;
 use std::cell::{OnceCell, RefCell};
 use std::rc::{Rc, Weak};
 use std::vec::Vec;
@@ -166,14 +167,19 @@ impl EventLoop {
         F::Output: 'static,
         C: FnOnce(Result<F::Output, JoinError>) + 'static,
     {
-        let root = self.0.spawn_local(future);
         let hold = self.clone();
-        self.0.spawn_local(async move {
-            on_complete(root.await);
-            drop(hold);
-        });
-        if !Driving::any() {
-            self.0.tick();
+        let spawn = move || {
+            let root = hold.0.spawn_local(future);
+            let host = hold.0.clone();
+            host.spawn_local(async move {
+                on_complete(root.await);
+                drop(hold);
+            });
+        };
+        if Driving::any() {
+            spawn();
+        } else {
+            self.0.tick(Some(Box::new(spawn)));
         }
         // A root that settled in that tick let go of the loop; if that was
         // the last hold, the caller's clone drops it outside the tick.
