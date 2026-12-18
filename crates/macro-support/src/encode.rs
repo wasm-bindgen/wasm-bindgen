@@ -603,14 +603,18 @@ fn shared_type_test_alternative<'a>(
                 members: property
                     .members
                     .iter()
-                    .map(shared_type_test_member)
+                    .map(|member| shared_type_test_member(member, cfg, intern))
                     .collect(),
             })
             .collect(),
     }
 }
 
-fn shared_type_test_member(member: &ast::TypeTestMember) -> TypeTestMember<'_> {
+fn shared_type_test_member<'a>(
+    member: &'a ast::TypeTestMember,
+    cfg: &Option<TokenStream>,
+    intern: &'a Interner,
+) -> TypeTestMember<'a> {
     match member {
         ast::TypeTestMember::Any => TypeTestMember::Any,
         ast::TypeTestMember::Literal(value) => TypeTestMember::Literal(match value {
@@ -619,6 +623,12 @@ fn shared_type_test_member(member: &ast::TypeTestMember) -> TypeTestMember<'_> {
             ast::TypeTestValue::Bool(b) => TypeTestValue::Bool(*b),
             ast::TypeTestValue::Null => TypeTestValue::Null,
         }),
+        ast::TypeTestMember::String => TypeTestMember::String,
+        ast::TypeTestMember::Number => TypeTestMember::Number,
+        ast::TypeTestMember::Boolean => TypeTestMember::Boolean,
+        ast::TypeTestMember::BigInt => TypeTestMember::BigInt,
+        ast::TypeTestMember::Array => TypeTestMember::Array,
+        ast::TypeTestMember::Class(class) => TypeTestMember::Class(intern.class(class, cfg)),
     }
 }
 

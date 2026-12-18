@@ -447,11 +447,17 @@ impl Hash for TypeTestClass {
 }
 
 impl TypeTest {
-    /// The imported types that the test names for their classes
+    /// The imported types that the test names for their classes: that of
+    /// each alternative, and those in the types of its properties
     pub fn classes(&self) -> impl Iterator<Item = &TypeTestClass> {
-        self.alternatives
-            .iter()
-            .filter_map(|alternative| alternative.class.as_ref())
+        self.alternatives.iter().flat_map(|alternative| {
+            let members = alternative.properties.iter().flat_map(|p| &p.members);
+            let of_members = members.filter_map(|member| match member {
+                TypeTestMember::Class(class) => Some(class),
+                _ => None,
+            });
+            alternative.class.iter().chain(of_members)
+        })
     }
 }
 
@@ -474,6 +480,18 @@ pub enum TypeTestMember {
     Any,
     /// A literal, which the property is strictly equal to
     Literal(TypeTestValue),
+    /// `typeof` it is `"string"`
+    String,
+    /// `typeof` it is `"number"`
+    Number,
+    /// `typeof` it is `"boolean"`
+    Boolean,
+    /// `typeof` it is `"bigint"`
+    BigInt,
+    /// `any[]` or `unknown[]`: `Array.isArray` of it
+    Array,
+    /// An `instanceof` the JS class of an imported type
+    Class(TypeTestClass),
 }
 
 /// The literal of a [`TypeTestMember::Literal`]

@@ -82,19 +82,19 @@ error: expected `: type`, `,` or `;` after the name of a property
 83 |     #[wasm_bindgen(is_type_of = { a: any, b = 1 })]
    |                                             ^
 
-error: expected the type of a property: `any`, or a literal that it is equal to
+error: expected the type of a property: a literal, `any`, `string`, `number`, `boolean`, `bigint`, `any[]` or a JS class
   --> ui-tests/invalid-is-type-of.rs:89:38
    |
 89 |     #[wasm_bindgen(is_type_of = { a: })]
    |                                      ^
 
-error: expected the type of a property: `any`, or a literal that it is equal to
+error: expected the type of a property: a literal, `any`, `string`, `number`, `boolean`, `bigint`, `any[]` or a JS class
   --> ui-tests/invalid-is-type-of.rs:95:44
    |
 95 |     #[wasm_bindgen(is_type_of = { a: "b" | })]
    |                                            ^
 
-error: expected the type of a property: `any`, or a literal that it is equal to
+error: expected the type of a property: a literal, `any`, `string`, `number`, `boolean`, `bigint`, `any[]` or a JS class
    --> ui-tests/invalid-is-type-of.rs:101:38
     |
 101 |     #[wasm_bindgen(is_type_of = { a: -"b" })]
@@ -106,7 +106,7 @@ error: a number a property is equal to has no type suffix
 107 |     #[wasm_bindgen(is_type_of = { a: 1u8 })]
     |                                      ^^^
 
-error: a bigint is not a literal that `is_type_of` tests: a property is equal to a string, a number, `true`, `false` or `null`
+error: a bigint is not a literal that `is_type_of` tests: a property is equal to a string, a number, `true`, `false` or `null`, and one that holds any bigint is `name: bigint`
    --> ui-tests/invalid-is-type-of.rs:113:38
     |
 113 |     #[wasm_bindgen(is_type_of = { a: 1n })]
@@ -142,13 +142,13 @@ error: an object type as the type of a property is not supported: a test goes on
 143 |     #[wasm_bindgen(is_type_of = { a: { b: any } })]
     |                                      ^
 
-error: a tuple type is not supported
+error: a tuple type is not supported: an array is `any[]` or `unknown[]`
    --> ui-tests/invalid-is-type-of.rs:149:38
     |
 149 |     #[wasm_bindgen(is_type_of = { a: ["b"] })]
     |                                      ^
 
-error: parentheses are not supported: the type of a property is `any` or a union of literals
+error: parentheses are not supported: the type of a property is a union of literals, `any`, `string`, `number`, `boolean`, `bigint`, `any[]` and JS classes
    --> ui-tests/invalid-is-type-of.rs:155:38
     |
 155 |     #[wasm_bindgen(is_type_of = { a: ("b" | "c") })]
@@ -160,7 +160,7 @@ error: an intersection is not supported in the type of a property
 161 |     #[wasm_bindgen(is_type_of = { a: "b" & "c" })]
     |                                          ^
 
-error: an array type is not supported
+error: what an array holds is not tested: an array is `any[]` or `unknown[]`
    --> ui-tests/invalid-is-type-of.rs:167:41
     |
 167 |     #[wasm_bindgen(is_type_of = { a: "b"[] })]
@@ -172,8 +172,92 @@ error: `readonly` is not supported: write the property alone
 173 |     #[wasm_bindgen(is_type_of = { a: any, readonly b: any })]
     |                                           ^^^^^^^^
 
-error: a property that may be absent, `name?: type`, is not supported
-   --> ui-tests/invalid-is-type-of.rs:179:36
+error: `object` is not a type that `is_type_of` can test: an imported type of that name is written as a path, such as `self::object`
+   --> ui-tests/invalid-is-type-of.rs:179:38
     |
-179 |     #[wasm_bindgen(is_type_of = { a?: "b" })]
+179 |     #[wasm_bindgen(is_type_of = { a: object })]
+    |                                      ^^^^^^
+
+error: `function` is not a type that `is_type_of` can test: an imported type of that name is written as a path, such as `self::function`
+   --> ui-tests/invalid-is-type-of.rs:185:38
+    |
+185 |     #[wasm_bindgen(is_type_of = { a: function })]
+    |                                      ^^^^^^^^
+
+error: `symbol` is not a type that `is_type_of` can test: an imported type of that name is written as a path, such as `self::symbol`
+   --> ui-tests/invalid-is-type-of.rs:191:47
+    |
+191 |     #[wasm_bindgen(is_type_of = { a: string | symbol })]
+    |                                               ^^^^^^
+
+error: `never` is not a type that `is_type_of` can test: an imported type of that name is written as a path, such as `self::never`
+   --> ui-tests/invalid-is-type-of.rs:197:38
+    |
+197 |     #[wasm_bindgen(is_type_of = { a: never })]
+    |                                      ^^^^^
+
+error: expected the type of a property: a literal, `any`, `string`, `number`, `boolean`, `bigint`, `any[]` or a JS class
+   --> ui-tests/invalid-is-type-of.rs:203:38
+    |
+203 |     #[wasm_bindgen(is_type_of = { a: match })]
+    |                                      ^^^^^
+
+error: a class is the Rust path of an imported type, `a::B`, and not its name in JS
+   --> ui-tests/invalid-is-type-of.rs:209:55
+    |
+209 |     #[wasm_bindgen(is_type_of = { a: string | Temporal.Instant })]
+    |                                                       ^
+
+error: unexpected end of input, expected identifier
+   --> ui-tests/invalid-is-type-of.rs:215:42
+    |
+215 |     #[wasm_bindgen(is_type_of = { a: b:: })]
+    |                                          ^
+
+error: what an array holds is not tested: an array is `any[]` or `unknown[]`
+   --> ui-tests/invalid-is-type-of.rs:221:44
+    |
+221 |     #[wasm_bindgen(is_type_of = { a: string[] })]
+    |                                            ^
+
+error: what an array holds is not tested: an array is `any[]` or `unknown[]`
+   --> ui-tests/invalid-is-type-of.rs:227:50
+    |
+227 |     #[wasm_bindgen(is_type_of = { a: string | Foo[] })]
+    |                                                  ^
+
+error: expected `any[]`, an array
+   --> ui-tests/invalid-is-type-of.rs:233:41
+    |
+233 |     #[wasm_bindgen(is_type_of = { a: any[1] })]
+    |                                         ^^^
+
+error: `readonly` is not supported: an array is `any[]` or `unknown[]`
+   --> ui-tests/invalid-is-type-of.rs:239:38
+    |
+239 |     #[wasm_bindgen(is_type_of = { a: readonly string[] })]
+    |                                      ^^^^^^^^
+
+error: an intersection is not supported in the type of a property
+   --> ui-tests/invalid-is-type-of.rs:245:45
+    |
+245 |     #[wasm_bindgen(is_type_of = { a: string & Foo })]
+    |                                             ^
+
+error: `any` and `unknown` are every value, so the rest of a union with one tests nothing: write `any` alone
+   --> ui-tests/invalid-is-type-of.rs:251:38
+    |
+251 |     #[wasm_bindgen(is_type_of = { a: unknown | string })]
+    |                                      ^^^^^^^
+
+error: expected `,` or `;`
+   --> ui-tests/invalid-is-type-of.rs:257:45
+    |
+257 |     #[wasm_bindgen(is_type_of = { a: string = "b" })]
+    |                                             ^
+
+error: a property that may be absent, `name?: type`, is not supported
+   --> ui-tests/invalid-is-type-of.rs:263:36
+    |
+263 |     #[wasm_bindgen(is_type_of = { a?: "b" })]
     |                                    ^

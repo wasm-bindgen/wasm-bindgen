@@ -550,6 +550,12 @@ pub enum AuxTypeTestMember {
     Any,
     /// The property is strictly equal to a literal.
     Literal(AuxTypeTestValue),
+    /// A value whose `typeof` is this.
+    TypeOf(&'static str),
+    /// A value that `Array.isArray` is true of.
+    Array,
+    /// An `instanceof` the class.
+    Class(JsImport),
 }
 
 /// The literal of an `AuxTypeTestMember`.

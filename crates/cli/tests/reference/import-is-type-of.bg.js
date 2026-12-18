@@ -86,6 +86,15 @@ export function __wbg_istypeof_CanvasOrDate_554f2ac3c43acc31_5ad940ac(arg0) {
     const ret = result;
     return ret;
 }
+export function __wbg_istypeof_Dated_b289f6fe90b68f02_5ad940ac(arg0) {
+    let result = false;
+    let property;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && (property = arg0.outline, property instanceof Shape || property instanceof Date2);
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
 export function __wbg_istypeof_Elapsed_66133a32a95efb9b_5ad940ac(arg0) {
     let result = false;
     try {
@@ -117,6 +126,19 @@ export function __wbg_istypeof_Failed_dd62c09672e30640(arg0) {
     const ret = result;
     return ret;
 }
+export function __wbg_istypeof_Kinds_e952a612d35d247a_5ad940ac(arg0) {
+    let result = false;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && typeof arg0.a === 'string' && typeof arg0.b === 'number' && typeof arg0.c === 'boolean' && typeof arg0.d === 'bigint' && Array.isArray(arg0.e) && Array.isArray(arg0.f);
+    } catch (_) {}
+    if (!result) {
+        try {
+            result = typeof arg0 === 'object' && arg0 !== null && arg0.g instanceof Date && arg0.h instanceof Temporal.Duration && arg0.i instanceof lAudioContext && arg0.j instanceof Array;
+        } catch (_) {}
+    }
+    const ret = result;
+    return ret;
+}
 export function __wbg_istypeof_Literals_c8d038de13f2da5f(arg0) {
     let result = false;
     try {
@@ -125,10 +147,52 @@ export function __wbg_istypeof_Literals_c8d038de13f2da5f(arg0) {
     const ret = result;
     return ret;
 }
+export function __wbg_istypeof_Message_5a060a3c98271dbc(arg0) {
+    let result = false;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && arg0.role === "user" && Array.isArray(arg0.content) && "id" in arg0 && typeof arg0["content-type"] === 'string';
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
 export function __wbg_istypeof_Object_fc2527d4f4add2c4(arg0) {
     let result = false;
     try {
         result = typeof arg0 === 'object' && arg0 !== null;
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_OfWidget_33191381826ff27f_4579d50b(arg0) {
+    let result = false;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && arg0.part instanceof Widget;
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_OfWidget_33191381826ff27f_4679d69e(arg0) {
+    let result = false;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && arg0.part instanceof Widget2;
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Outlined_b845848d6d57b2bf_5ad940ac(arg0) {
+    let result = false;
+    let property;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && arg0.outline instanceof Shape && (property = arg0.inner, property instanceof shapes.Polygon || property instanceof _default || property instanceof Date);
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_PropertyContent_ee781f40c27b7ad1_5ad940ac(arg0) {
+    let result = false;
+    let property1;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && (property1 = arg0.content, property1 instanceof property || typeof property1 === 'string');
     } catch (_) {}
     const ret = result;
     return ret;
@@ -185,6 +249,15 @@ export function __wbg_istypeof_Triangle_ef44b8affc9d5923_5ad940ac(arg0) {
             result = arg0 instanceof Date2;
         } catch (_) {}
     }
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Unions_5c61693afa15f430_5ad940ac(arg0) {
+    let result = false;
+    let property;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && (property = arg0.content, typeof property === 'string' || Array.isArray(property)) && (property = arg0.at, property === "now" || typeof property === 'number' || property === null || property instanceof Temporal.Duration);
+    } catch (_) {}
     const ret = result;
     return ret;
 }

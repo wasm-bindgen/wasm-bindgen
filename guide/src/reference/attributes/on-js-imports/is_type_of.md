@@ -50,6 +50,10 @@ extern "C" {
     // Either alternative, the second with a property that is either literal.
     #[wasm_bindgen(is_type_of = { kind: "fail" } | { kind: "fatal", code: 1 | 2 })]
     type Failure;
+
+    // An object whose properties hold values of these types.
+    #[wasm_bindgen(is_type_of = { role: "user", content: string | any[], sent: js_sys::Date })]
+    type UserMessage;
 }
 ```
 
@@ -63,6 +67,8 @@ value instanceof DOMException && value.name === "AbortError"
 typeof value === 'object' && value !== null && value.kind === "fail"
 // and, if that is false,
 typeof value === 'object' && value !== null && value.kind === "fatal" && (property = value.code, property === 1 || property === 2)
+
+typeof value === 'object' && value !== null && value.role === "user" && (property = value.content, typeof property === 'string' || Array.isArray(property)) && value.sent instanceof Date
 ```
 
 Every test is a valid TypeScript type, of the few forms listed here, and it
@@ -71,7 +77,8 @@ what a property holds in turn.
 
 The test is one or more alternatives joined by `|`, and a value that passes
 any of them is of the type. An alternative is a [class](#classes), an
-[object type](#object-types), or both joined by `&`.
+[object type](#object-types), or both joined by `&`. A class is also a
+[type of a property](#the-type-of-a-property).
 
 ### Classes
 
@@ -115,7 +122,8 @@ written, with a `module` or without, and no name of JS is written in it.
   `type Circle`.
 * A path that is no imported type is a compile error.
 * A word that is a type in TypeScript, such as `string` or `any`, is no
-  class. An imported type of such a name is written as a longer path,
+  class: as the type of a property it is that type, and elsewhere an error.
+  An imported type of such a name is written as a longer path,
   `self::string`.
 * A path alone is a Rust function, so a class alone has an object type with
   no property beside it: `is_type_of = Shape & {}`.
@@ -149,28 +157,62 @@ a name that is no identifier is a string, `"content-type"`. The properties
 are tested in the order they are written, after the class. Each is named
 once in an object type and read once, and none is read once one has failed.
 
-The **type** of a property is one of the following, or a union of them joined
-by `|`, which a property that is of any of its members passes:
+### The type of a property
+
+The type of a property is one of the following, or a union of them joined by
+`|`, which a property that is of any of its members passes:
 
 | Type | Test |
 |---|---|
 | `name`, `name: any`, `name: unknown` | `"name" in value`: the property is there, whatever it holds |
 | `name: "text"`, `name: 1.5`, `name: true`, `name: null` | `value.name === "text"`, and so on: a string, a number, `true`, `false` or `null` |
+| `name: string`, `name: number`, `name: boolean`, `name: bigint` | `typeof value.name === 'string'`, and so on |
+| `name: any[]`, `name: unknown[]` | `Array.isArray(value.name)` |
+| `name: js_sys::Date`, `name: Shape` | `value.name instanceof Date`, and so on: a [class](#classes) |
 
 `any` and `unknown` are not members of a union, of which they would be the
 whole.
 
-What TypeScript has beyond this is an error: any other type of a property,
-such as `string`, an array or a class, an object type or a tuple as the type
-of a property, `readonly`, a property that may be absent (`name?: type`),
-parentheses, and any intersection but that of a class and an object type. A
-property that the value doesn't have is `undefined`, which is equal to no
-literal here.
+A class as the type of a property is what the class of an alternative is: the
+Rust path of an imported type, read where the attribute is written, for
+`instanceof` the JS class that the declaration of that type imports. All that
+is said of [classes](#classes) holds of it, so its type arguments change
+nothing, a path that is no imported type is a compile error, and
+`js_sys::Array` is `instanceof Array`, where `any[]` is `Array.isArray`:
+
+```rust
+#[wasm_bindgen(raw_module = "./shapes.js")]
+extern "C" {
+    type Shape;
+
+    // `value.outline instanceof Shape`, of the `Shape` that `./shapes.js`
+    // exports, and `value.at` a string or an instance of the global `Date`.
+    #[wasm_bindgen(is_type_of = { outline: Shape, at: string | js_sys::Date })]
+    type Outlined;
+}
+```
+
+The lower-case words of the table are types only as they are written there,
+alone: `string` is what `typeof` calls a string, where `self::string` and
+`string<T>` are paths, and so classes, and `String` is the type of that name
+in Rust, which is no imported type. `object`, `function`, `symbol`, `never`,
+`void` and `undefined` are no type that is tested, and each is an error
+rather than a class of that name, which is written as a longer path too.
+
+What TypeScript has beyond this is an error: the type of what an array holds
+(`string[]`), an object type or a tuple as the type of a property,
+`readonly`, a property that may be absent (`name?: type`), parentheses, and
+any intersection but that of a class and an object type. A property that the
+value doesn't have is `undefined`, which is of no type here.
 
 An alternative whose class is a global that isn't defined where the code runs
-is false, as that of a type declared for a TypeScript interface is, and so is
-one where reading a property throws, as a getter or a proxy may: the others
-are still tried.
+is false, whether the class is its own or in the type of a property, as that
+of a type declared for a TypeScript interface is, and so is one where reading
+a property throws, as a getter or a proxy may: the others are still tried.
+The members of a union are tested in the order they are written, so a class
+is only looked for where the property is of no member ahead of it: with
+`content: string | Missing | number`, a string passes and a number fails the
+alternative, as `Missing` is looked for before it.
 
 ### A test or a Rust expression
 

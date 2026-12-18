@@ -35,4 +35,26 @@ extern "C" {
     pub type Alone;
 }
 
+// A word that is a modifier in TypeScript is a class, where it is the name
+// of an imported type, and the start of the path of one.
+#[allow(non_camel_case_types)]
+pub mod readonly {
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen]
+    extern "C" {
+        pub type readonly;
+        pub type Foo;
+
+        #[wasm_bindgen(is_type_of = readonly & { a: readonly, b: self::Foo | string })]
+        pub type Readonly;
+    }
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = readonly::Foo & {} | { a: any[] | readonly::readonly })]
+    pub type ReadonlyPath;
+}
+
 fn main() {}

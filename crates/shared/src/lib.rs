@@ -177,6 +177,16 @@ macro_rules! shared_api {
             Any,
             // `value.<name> === <literal>`
             Literal(TypeTestValue<'a>),
+            // `typeof value.<name>` is the name of the type.
+            String,
+            Number,
+            Boolean,
+            BigInt,
+            // `Array.isArray(value.<name>)`
+            Array,
+            // `value.<name> instanceof <class>`, the class named as that of
+            // an alternative is.
+            Class(ImportedClassExpr<'a>),
         }
 
         enum TypeTestValue<'a> {

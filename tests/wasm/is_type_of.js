@@ -140,11 +140,58 @@ const values = {
   prefixedOk: () => new globalThis.webkitTypeTestPrefixed('ok'),
   prefixedDone: () => new globalThis.webkitTypeTestPrefixed('done'),
 
+  contentString: () => ({ content: 'hi' }),
+  contentNumber: () => ({ content: 1 }),
+  contentBoolean: () => ({ content: false }),
+  contentTrue: () => ({ content: true }),
+  contentOtherString: () => ({ content: 'ho' }),
+  contentBigInt: () => ({ content: 1n }),
+  contentArray: () => ({ content: [] }),
+  contentNoPrototypeArray: () => ({ content: Object.setPrototypeOf([], null) }),
+  contentShape: () => ({ content: new Shape(3) }),
+  contentPolygon: () => ({ content: new Polygon(3) }),
+  contentCircle: () => ({ content: new Circle() }),
+  contentPentagon: () => ({ content: new Pentagon() }),
+  contentProperty: () => ({ content: new globalThis.property('ok') }),
+  contentResult: () => ({ content: new globalThis.result('ok') }),
+  contentPrefixed: () => ({ content: new globalThis.webkitTypeTestPrefixed('ok') }),
+  contentDate: () => ({ content: new GlobalDate(0) }),
+  contentModuleDate: () => ({ content: new Date() }),
+  contentWidgetA: () => ({ content: new WidgetA() }),
+  contentWidgetB: () => ({ content: new WidgetB() }),
+  contentNull: () => ({ content: null }),
+  contentUndefined: () => ({ content: undefined }),
+  contentObject: () => ({ content: {} }),
+  contentStringObject: () => ({ content: new String('hi') }),
+  contentArrayLike: () => ({ content: { length: 0 } }),
+  contentFunction: () => ({ content: () => {} }),
+  contentThrows: () => ({ get content() { throw new Error('getter'); } }),
+
+  mixedSquare: () => Object.assign(new Shape(4), { tags: [], label: undefined }),
+  mixedSquareSides: () => Object.assign(new Shape(3), { tags: [], label: undefined }),
+  mixedSquareTags: () => Object.assign(new Shape(4), { tags: 'a', label: undefined }),
+  mixedSquareLabel: () => Object.assign(new Shape(4), { tags: [] }),
+  mixedSquareLike: () => ({ sides: 4, tags: [], label: undefined }),
+  mixedUser: () => ({ role: 'user', content: [], id: 1, 'content-type': 'text', type: new Circle() }),
+  mixedUserRole: () => ({ role: 'system', content: [], id: 1, 'content-type': 'text', type: new Circle() }),
+  mixedUserContent: () => ({ role: 'user', content: 'hi', id: 1, 'content-type': 'text', type: new Circle() }),
+  mixedUserId: () => ({ role: 'user', content: [], 'content-type': 'text', type: new Circle() }),
+  mixedUserContentType: () => ({ role: 'user', content: [], id: 1, 'content-type': 1, type: new Circle() }),
+  mixedUserType: () => ({ role: 'user', content: [], id: 1, 'content-type': 'text', type: new Shape(1) }),
+
+  bodyArray: () => ({ body: 'text', content: [], bodyUsed: false }),
+  bodyDate: () => ({ body: 'text', content: new GlobalDate(0), bodyUsed: false }),
+  bodyString: () => ({ body: 'text', content: 'hi', bodyUsed: false }),
+  bodyUnused: () => ({ body: 'text', content: [] }),
+
   ordered: () => ordered('ok', 'hi', true),
   orderedKind: () => ordered('fail', 'hi', true),
   orderedContent: () => ordered('ok', 1, true),
   orderedAfter: () => ordered('ok', 'hi', false),
+  orderedAbsent: () => ordered('ok', undefined, true),
   orderedNull: () => ordered('ok', null, true),
+  orderedArray: () => ordered('ok', [], true),
+  orderedShape: () => ordered('ok', new Shape(3), true),
 
   throwingGetter: () => ({ get kind() { throw new Error('getter'); } }),
   throwingProxy: () => new Proxy({}, {
@@ -164,6 +211,7 @@ exports.WidgetA = WidgetA;
 exports.WidgetB = WidgetB;
 
 exports.type_test_value = name => values[name]();
+exports.type_test_content = content => ({ content });
 exports.type_test_reads = () => reads.splice(0);
 exports.type_test_stored = name => values[name]();
 exports.type_test_outcome = name => values[name]();

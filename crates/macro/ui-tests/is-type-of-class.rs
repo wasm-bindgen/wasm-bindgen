@@ -23,6 +23,19 @@ extern "C" {
 
     #[wasm_bindgen(is_type_of = js_sys::Missing | Imported)]
     type OfMissingPath;
+
+    // The type of a property is read as the class of an alternative is.
+    #[wasm_bindgen(is_type_of = { a: Exported })]
+    type HoldsExported;
+
+    #[wasm_bindgen(is_type_of = Imported & { a: string | JsValue, b: self::Plain | u32 })]
+    type HoldsJsValue;
+
+    #[wasm_bindgen(is_type_of = { a: Imported | Missing } | { b: js_sys::Missing })]
+    type HoldsMissing;
+
+    #[wasm_bindgen(is_type_of = { a: String })]
+    type HoldsString;
 }
 
 fn main() {}
