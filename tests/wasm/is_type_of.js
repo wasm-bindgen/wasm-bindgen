@@ -26,6 +26,12 @@ class Halted extends Error {
   }
 }
 
+globalThis.property = class {
+  constructor(kind) {
+    this.kind = kind;
+  }
+};
+
 // The properties that a test has read of a value made by `ordered`.
 let reads = [];
 
@@ -91,6 +97,8 @@ const values = {
   abortLike: () => ({ name: 'AbortError' }),
   halted: () => new Halted('Halted'),
   haltedOther: () => new Halted('Other'),
+  propertyOk: () => new globalThis.property('ok'),
+  propertyDone: () => new globalThis.property('done'),
 
   ordered: () => ordered('ok', 'hi', true),
   orderedKind: () => ordered('fail', 'hi', true),

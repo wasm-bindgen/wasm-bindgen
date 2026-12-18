@@ -110,6 +110,10 @@ extern "C" {
 
     #[wasm_bindgen(is_type_of = TypeNotDefined.Inner & { kind: "ok" } | { kind: "fail" })]
     pub type NotDefinedOrFail;
+
+    // A class of the name that the JS of a test holds a property under.
+    #[wasm_bindgen(is_type_of = property & { kind: "ok" | "fail" })]
+    pub type PropertyClass;
 }
 
 // The first variant extends the last, which takes whatever is left.
@@ -294,6 +298,10 @@ fn global_class() {
     assert!(!has_type::<AbortError>("abortLike"));
     let abort = type_test_value("abort").dyn_into::<AbortError>().unwrap();
     assert_eq!(abort.message(), "aborted");
+
+    assert!(has_type::<PropertyClass>("propertyOk"));
+    assert!(!has_type::<PropertyClass>("propertyDone"));
+    assert!(!has_type::<PropertyClass>("ok"));
 }
 
 #[wasm_bindgen_test]

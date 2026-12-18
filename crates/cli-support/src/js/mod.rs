@@ -10,7 +10,9 @@ use crate::wit::{
 };
 use crate::wit::{AdapterKind, Instruction, InstructionData};
 use crate::wit::{AuxEnum, AuxExport, AuxExportKind, AuxImport, AuxStruct};
-use crate::wit::{AuxTypeTestMember, AuxTypeTestProperty, AuxTypeTestValue};
+use crate::wit::{
+    AuxTypeTestAlternative, AuxTypeTestMember, AuxTypeTestProperty, AuxTypeTestValue,
+};
 use crate::wit::{JsImport, JsImportName, NonstandardWitSection, StaticSlot, WasmBindgenAux};
 use crate::{
     Bindgen, EncodeInto, OutputMode, INITIAL_HEAP_OFFSET, INITIAL_HEAP_VALUES, PLACEHOLDER_MODULE,
@@ -4796,6 +4798,28 @@ if (require('worker_threads').isMainThread) {{
         }
     }
 
+    /// The name that a test holds a property under, which no class of the
+    /// test is read from.
+    fn type_test_local(
+        &mut self,
+        alternatives: &[AuxTypeTestAlternative],
+    ) -> Result<String, Error> {
+        let mut classes = Vec::new();
+        for class in alternatives.iter().filter_map(|a| a.class.as_ref()) {
+            classes.push(self.import_name(class)?);
+        }
+        let mut local = "property".to_string();
+        let mut taken = 0;
+        while classes
+            .iter()
+            .any(|class| class.split(['.', '[']).next() == Some(&local))
+        {
+            taken += 1;
+            local = format!("property{taken}");
+        }
+        Ok(local)
+    }
+
     fn import_name(&mut self, import: &JsImport) -> Result<String, Error> {
         if let Some(name) = self.imported_names.get(&import.name) {
             let mut name = name.clone();
@@ -6265,8 +6289,9 @@ if (require('worker_threads').isMainThread) {{
                 // A property is read the once, so one that more than the one
                 // thing is asked of is held for it.
                 let held = |property: &AuxTypeTestProperty| property.members.len() > 1;
+                let local = self.type_test_local(alternatives)?;
                 if alternatives.iter().any(|a| a.properties.iter().any(held)) {
-                    prelude.push_str("let property;\n");
+                    writeln!(prelude, "let {local};").unwrap();
                 }
                 for (i, alternative) in alternatives.iter().enumerate() {
                     let mut test = match &alternative.class {
@@ -6292,10 +6317,9 @@ if (require('worker_threads').isMainThread) {{
                             members => {
                                 let mut tests = Vec::new();
                                 for member in members {
-                                    tests.push(Self::type_test_member("property", member));
+                                    tests.push(Self::type_test_member(&local, member));
                                 }
-                                write!(test, "(property = {read}, {})", tests.join(" || "))
-                                    .unwrap();
+                                write!(test, "({local} = {read}, {})", tests.join(" || ")).unwrap();
                             }
                         }
                     }
