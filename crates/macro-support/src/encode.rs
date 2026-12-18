@@ -2,8 +2,10 @@ use proc_macro2::{Ident, Span, TokenStream};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use syn::ext::IdentExt;
 
 use crate::ast;
@@ -62,8 +64,7 @@ pub(crate) fn imported_class(
             Some(ImportedClassModule::Named(&identifier))
         }
         Some(ast::ImportModule::Named(module, _)) => {
-            has_package_json = env::var_os("CARGO_MANIFEST_DIR")
-                .is_some_and(|root| PathBuf::from(root).join("package.json").exists());
+            has_package_json = crate_has_package_json();
             Some(ImportedClassModule::RawNamed(module))
         }
         Some(ast::ImportModule::RawNamed(module, _)) => Some(ImportedClassModule::RawNamed(module)),
@@ -91,6 +92,25 @@ pub(crate) fn imported_class(
     match e.finish().as_slice() {
         [EncodeChunk::EncodedBuf(buf)] => (buf.clone(), in_program),
         _ => unreachable!("a class holds no expression"),
+    }
+}
+
+/// Whether the crate has a `package.json`, which is looked for once and not
+/// for every type of it. The crate is told by its directory, as one process
+/// may expand the macros of more than one.
+fn crate_has_package_json() -> bool {
+    static FOUND: Mutex<Option<(OsString, bool)>> = Mutex::new(None);
+    let Some(root) = env::var_os("CARGO_MANIFEST_DIR") else {
+        return false;
+    };
+    let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
+    match &*found {
+        Some((of, has)) if *of == root => *has,
+        _ => {
+            let has = PathBuf::from(&root).join("package.json").exists();
+            *found = Some((root, has));
+            has
+        }
     }
 }
 
