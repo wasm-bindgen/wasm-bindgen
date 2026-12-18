@@ -20,6 +20,18 @@ extern "C" {
 
 #[wasm_bindgen]
 extern "C" {
+    #[wasm_bindgen(is_type_of = super.Foo & {})]
+    type ReservedWordClass;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: any } | default.Foo)]
+    type GlobalDefault;
+}
+
+#[wasm_bindgen]
+extern "C" {
     #[wasm_bindgen(is_type_of = { a: any } | b::C)]
     type RustPath;
 }

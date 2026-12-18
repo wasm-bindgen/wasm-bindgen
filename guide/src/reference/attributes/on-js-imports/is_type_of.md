@@ -77,6 +77,8 @@ both joined by `&`:
   the value is an `instanceof` it. The path is written in full, whatever the
   `js_namespace` and `js_name` of the type, and is found as the type's own
   name is: in the `module` of its `extern` block, and otherwise as a global.
+  Its first name is one that JS reads as an identifier, so no reserved word
+  such as `new` or `class`.
 * An **object type** is a list of properties in braces, each `name: type`,
   with a `,` or a `;` between them. Without a class, the value is a non-null
   object, as `JsValue::is_object` has it. Unlike in TypeScript, a primitive
@@ -117,7 +119,9 @@ global but an import of that module, as in
 `import { Shape } from './shapes.js'`, so the module has to export it. Where
 the generated JS is an ES module, an import that the module doesn't export is
 an error of loading the whole of it, which no test catches. What is imported
-is the first name of a path, so `globalThis.Shape` is no global there either.
+is the first name of a path, so `globalThis.Shape` is no global there either,
+and `default` is what the module exports by default, which no test of a block
+without a `module` can name.
 A type of such a block whose test names a global class is declared in an
 `extern` block of its own, without `module`; its constructor and static
 methods stay in the block of the module.

@@ -71,6 +71,10 @@ extern "C" {
     #[wasm_bindgen(is_type_of = Halted & { name: "Halted" })]
     pub type HaltedError;
 
+    // What the block's module exports by default.
+    #[wasm_bindgen(is_type_of = default.Circle & {} | default & { sides: 5 })]
+    pub type DefaultExport;
+
     // The class of a test is not the class of the type, which the other
     // attributes of a type still name.
     #[wasm_bindgen(
@@ -276,6 +280,11 @@ fn class() {
     assert!(has_type::<HaltedError>("halted"));
     assert!(!has_type::<HaltedError>("haltedOther"));
     assert!(!has_type::<HaltedError>("error"));
+
+    assert!(has_type::<DefaultExport>("circle"));
+    assert!(has_type::<DefaultExport>("pentagon"));
+    assert!(!has_type::<DefaultExport>("polygon"));
+    assert!(!has_type::<DefaultExport>("shape"));
 }
 
 #[wasm_bindgen_test]

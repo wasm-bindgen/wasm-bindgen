@@ -318,6 +318,15 @@ impl BindgenAttrs {
         Ok(thread_local)
     }
 
+    /// Where the `is_type_of` is, if there is one.
+    fn is_type_of_span(&self) -> Span {
+        let span = self.attrs.iter().find_map(|(_, attr)| match attr {
+            BindgenAttr::IsTypeOf(span, _) => Some(*span),
+            _ => None,
+        });
+        span.unwrap_or_else(Span::call_site)
+    }
+
     /// Like [`Self::js_name`], but rejects computed-key (`[Symbol.<ident>]`)
     /// values with a position-specific error message. Used by syntactic
     /// positions that don't make sense as a JS-side symbol property
@@ -803,7 +812,8 @@ fn parse_type_test_class(input: ParseStream, expected: &str) -> SynResult<Vec<St
                 "expected an identifier"
             },
         )?;
-        if path.is_empty() && is_non_value_js_keyword(&name) && name != "default" {
+        // What a module exports as `default` is imported under another name.
+        if path.is_empty() && is_js_reserved_word(&name) && name != "default" {
             let msg = format!("a class cannot start with the JS keyword `{name}`");
             return Err(syn::Error::new(span, msg));
         }
@@ -813,6 +823,32 @@ fn parse_type_test_class(input: ParseStream, expected: &str) -> SynResult<Vec<St
         }
     }
     Ok(path)
+}
+
+/// Whether JS reads `word` as no identifier in the strict code of a module,
+/// which `eval` and `arguments` are read as.
+fn is_js_reserved_word(word: &str) -> bool {
+    word == "await" || is_js_keyword(word) && !matches!(word, "eval" | "arguments")
+}
+
+/// The paths of the classes that a test names.
+fn type_test_classes(test: &ast::TypeTest) -> impl Iterator<Item = &[String]> {
+    test.alternatives
+        .iter()
+        .filter_map(|alternative| alternative.class.as_deref())
+}
+
+/// The error of a test that names a global class by a path that starts with
+/// `default`, which only what a module exports is imported as.
+fn check_type_test_globals(test: &ast::TypeTest, span: Span) -> Result<(), Diagnostic> {
+    if type_test_classes(test).any(|class| class[0] == "default") {
+        return Err(Diagnostic::span_error(
+            span,
+            "a class can start with `default`, the default export of a module, \
+             only in an `extern` block with a `module`",
+        ));
+    }
+    Ok(())
 }
 
 fn parse_type_test_property(input: ParseStream) -> SynResult<ast::TypeTestProperty> {
@@ -1776,6 +1812,9 @@ impl<'a>
             .map_or_else(|| self.ident.unraw().to_string(), |s| s.to_string());
         let typescript_type = attrs.typescript_type().map(|s| s.0.to_string());
         let is_type_of = attrs.is_type_of().cloned();
+        if let (Some(ast::IsTypeOf::Test(test)), None) = (&is_type_of, module) {
+            check_type_test_globals(test, attrs.is_type_of_span())?;
+        }
         let unraw_ident = self.ident.unraw();
         let cfg_attrs: String = crate::cfg_gate_attrs(&self.attrs)
             .iter()
@@ -4503,10 +4542,6 @@ mod tests {
                 ("{ a: any } | b::C", "expected `,`"),
                 ("{ a: any } | Foo.", "expected an identifier"),
                 (
-                    "{ a: any } | class",
-                    "a class cannot start with the JS keyword `class`",
-                ),
-                (
                     "{ a: any } | r#type",
                     "`r#type` is written `type` in a test, as it is in TypeScript",
                 ),
@@ -4534,8 +4569,6 @@ mod tests {
             "object",
             "undefined",
             "never",
-            "true",
-            "false",
         ] {
             let error = format!(
                 "`{word}` is a type in TypeScript, not a class; \
@@ -4555,6 +4588,120 @@ mod tests {
                 type_test_alternatives(class.parse().unwrap()),
                 Some(3),
                 "{class}"
+            );
+        }
+    }
+
+    /// The error of expanding an `extern` block, if it is one.
+    fn extern_block_error(
+        attr: proc_macro2::TokenStream,
+        item: proc_macro2::TokenStream,
+    ) -> Option<String> {
+        let error = crate::expand(attr, item).err()?;
+        Some(quote::quote! { #error }.to_string())
+    }
+
+    #[test]
+    fn is_type_of_class_is_an_identifier() {
+        // What JS reads a class from starts with an identifier, which no
+        // reserved word is, those of strict code and of a module included.
+        for word in [
+            "await",
+            "break",
+            "case",
+            "catch",
+            "class",
+            "const",
+            "continue",
+            "debugger",
+            "delete",
+            "do",
+            "else",
+            "enum",
+            "export",
+            "extends",
+            "false",
+            "finally",
+            "for",
+            "function",
+            "if",
+            "implements",
+            "import",
+            "in",
+            "instanceof",
+            "interface",
+            "let",
+            "new",
+            "null",
+            "package",
+            "private",
+            "protected",
+            "public",
+            "return",
+            "static",
+            "super",
+            "switch",
+            "this",
+            "throw",
+            "true",
+            "try",
+            "typeof",
+            "var",
+            "void",
+            "while",
+            "with",
+            "yield",
+        ] {
+            let error = format!("a class cannot start with the JS keyword `{word}`");
+            for value in [
+                format!("{word} & {{}}"),
+                format!("{word}.Foo & {{}}"),
+                format!("{word}.Foo & {{ a: 1 }}"),
+                format!("{{ a: any }} | {word}"),
+                format!("{{ a: any }} | {word}.Foo"),
+                format!("Foo | {word}.Foo"),
+            ] {
+                assert_type_tests(&[], &[(&value, &error)]);
+            }
+            // The rest of a path is the names of properties, which are any.
+            let class = format!("a.{word} & {{}} | globalThis.{word}.{word}");
+            assert_eq!(
+                type_test_alternatives(class.parse().unwrap()),
+                Some(2),
+                "{class}"
+            );
+        }
+        // `eval` and `arguments` are read as any identifier is.
+        for class in ["eval.Foo & {}", "arguments.Foo | Foo", "a.default.new & {}"] {
+            assert!(
+                type_test_alternatives(class.parse().unwrap()).is_some(),
+                "{class}"
+            );
+        }
+
+        // `default` is what a module exports and no global.
+        for class in ["default & {}", "default.Foo & { a: 1 }", "{} | default.Foo"] {
+            let class: proc_macro2::TokenStream = class.parse().unwrap();
+            let block = quote::quote! {
+                extern "C" {
+                    #[wasm_bindgen(is_type_of = #class)]
+                    type Foo;
+                }
+            };
+            for module in [
+                quote::quote! { module = "foo" },
+                quote::quote! { raw_module = "./foo.js" },
+                quote::quote! { inline_js = "export default class {}" },
+            ] {
+                assert_eq!(extern_block_error(module, block.clone()), None, "{class}");
+            }
+            let error = extern_block_error(quote::quote! {}, block).expect("an error");
+            assert!(
+                error.contains(
+                    "a class can start with `default`, the default export of a module, \
+                     only in an `extern` block with a `module`"
+                ),
+                "{class}: {error}"
             );
         }
     }

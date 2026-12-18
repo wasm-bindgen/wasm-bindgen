@@ -12,6 +12,13 @@ class Polygon {
   }
 }
 
+class Pentagon {
+  constructor() {
+    this.sides = 5;
+  }
+}
+Pentagon.Circle = Circle;
+
 class Halted extends Error {
   constructor(name) {
     super('halted');
@@ -77,6 +84,7 @@ const values = {
   circle: () => new Circle(),
   polygon: () => new Polygon(4),
   triangle: () => new Polygon(3),
+  pentagon: () => new Pentagon(),
 
   error: () => new Error('plain'),
   abort: () => Object.assign(new Error('aborted'), { name: 'AbortError' }),
@@ -102,6 +110,7 @@ exports.Shape = Shape;
 exports.Circle = Circle;
 exports.Halted = Halted;
 exports.shapes = { Polygon, nested: { Polygon } };
+exports.default = Pentagon;
 
 exports.type_test_value = name => values[name]();
 exports.type_test_reads = () => reads.splice(0);
