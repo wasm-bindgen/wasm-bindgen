@@ -47,6 +47,8 @@ const CRATES_TO_AVOID_PUBLISH: &[&str] = &[
     "private-dedupe-b",
     "is-type-of-inline",
     "is-type-of-local",
+    "is-type-of-member",
+    "is-type-of-variant",
     "wasm-bindgen-test-runner-fixture",
 ];
 

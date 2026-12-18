@@ -20,6 +20,14 @@ extern "C" {
 
     #[wasm_bindgen(is_type_of = self::string & {} | string<> | crate::string)]
     pub type AnyString;
+
+    // The type of a property is a class the same way, and a word of
+    // TypeScript where it is one alone.
+    #[wasm_bindgen(is_type_of = { a: Shape, b: Polygon<JsValue> | self::Polygon | string })]
+    pub type OfShapes;
+
+    #[wasm_bindgen(is_type_of = { a: string, b: self::string | crate::string | string<> })]
+    pub type OfStrings;
 }
 
 pub type Figure = Shape;
@@ -53,6 +61,25 @@ pub mod inner {
 
         #[wasm_bindgen(is_type_of = Tested | OfChecked & {})]
         pub type OfTested;
+
+        #[wasm_bindgen(
+            is_type_of = { a: Shape | super::Shape, b: super::Figure | Checked }
+                | { c: js_sys::Date | ::js_sys::Array<js_sys::JsString> | any[] }
+                | { d: Tested | OfTested }
+        )]
+        pub type OfAll;
+    }
+
+    // The test of a variant reads a path where the enum is written.
+    #[wasm_bindgen]
+    pub enum AnyOf {
+        #[wasm_bindgen(is_type_of = Shape & {} | { a: super::Shape })]
+        Inner(Shape),
+        #[wasm_bindgen(is_type_of = js_sys::Date | super::Figure & { sides: 4 })]
+        Dated(JsValue),
+        #[wasm_bindgen(is_type_of = { a: Checked | super::Polygon<JsValue> | crate::string } | Tested)]
+        Holds(JsValue),
+        Other(String),
     }
 }
 

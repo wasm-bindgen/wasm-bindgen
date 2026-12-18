@@ -51,6 +51,21 @@
   a property `f`: the function is written `is_type_of = f`.
   [#5532](https://github.com/wasm-bindgen/wasm-bindgen/pull/5532)
 
+* The type of a property in an `is_type_of` test that runs in JS may also be
+  `string`, `number`, `boolean` or `bigint` for what `typeof` tells, `any[]`
+  for `Array.isArray`, the Rust path of an imported type whose JS class the
+  property is an instance of, and a union of these and of literals, as in
+  `is_type_of = { role: "user", content: string | any[], sent: js_sys::Date }`.
+  [#5533](https://github.com/wasm-bindgen/wasm-bindgen/pull/5533)
+
+* `#[wasm_bindgen(is_type_of = ...)]` is also an attribute of a tuple variant
+  of a dynamic union, which is then read by that test in place of the test of
+  its type. It tells apart two types of a union whose own tests both pass, as
+  in `#[wasm_bindgen(is_type_of = { content: any[] })] Message(Message)` ahead
+  of `EasyMessage(EasyMessage)`. A class in it is the Rust path of an imported
+  type, as it is in the test of a type.
+  [#5533](https://github.com/wasm-bindgen/wasm-bindgen/pull/5533)
+
 * Added `aarch64-pc-windows-msvc` release artifacts.
   [#5439](https://github.com/wasm-bindgen/wasm-bindgen/pull/5439)
 

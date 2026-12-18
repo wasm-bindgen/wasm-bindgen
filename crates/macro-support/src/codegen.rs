@@ -2725,12 +2725,45 @@ impl ToTokens for ast::DynamicUnion {
             None
         };
 
+        // A variant with an `is_type_of` is read by that test alone: a value
+        // that passes it is the variant, by the unchecked cast that the last
+        // variant under `fallback` is read by, and no other value is. The
+        // test is a function `is_type_of` in a block of its own.
+        let variant_tests: Vec<_> = self
+            .variant_fields
+            .iter()
+            .zip(
+                self.variant_is_type_of
+                    .iter()
+                    .zip(&self.variant_is_type_of_shims),
+            )
+            .filter(|(fields, _)| !fields.is_empty())
+            .map(|(_, (is_type_of, shim))| match is_type_of {
+                Some(ast::IsTypeOf::Expr(is_type_of)) => Some(quote! {
+                    let is_type_of: fn(&#wasm_bindgen::JsValue) -> bool = #is_type_of;
+                }),
+                Some(ast::IsTypeOf::Test(test)) => Some(type_test_fn(test, shim, wasm_bindgen)),
+                None => None,
+            })
+            .collect();
+
         let fallback_from_arms: Vec<_> = fallback_variants
             .iter()
             .enumerate()
             .map(|(idx, (name, fields))| {
                 let ty = &fields[0];
-                if Some(idx) == last_fallback_idx {
+                if let Some(is_type_of) = &variant_tests[idx] {
+                    quote! {
+                        {
+                            #is_type_of
+                            if is_type_of(&js_value) {
+                                return #wasm_bindgen::__rt::core::result::Result::Ok(#enum_name::#name(
+                                    <#wasm_bindgen::JsValue as #wasm_bindgen::JsCast>::unchecked_into::<#ty>(js_value)
+                                ));
+                            }
+                        }
+                    }
+                } else if Some(idx) == last_fallback_idx {
                     quote! {
                         return #wasm_bindgen::__rt::core::result::Result::Ok(#enum_name::#name(
                             <#wasm_bindgen::JsValue as #wasm_bindgen::JsCast>::unchecked_into::<#ty>(js_value)
@@ -2754,7 +2787,20 @@ impl ToTokens for ast::DynamicUnion {
             .enumerate()
             .map(|(idx, (name, fields))| {
                 let ty = &fields[0];
-                if Some(idx) == last_fallback_idx {
+                if let Some(is_type_of) = &variant_tests[idx] {
+                    quote! {
+                        {
+                            #is_type_of
+                            if is_type_of(&value) {
+                                return #wasm_bindgen::__rt::core::result::Result::Ok(
+                                    #enum_name::#name(
+                                        <#wasm_bindgen::JsValue as #wasm_bindgen::JsCast>::unchecked_into::<#ty>(value)
+                                    )
+                                );
+                            }
+                        }
+                    }
+                } else if Some(idx) == last_fallback_idx {
                     quote! {
                         return #wasm_bindgen::__rt::core::result::Result::Ok(
                             #enum_name::#name(
@@ -2803,11 +2849,34 @@ impl ToTokens for ast::DynamicUnion {
         let type_count = type_variants.len() as u32;
         let item_origin = describe_item_origin(wasm_bindgen);
 
+        // Beside the enum, where the paths of the classes that the tests of
+        // its variants name are read as they are written.
+        let cfg_attrs = crate::cfg_gate_attrs(attrs);
+        let type_test_classes = self
+            .variant_is_type_of
+            .iter()
+            .zip(&self.variant_is_type_of_shims)
+            .filter_map(|(is_type_of, shim)| match is_type_of {
+                Some(ast::IsTypeOf::Test(test)) if test.classes().next().is_some() => {
+                    let classes = type_test_classes(test, shim, wasm_bindgen);
+                    Some(quote! {
+                        #(#cfg_attrs)*
+                        #[automatically_derived]
+                        const _: () = {
+                            #classes
+                        };
+                    })
+                }
+                _ => None,
+            });
+
         (quote! {
             #(#attrs)*
             #vis enum #enum_name {
                 #enum_def
             }
+
+            #(#type_test_classes)*
 
             #[automatically_derived]
             impl #wasm_bindgen::convert::IntoWasmAbi for #enum_name {

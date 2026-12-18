@@ -401,7 +401,7 @@ pub struct ImportType {
     pub generics: syn::Generics,
 }
 
-/// The `is_type_of` of an imported type
+/// The `is_type_of` of an imported type, or of a variant of a dynamic union
 #[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
 #[derive(Clone)]
 pub enum IsTypeOf {
@@ -447,11 +447,17 @@ impl Hash for TypeTestClass {
 }
 
 impl TypeTest {
-    /// The imported types that the test names for their classes
+    /// The imported types that the test names for their classes: that of
+    /// each alternative, and those in the types of its properties
     pub fn classes(&self) -> impl Iterator<Item = &TypeTestClass> {
-        self.alternatives
-            .iter()
-            .filter_map(|alternative| alternative.class.as_ref())
+        self.alternatives.iter().flat_map(|alternative| {
+            let members = alternative.properties.iter().flat_map(|p| &p.members);
+            let of_members = members.filter_map(|member| match member {
+                TypeTestMember::Class(class) => Some(class),
+                _ => None,
+            });
+            alternative.class.iter().chain(of_members)
+        })
     }
 }
 
@@ -474,6 +480,18 @@ pub enum TypeTestMember {
     Any,
     /// A literal, which the property is strictly equal to
     Literal(TypeTestValue),
+    /// `typeof` it is `"string"`
+    String,
+    /// `typeof` it is `"number"`
+    Number,
+    /// `typeof` it is `"boolean"`
+    Boolean,
+    /// `typeof` it is `"bigint"`
+    BigInt,
+    /// `any[]` or `unknown[]`: `Array.isArray` of it
+    Array,
+    /// An `instanceof` the JS class of an imported type
+    Class(TypeTestClass),
 }
 
 /// The literal of a [`TypeTestMember::Literal`]
@@ -536,6 +554,11 @@ pub struct DynamicUnion {
     pub variant_values: Vec<String>,
     /// The field types for each variant (empty for known string variants, one element for fallback variant)
     pub variant_fields: Vec<Vec<syn::Type>>,
+    /// The test each variant is read by in place of that of its type, if it
+    /// has one
+    pub variant_is_type_of: Vec<Option<IsTypeOf>>,
+    /// The name of the shim of each variant's is_type_of that is a test in JS
+    pub variant_is_type_of_shims: Vec<String>,
     /// The doc comments on this enum, if any
     pub comments: Vec<String>,
     /// Attributes to apply to the Rust enum

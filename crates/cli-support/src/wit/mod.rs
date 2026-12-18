@@ -2132,7 +2132,7 @@ impl<'a> Context<'a> {
                 Ok(AuxTypeTestProperty {
                     name: property.name.to_string(),
                     members: members
-                        .map(Self::type_test_member)
+                        .map(|member| self.type_test_member(member))
                         .collect::<Result<_, Error>>()?,
                 })
             })
@@ -2140,7 +2140,10 @@ impl<'a> Context<'a> {
         Ok(AuxTypeTestAlternative { class, properties })
     }
 
-    fn type_test_member(member: &decode::TypeTestMember<'_>) -> Result<AuxTypeTestMember, Error> {
+    fn type_test_member(
+        &self,
+        member: &decode::TypeTestMember<'_>,
+    ) -> Result<AuxTypeTestMember, Error> {
         Ok(match member {
             decode::TypeTestMember::Any => AuxTypeTestMember::Any,
             decode::TypeTestMember::Literal(value) => AuxTypeTestMember::Literal(match value {
@@ -2152,6 +2155,14 @@ impl<'a> Context<'a> {
                 decode::TypeTestValue::Bool(b) => AuxTypeTestValue::Bool(*b),
                 decode::TypeTestValue::Null => AuxTypeTestValue::Null,
             }),
+            decode::TypeTestMember::String => AuxTypeTestMember::TypeOf("string"),
+            decode::TypeTestMember::Number => AuxTypeTestMember::TypeOf("number"),
+            decode::TypeTestMember::Boolean => AuxTypeTestMember::TypeOf("boolean"),
+            decode::TypeTestMember::BigInt => AuxTypeTestMember::TypeOf("bigint"),
+            decode::TypeTestMember::Array => AuxTypeTestMember::Array,
+            decode::TypeTestMember::Class(class) => {
+                AuxTypeTestMember::Class(self.type_test_class(class)?)
+            }
         })
     }
 
@@ -2256,6 +2267,10 @@ impl<'a> Context<'a> {
 
     fn dynamic_union(&mut self, dynamic_union: &decode::DynamicUnion<'_>) -> Result<(), Error> {
         use crate::wit::AuxDynamicUnionVariant;
+
+        for test in dynamic_union.variant_tests.iter() {
+            self.type_test(test)?;
+        }
 
         let mut variants = Vec::new();
 

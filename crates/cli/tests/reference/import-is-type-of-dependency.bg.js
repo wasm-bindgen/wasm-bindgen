@@ -1,6 +1,17 @@
 import { Token } from './snippets/is-type-of-inline-00e3cd9dcf86d4af/inline0.js';
 import { Shape } from './snippets/is-type-of-local-b6c0e358806cbfd9/js/shapes.js';
+import { Label } from './snippets/is-type-of-member-23e32140876527b1/inline0.js';
+import { Frame } from './snippets/is-type-of-variant-c23390d6575480e4/js/frames.js';
 
+
+/**
+ * @param {Drawn} value
+ * @returns {boolean}
+ */
+export function read(value) {
+    const ret = wasm.read(value);
+    return ret !== 0;
+}
 
 /**
  * @param {any} value
@@ -17,6 +28,23 @@ export function __wbg_istypeof_AnyToken_27c236d04137b5da_cee6f1bc(arg0) {
     let result = false;
     try {
         result = arg0 instanceof Token;
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Drawn_Frame_bdb7d67e2a0fd6ad_cee6f1bc(arg0) {
+    let result = false;
+    try {
+        result = arg0 instanceof Frame;
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Labelled_a2e10c9dc8c61675_cee6f1bc(arg0) {
+    let result = false;
+    let property;
+    try {
+        result = typeof arg0 === 'object' && arg0 !== null && (property = arg0.label, property instanceof Label || typeof property === 'string');
     } catch (_) {}
     const ret = result;
     return ret;

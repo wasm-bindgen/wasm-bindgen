@@ -126,8 +126,8 @@ macro_rules! shared_api {
             is_type_of: Option<TypeTest<'a>>,
         }
 
-        // An `is_type_of` of an imported type that is a test in JS, which
-        // passes when any alternative does.
+        // An `is_type_of` that is a test in JS, of an imported type or of a
+        // variant of a dynamic union, which passes when any alternative does.
         struct TypeTest<'a> {
             shim: &'a str,
             // What follows a `_` after `shim` in the name of the shim of a
@@ -177,6 +177,16 @@ macro_rules! shared_api {
             Any,
             // `value.<name> === <literal>`
             Literal(TypeTestValue<'a>),
+            // `typeof value.<name>` is the name of the type.
+            String,
+            Number,
+            Boolean,
+            BigInt,
+            // `Array.isArray(value.<name>)`
+            Array,
+            // `value.<name> instanceof <class>`, the class named as that of
+            // an alternative is.
+            Class(ImportedClassExpr<'a>),
         }
 
         enum TypeTestValue<'a> {
@@ -206,6 +216,8 @@ macro_rules! shared_api {
             name: &'a str,
             variant_strings: Vec<&'a str>,
             variant_type_cnt: u32,
+            // The test of each variant that is read by one in JS of its own.
+            variant_tests: Vec<TypeTest<'a>>,
             comments: Vec<&'a str>,
             generate_typescript: bool,
             private: bool,

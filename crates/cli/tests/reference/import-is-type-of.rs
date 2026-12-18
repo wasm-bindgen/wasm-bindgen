@@ -51,6 +51,25 @@ extern "C" {
 
     #[wasm_bindgen(is_type_of = Property & { kind: "a" | "b" })]
     pub type PropertyKind;
+
+    // The type of value a property holds, among the other properties.
+    #[wasm_bindgen(is_type_of = { role: "user", content: any[], id, "content-type": string })]
+    pub type Message;
+
+    // Every type: the words, an array, and a path as the class of its type.
+    #[wasm_bindgen(
+        is_type_of = { a: string, b: number, c: boolean, d: bigint, e: any[], f: unknown[] }
+            | { g: js_sys::Date, h: Duration, i: AudioContext, j: js_sys::Array<JsValue> }
+    )]
+    pub type Kinds;
+
+    // A union of types and of literals, which the property is read the once
+    // for, under a name that no class of the test has.
+    #[wasm_bindgen(is_type_of = { content: string | any[], at: "now" | number | null | Duration })]
+    pub type Unions;
+
+    #[wasm_bindgen(is_type_of = { content: Property | string })]
+    pub type PropertyContent;
 }
 
 #[wasm_bindgen(raw_module = "./shapes.js")]
@@ -75,6 +94,11 @@ extern "C" {
     // A class of no module in a block with one, which exports a `Date`.
     #[wasm_bindgen(is_type_of = Canvas | js_sys::Date & { tagged: true })]
     pub type CanvasOrDate;
+
+    // A property whose type is a class of the block's module, or a global
+    // one.
+    #[wasm_bindgen(is_type_of = { outline: Figure, inner: Polygon | Canvas | js_sys::Date })]
+    pub type Outlined;
 }
 
 #[wasm_bindgen(inline_js = "export class Date {}")]
@@ -88,6 +112,9 @@ extern "C" {
     // Classes of a module and of an `inline_js` in a block with neither.
     #[wasm_bindgen(is_type_of = Figure & { sides: 3 } | self::InlineDate)]
     pub type Triangle;
+
+    #[wasm_bindgen(is_type_of = { outline: Figure | self::InlineDate })]
+    pub type Dated;
 }
 
 // One name, and one test, in two modules: two classes.
@@ -103,6 +130,22 @@ pub mod a {
     extern "C" {
         #[wasm_bindgen(is_type_of = Widget & {})]
         pub type AnyWidget;
+
+        #[wasm_bindgen(is_type_of = { part: Widget })]
+        pub type OfWidget;
+    }
+
+    // One enum, and one test of a variant, in two modules: two classes.
+    #[wasm_bindgen(js_name = "PartA")]
+    pub enum Part {
+        #[wasm_bindgen(is_type_of = Widget & {})]
+        Widget(Widget),
+        Other(JsValue),
+    }
+
+    #[wasm_bindgen(js_name = "read_part_a")]
+    pub fn read_part(value: Part) -> bool {
+        matches!(value, Part::Widget(_))
     }
 }
 
@@ -118,6 +161,22 @@ pub mod b {
     extern "C" {
         #[wasm_bindgen(is_type_of = Widget & {})]
         pub type AnyWidget;
+
+        #[wasm_bindgen(is_type_of = { part: Widget })]
+        pub type OfWidget;
+    }
+
+    // One enum, and one test of a variant, in two modules: two classes.
+    #[wasm_bindgen(js_name = "PartB")]
+    pub enum Part {
+        #[wasm_bindgen(is_type_of = Widget & {})]
+        Widget(Widget),
+        Other(JsValue),
+    }
+
+    #[wasm_bindgen(js_name = "read_part_b")]
+    pub fn read_part(value: Part) -> bool {
+        matches!(value, Part::Widget(_))
     }
 }
 
@@ -150,6 +209,29 @@ pub fn read(value: StoredUnion) -> bool {
     matches!(value, StoredUnion::StoredBody(_))
 }
 
+// A variant with a test of its own is read by it, in place of the test of
+// its type: one call into JS for each. A class it names is the path of an
+// imported type, read where the enum is written: here of a module, of an
+// `inline_js` and of another crate.
+#[wasm_bindgen]
+pub enum Sent {
+    #[wasm_bindgen(is_type_of = { role: "user" | "system", content: any[] })]
+    Message(Message),
+    #[wasm_bindgen(is_type_of = Figure & { sides: 4 } | { outline: Figure | a::Widget })]
+    Figure(Figure),
+    #[wasm_bindgen(is_type_of = js_sys::Date & {} | { at: js_sys::Date | InlineDate })]
+    Date(JsValue),
+    // A Rust function has no test in JS.
+    #[wasm_bindgen(is_type_of = JsValue::is_string)]
+    Text(JsValue),
+    Stored(StoredBody),
+}
+
+#[wasm_bindgen]
+pub fn read_sent(value: Sent) -> bool {
+    matches!(value, Sent::Message(_))
+}
+
 #[wasm_bindgen]
 pub fn test(value: &JsValue) -> u32 {
     value.has_type::<AbortError>() as u32
@@ -165,6 +247,14 @@ pub fn test(value: &JsValue) -> u32 {
         + value.has_type::<Triangle>() as u32
         + value.has_type::<a::AnyWidget>() as u32
         + value.has_type::<b::AnyWidget>() as u32
+        + value.has_type::<Message>() as u32
+        + value.has_type::<Kinds>() as u32
+        + value.has_type::<Unions>() as u32
+        + value.has_type::<PropertyContent>() as u32
+        + value.has_type::<Outlined>() as u32
+        + value.has_type::<Dated>() as u32
+        + value.has_type::<a::OfWidget>() as u32
+        + value.has_type::<b::OfWidget>() as u32
         + value.has_type::<Object>() as u32
         + value.has_type::<AnyObject>() as u32
         + value.has_type::<AnyFunction>() as u32

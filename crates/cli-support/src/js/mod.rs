@@ -4783,8 +4783,12 @@ if (require('worker_threads').isMainThread) {{
 
     /// The test in JS that what `read` evaluates to is of a member of the
     /// type of a property.
-    fn type_test_member(read: &str, member: &AuxTypeTestMember) -> String {
-        match member {
+    fn type_test_member(
+        &mut self,
+        read: &str,
+        member: &AuxTypeTestMember,
+    ) -> Result<String, Error> {
+        Ok(match member {
             AuxTypeTestMember::Any => "true".to_string(),
             AuxTypeTestMember::Literal(literal) => {
                 let literal = match literal {
@@ -4795,7 +4799,12 @@ if (require('worker_threads').isMainThread) {{
                 };
                 format!("{read} === {literal}")
             }
-        }
+            AuxTypeTestMember::TypeOf(type_) => format!("typeof {read} === '{type_}'"),
+            AuxTypeTestMember::Array => format!("Array.isArray({read})"),
+            AuxTypeTestMember::Class(class) => {
+                format!("{read} instanceof {}", self.import_name(class)?)
+            }
+        })
     }
 
     /// The names that a test holds its result and a property under, which no
@@ -4805,8 +4814,15 @@ if (require('worker_threads').isMainThread) {{
         alternatives: &[AuxTypeTestAlternative],
     ) -> Result<[String; 2], Error> {
         let mut classes = Vec::new();
-        for class in alternatives.iter().filter_map(|a| a.class.as_ref()) {
-            classes.push(self.import_name(class)?);
+        for alternative in alternatives {
+            let members = alternative.properties.iter().flat_map(|p| &p.members);
+            let of_members = members.filter_map(|member| match member {
+                AuxTypeTestMember::Class(class) => Some(class),
+                _ => None,
+            });
+            for class in alternative.class.iter().chain(of_members) {
+                classes.push(self.import_name(class)?);
+            }
         }
         Ok(["result", "property"].map(|name| {
             let mut local = name.to_string();
@@ -5469,9 +5485,16 @@ if (require('worker_threads').isMainThread) {{
         for import in self.aux.import_map.values() {
             let js = match import {
                 AuxImport::TypeTest(alternatives) => {
-                    for class in alternatives.iter().filter_map(|a| a.class.as_ref()) {
-                        if let JsImportName::Global { .. } = class.name {
-                            self.import_name(class)?;
+                    for alternative in alternatives {
+                        let members = alternative.properties.iter().flat_map(|p| &p.members);
+                        let classes = members.filter_map(|member| match member {
+                            AuxTypeTestMember::Class(class) => Some(class),
+                            _ => None,
+                        });
+                        for class in alternative.class.iter().chain(classes) {
+                            if let JsImportName::Global { .. } = class.name {
+                                self.import_name(class)?;
+                            }
                         }
                     }
                     continue;
@@ -6314,12 +6337,12 @@ if (require('worker_threads').isMainThread) {{
                                 write!(test, "{key} in {value}").unwrap();
                             }
                             [member] => {
-                                test.push_str(&Self::type_test_member(&read, member));
+                                test.push_str(&self.type_test_member(&read, member)?);
                             }
                             members => {
                                 let mut tests = Vec::new();
                                 for member in members {
-                                    tests.push(Self::type_test_member(&local, member));
+                                    tests.push(self.type_test_member(&local, member)?);
                                 }
                                 write!(test, "({local} = {read}, {})", tests.join(" || ")).unwrap();
                             }

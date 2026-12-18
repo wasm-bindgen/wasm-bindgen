@@ -176,6 +176,90 @@ extern "C" {
 
 #[wasm_bindgen]
 extern "C" {
+    #[wasm_bindgen(is_type_of = { a: object })]
+    type ObjectType;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: function })]
+    type FunctionType;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: string | symbol })]
+    type SymbolType;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: never })]
+    type NeverType;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: match })]
+    type KeywordType;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: string | Temporal.Instant })]
+    type JsPathType;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: b:: })]
+    type NoTypeSegment;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: string[] })]
+    type ArrayOfStrings;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: string | Foo[] })]
+    type ArrayOfClass;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: any[1] })]
+    type ArrayLength;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: readonly string[] })]
+    type ReadonlyArray;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: string & Foo })]
+    type TypeIntersection;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: unknown | string })]
+    type UnknownInUnion;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: string = "b" })]
+    type TypeAndLiteral;
+}
+
+#[wasm_bindgen]
+extern "C" {
     #[wasm_bindgen(is_type_of = { a?: "b" })]
     type Optional;
 }

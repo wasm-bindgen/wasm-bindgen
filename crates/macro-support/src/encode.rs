@@ -603,14 +603,18 @@ fn shared_type_test_alternative<'a>(
                 members: property
                     .members
                     .iter()
-                    .map(shared_type_test_member)
+                    .map(|member| shared_type_test_member(member, cfg, intern))
                     .collect(),
             })
             .collect(),
     }
 }
 
-fn shared_type_test_member(member: &ast::TypeTestMember) -> TypeTestMember<'_> {
+fn shared_type_test_member<'a>(
+    member: &'a ast::TypeTestMember,
+    cfg: &Option<TokenStream>,
+    intern: &'a Interner,
+) -> TypeTestMember<'a> {
     match member {
         ast::TypeTestMember::Any => TypeTestMember::Any,
         ast::TypeTestMember::Literal(value) => TypeTestMember::Literal(match value {
@@ -619,6 +623,12 @@ fn shared_type_test_member(member: &ast::TypeTestMember) -> TypeTestMember<'_> {
             ast::TypeTestValue::Bool(b) => TypeTestValue::Bool(*b),
             ast::TypeTestValue::Null => TypeTestValue::Null,
         }),
+        ast::TypeTestMember::String => TypeTestMember::String,
+        ast::TypeTestMember::Number => TypeTestMember::Number,
+        ast::TypeTestMember::Boolean => TypeTestMember::Boolean,
+        ast::TypeTestMember::BigInt => TypeTestMember::BigInt,
+        ast::TypeTestMember::Array => TypeTestMember::Array,
+        ast::TypeTestMember::Class(class) => TypeTestMember::Class(intern.class(class, cfg)),
     }
 }
 
@@ -638,7 +648,7 @@ fn shared_import_enum<'a>(i: &'a ast::StringEnum, _intern: &'a Interner) -> Stri
 
 fn shared_import_dynamic_union<'a>(
     i: &'a ast::DynamicUnion,
-    _intern: &'a Interner,
+    intern: &'a Interner,
 ) -> DynamicUnion<'a> {
     let mut variant_strings = Vec::new();
     let mut variant_type_cnt = 0;
@@ -658,6 +668,14 @@ fn shared_import_dynamic_union<'a>(
         fallback: i.fallback,
         variant_strings,
         variant_type_cnt,
+        variant_tests: i
+            .variant_is_type_of
+            .iter()
+            .zip(&i.variant_is_type_of_shims)
+            .filter_map(|(is_type_of, shim)| {
+                shared_type_test(is_type_of, shim, &i.rust_attrs, intern)
+            })
+            .collect(),
         comments: i.comments.iter().map(|s| &**s).collect(),
     }
 }
