@@ -472,8 +472,9 @@ impl Parse for BindgenAttr {
 
             (@parser $variant:ident(Span, ast::IsTypeOf)) => ({
                 input.parse::<Token![=]>()?;
-                // No array is a function, and a test is no list of properties.
-                if input.peek(syn::token::Bracket) {
+                // A test is no list of properties, which an array that is
+                // all of an alternative would be: no array is a function.
+                if is_type_test_list(input) {
                     return Err(error_at(
                         input,
                         "a test in JS is written as a type, such as `{ name: any }`",
@@ -635,6 +636,24 @@ fn is_type_test(input: ParseStream) -> bool {
         }
     }
     property || (input.is_empty() || input.peek(Token![,])) && (object || alternatives > 1)
+}
+
+/// Whether the value of an `is_type_of` starts with brackets that are the
+/// whole of an alternative, which is no Rust function and no test either.
+fn is_type_test_list(input: ParseStream) -> bool {
+    let input = input.fork();
+    let skip = |input: ParseStream| {
+        let content;
+        syn::bracketed!(content in input);
+        content.parse::<TokenStream>()
+    };
+    if skip(&input).is_err() {
+        return false;
+    }
+    input.is_empty()
+        || input.peek(Token![,])
+        || input.peek(Token![|]) && !input.peek(Token![||]) && !input.peek(Token![|=])
+        || input.peek(Token![&]) && !input.peek(Token![&&]) && !input.peek(Token![&=])
 }
 
 /// Skips the braces of an object type, which hold nothing or start with the
@@ -4441,6 +4460,11 @@ mod tests {
             quote! { CHECKS[0] },
             quote! { checks::CHECKS[0] },
             quote! { checks()[0] },
+            // An array is one too, where it is not all of an alternative.
+            quote! { [JsValue::is_object, JsValue::is_string][0] },
+            quote! { [check][0] },
+            quote! { [check; 1][0] },
+            quote! { [a, b].into_iter().next().unwrap() },
             quote! { a::b | c },
             quote! { a || b },
             quote! { a & b },
@@ -4551,7 +4575,19 @@ mod tests {
                     "a test in JS is written as a type, such as `{ name: any }`",
                 ),
                 (
+                    "[]",
+                    "a test in JS is written as a type, such as `{ name: any }`",
+                ),
+                (
                     "[a = 1] | Foo",
+                    "a test in JS is written as a type, such as `{ name: any }`",
+                ),
+                (
+                    "[a] & { b: any }",
+                    "a test in JS is written as a type, such as `{ name: any }`",
+                ),
+                (
+                    "[a], final",
                     "a test in JS is written as a type, such as `{ name: any }`",
                 ),
             ],
