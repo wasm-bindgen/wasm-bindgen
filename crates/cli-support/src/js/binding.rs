@@ -3837,8 +3837,6 @@ fn instruction(
     Ok(())
 }
 
-/// The helper reading borrowed vector data of `kind`; for externref kinds, the
-/// version that doesn't take ownership of the handles.
 /// Translates the glue decoding one encoded element from `words`, giving
 /// what it did and the element's value.
 fn encoded_element(
@@ -3868,6 +3866,8 @@ fn encoded_element(
     Ok((js.exit_scope(scope)?, value))
 }
 
+/// The helper reading borrowed vector data of `kind`; for externref kinds, the
+/// version that doesn't take ownership of the handles.
 fn view_from_wasm(js: &mut JsBuilder, kind: &VectorKind, mem: walrus::MemoryId) -> MemView {
     match kind {
         VectorKind::Externref | VectorKind::NamedExternref(_) => {
