@@ -71,6 +71,14 @@ extern "C" {
     #[wasm_bindgen(is_type_of = FourSided | Round)]
     pub type ShapeOrRound;
 
+    // A type of the name that the macro gives the type of what it describes
+    // a program with.
+    #[wasm_bindgen(js_name = Shape)]
+    pub type _Section;
+
+    #[wasm_bindgen(is_type_of = _Section & {})]
+    pub type AnySection;
+
     #[cfg(any())]
     pub type NotCompiled;
 
@@ -429,6 +437,8 @@ fn class() {
     assert!(has_type::<ShapeOrRound>("shape"));
     assert!(has_type::<ShapeOrRound>("circle"));
     assert!(!has_type::<ShapeOrRound>("squareLike"));
+    assert!(has_type::<AnySection>("shape"));
+    assert!(!has_type::<AnySection>("circle"));
     assert!(has_type::<Compiled>("square"));
     assert!(!has_type::<Compiled>("shape"));
 

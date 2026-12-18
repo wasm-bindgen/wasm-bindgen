@@ -247,15 +247,19 @@ impl TryToTokens for ast::Program {
 
                 const _CHUNK_LEN: usize = 0 #(+ #chunk_lens)*;
 
-                #[repr(C)]
-                struct _Section([u8; #prefix_len], [u8; 4], #(#field_types,)*);
+                // In a block of its own, which no path of a chunk is read
+                // in: a class of a test may be a type named `_Section`.
+                const _: () = {
+                    #[repr(C)]
+                    struct _Section([u8; #prefix_len], [u8; 4], #(#field_types,)*);
 
-                #[link_section = "__wasm_bindgen_unstable"]
-                static _GENERATED: _Section = _Section(
-                    *#prefix_json_bytes,
-                    (_CHUNK_LEN as u32).to_le_bytes(),
-                    #(#field_values,)*
-                );
+                    #[link_section = "__wasm_bindgen_unstable"]
+                    static _GENERATED: _Section = _Section(
+                        *#prefix_json_bytes,
+                        (_CHUNK_LEN as u32).to_le_bytes(),
+                        #(#field_values,)*
+                    );
+                };
             };
         })
         .to_tokens(tokens);
