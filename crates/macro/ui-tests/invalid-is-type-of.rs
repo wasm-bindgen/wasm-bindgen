@@ -8,20 +8,20 @@ extern "C" {
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(is_type_of = Foo. & { a: any })]
-    type NoPathSegment;
+    #[wasm_bindgen(is_type_of = Temporal.Duration & { sign: 1 })]
+    type JsPath;
 }
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(is_type_of = class & { a: any })]
+    #[wasm_bindgen(is_type_of = fn & { a: any })]
     type KeywordClass;
 }
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(is_type_of = { a: any } | b::C)]
-    type RustPath;
+    #[wasm_bindgen(is_type_of = { a: any } | true)]
+    type LiteralClass;
 }
 
 #[wasm_bindgen]
@@ -62,14 +62,14 @@ extern "C" {
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(is_type_of = { a: any, 1: any })]
-    type NoName;
+    #[wasm_bindgen(is_type_of = { 1: any })]
+    type LiteralName;
 }
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(is_type_of = { a: any, b })]
-    type NoType;
+    #[wasm_bindgen(is_type_of = { a: any, 1: any })]
+    type NoName;
 }
 
 #[wasm_bindgen]
@@ -106,6 +106,12 @@ extern "C" {
 extern "C" {
     #[wasm_bindgen(is_type_of = { a: 1u8 })]
     type Suffix;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: 1n })]
+    type BigInt;
 }
 
 #[wasm_bindgen]
@@ -194,26 +200,20 @@ extern "C" {
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(is_type_of = { a: class })]
+    #[wasm_bindgen(is_type_of = { a: match })]
     type KeywordType;
 }
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(is_type_of = { a: b::C })]
-    type RustPathType;
+    #[wasm_bindgen(is_type_of = { a: string | Temporal.Instant })]
+    type JsPathType;
 }
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(is_type_of = { a: b. })]
+    #[wasm_bindgen(is_type_of = { a: b:: })]
     type NoTypeSegment;
-}
-
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(is_type_of = { a: r#string })]
-    type RawType;
 }
 
 #[wasm_bindgen]
@@ -232,12 +232,6 @@ extern "C" {
 extern "C" {
     #[wasm_bindgen(is_type_of = { a: any[1] })]
     type ArrayLength;
-}
-
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(is_type_of = { a: Array<string> })]
-    type TypeArguments;
 }
 
 #[wasm_bindgen]

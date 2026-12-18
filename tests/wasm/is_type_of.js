@@ -14,12 +14,49 @@ class Polygon {
   }
 }
 
+class Pentagon {
+  constructor() {
+    this.sides = 5;
+  }
+}
+Pentagon.Circle = Circle;
+
 class Halted extends Error {
   constructor(name) {
     super('halted');
     this.name = name;
   }
 }
+
+globalThis.property = class {
+  constructor(kind) {
+    this.kind = kind;
+  }
+};
+
+globalThis.result = class {
+  constructor(kind) {
+    this.kind = kind;
+  }
+};
+
+globalThis.webkitTypeTestPrefixed = class {
+  constructor(kind) {
+    this.kind = kind;
+  }
+};
+
+// A class of this module under the name of a global, which a test that
+// names the global must not take for it.
+const GlobalDate = globalThis.Date;
+class Date {
+  constructor() {
+    this.tagged = true;
+  }
+}
+
+class WidgetA {}
+class WidgetB {}
 
 // The properties that a test has read of a value made by `ordered`.
 let reads = [];
@@ -46,6 +83,7 @@ const values = {
   function: () => Object.assign(() => {}, { kind: 'ok', body: 1, bodyUsed: 1 }),
   empty: () => ({}),
   array: () => [],
+  arrayLike: () => Object.setPrototypeOf([], null),
 
   stored: () => ({ key: 'a' }),
   storedBody: () => ({ key: 'b', body: 'text', bodyUsed: false }),
@@ -80,12 +118,30 @@ const values = {
   circle: () => new Circle(),
   polygon: () => new Polygon(4),
   triangle: () => new Polygon(3),
+  pentagon: () => new Pentagon(),
+  polygonFive: () => new Polygon(5),
+
+  date: () => new GlobalDate(0),
+  taggedDate: () => Object.assign(new GlobalDate(0), { tagged: true }),
+  moduleDate: () => new Date(),
+  widgetA: () => new WidgetA(),
+  widgetB: () => new WidgetB(),
+
+  shorthand: () => ({ 'last-error': undefined, kind: 'fail', type: 0 }),
+  shorthandKind: () => ({ 'last-error': undefined, kind: 'fatal', type: 0 }),
+  shorthandType: () => ({ 'last-error': undefined, kind: 'fail' }),
 
   error: () => new Error('plain'),
   abort: () => Object.assign(new Error('aborted'), { name: 'AbortError' }),
   abortLike: () => ({ name: 'AbortError' }),
   halted: () => new Halted('Halted'),
   haltedOther: () => new Halted('Other'),
+  propertyOk: () => new globalThis.property('ok'),
+  propertyDone: () => new globalThis.property('done'),
+  resultOk: () => new globalThis.result('ok'),
+  resultDone: () => new globalThis.result('done'),
+  prefixedOk: () => new globalThis.webkitTypeTestPrefixed('ok'),
+  prefixedDone: () => new globalThis.webkitTypeTestPrefixed('done'),
 
   contentString: () => ({ content: 'hi' }),
   contentNumber: () => ({ content: 1 }),
@@ -94,9 +150,18 @@ const values = {
   contentOtherString: () => ({ content: 'ho' }),
   contentBigInt: () => ({ content: 1n }),
   contentArray: () => ({ content: [] }),
+  contentNoPrototypeArray: () => ({ content: Object.setPrototypeOf([], null) }),
   contentShape: () => ({ content: new Shape(3) }),
   contentPolygon: () => ({ content: new Polygon(3) }),
-  contentDate: () => ({ content: new Date(0) }),
+  contentCircle: () => ({ content: new Circle() }),
+  contentPentagon: () => ({ content: new Pentagon() }),
+  contentProperty: () => ({ content: new globalThis.property('ok') }),
+  contentResult: () => ({ content: new globalThis.result('ok') }),
+  contentPrefixed: () => ({ content: new globalThis.webkitTypeTestPrefixed('ok') }),
+  contentDate: () => ({ content: new GlobalDate(0) }),
+  contentModuleDate: () => ({ content: new Date() }),
+  contentWidgetA: () => ({ content: new WidgetA() }),
+  contentWidgetB: () => ({ content: new WidgetB() }),
   contentNull: () => ({ content: null }),
   contentUndefined: () => ({ content: undefined }),
   contentObject: () => ({ content: {} }),
@@ -116,6 +181,11 @@ const values = {
   mixedUserId: () => ({ role: 'user', content: [], 'content-type': 'text', type: new Circle() }),
   mixedUserContentType: () => ({ role: 'user', content: [], id: 1, 'content-type': 1, type: new Circle() }),
   mixedUserType: () => ({ role: 'user', content: [], id: 1, 'content-type': 'text', type: new Shape(1) }),
+
+  bodyArray: () => ({ body: 'text', content: [], bodyUsed: false }),
+  bodyDate: () => ({ body: 'text', content: new GlobalDate(0), bodyUsed: false }),
+  bodyString: () => ({ body: 'text', content: 'hi', bodyUsed: false }),
+  bodyUnused: () => ({ body: 'text', content: [] }),
 
   messageUser: () => ({ role: 'user', content: [] }),
   messageSystem: () => ({ role: 'system', content: ['text'] }),
@@ -150,8 +220,13 @@ exports.Shape = Shape;
 exports.Circle = Circle;
 exports.Halted = Halted;
 exports.shapes = { Polygon, nested: { Polygon } };
+exports.default = Pentagon;
+exports.Date = Date;
+exports.WidgetA = WidgetA;
+exports.WidgetB = WidgetB;
 
 exports.type_test_value = name => values[name]();
+exports.type_test_content = content => ({ content });
 exports.type_test_reads = () => reads.splice(0);
 exports.type_test_send_item = name => values[name]();
 exports.type_test_send_item_option = name => values[name]();
@@ -162,6 +237,7 @@ exports.type_test_send_item_option_export = name => wasm.type_test_send_item_opt
 exports.type_test_send_items = names => names.map(name => values[name]());
 exports.type_test_send_items_export = names => wasm.type_test_send_item_variants(names.map(name => values[name]()));
 exports.type_test_tested = name => values[name]();
+exports.type_test_classed = value => value;
 exports.type_test_stored = name => values[name]();
 exports.type_test_outcome = name => values[name]();
 exports.type_test_figure = name => values[name]();

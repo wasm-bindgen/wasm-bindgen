@@ -24,6 +24,8 @@ pub enum Union {
     #[wasm_bindgen(nonsense, is_type_of = { c: string }, js_name = "c")]
     #[wasm_bindgen(not = an, attribute(at, all))]
     C(JsValue),
+    // A `cfg_attr` of anything else is left as it is.
+    #[cfg_attr(all(), doc = "A number.", cfg_attr(all(), allow(dead_code)))]
     D(f64),
 }
 

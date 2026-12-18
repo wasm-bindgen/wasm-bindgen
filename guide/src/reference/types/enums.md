@@ -216,7 +216,7 @@ extern "C" {
     pub type Circle;
 
     // An object that has a `sides` property.
-    #[wasm_bindgen(is_type_of = { sides: any })]
+    #[wasm_bindgen(is_type_of = { sides })]
     pub type Polygon;
 }
 
@@ -237,6 +237,14 @@ the test of its type:
 
 ```rust
 #[wasm_bindgen]
+extern "C" {
+    pub type Message;
+
+    #[wasm_bindgen(is_type_of = { role: "user" | "system" })]
+    pub type EasyMessage;
+}
+
+#[wasm_bindgen]
 pub enum SendItem {
     // A message whose `content` is an array.
     #[wasm_bindgen(is_type_of = { role: "user" | "system", content: any[] })]
@@ -249,7 +257,9 @@ pub enum SendItem {
 A value that passes the test is cast to the payload type unchecked, so the
 payload is a type that implements `JsCast`, such as an imported type or
 `JsValue`. Variants are still tried in source order, and a variant without
-the attribute is tested as described above.
+the attribute is tested as described above. A class in the test is the Rust
+path of an imported type, as it is in the test of a type, read where the enum
+is written: `#[wasm_bindgen(is_type_of = Shape & { sides: 4 })]`.
 
 ### Fallback variant
 

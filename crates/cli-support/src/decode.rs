@@ -40,6 +40,10 @@ impl<'src> Decode<'src> for LitOrExpr<'src> {
     }
 }
 
+/// What the macro has rustc put in place of the path of an imported type:
+/// the class that the declaration of the type encoded.
+pub type ImportedClassExpr<'src> = ImportedClass<'src>;
+
 impl<'src> Decode<'src> for bool {
     fn decode(data: &mut &'src [u8]) -> Self {
         get(data) != 0
