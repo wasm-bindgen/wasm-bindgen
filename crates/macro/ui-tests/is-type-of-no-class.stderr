@@ -1,0 +1,11 @@
+error[E0080]: evaluation of constant value failed
+  --> ui-tests/is-type-of-no-class.rs:11:33
+   |
+11 |     #[wasm_bindgen(is_type_of = Circle & { radius: any })]
+   |                                 ^^^^^^ evaluation panicked: `Circle` has no JS class for an `is_type_of` to test: its own `is_type_of` is a test in JS
+
+error[E0080]: evaluation of constant value failed
+  --> ui-tests/is-type-of-no-class.rs:14:44
+   |
+14 |     #[wasm_bindgen(is_type_of = Imported | self::Circle)]
+   |                                            ^^^^ evaluation panicked: `self::Circle` has no JS class for an `is_type_of` to test: its own `is_type_of` is a test in JS

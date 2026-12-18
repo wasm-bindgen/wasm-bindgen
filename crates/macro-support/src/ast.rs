@@ -375,6 +375,13 @@ pub struct ImportType {
     pub is_type_of: Option<IsTypeOf>,
     /// The name of the shim of an is_type_of that is a test in JS
     pub is_type_of_shim: String,
+    /// The import that the JS class of the type is, as the schema encodes an
+    /// `ImportedClass`, for the tests that name the type. Empty where the
+    /// type has no class: its own is_type_of is a test in JS.
+    pub class: Vec<u8>,
+    /// Whether the class is of a local file or of an `inline_js`, which the
+    /// program of this declaration holds
+    pub class_in_snippet: bool,
     /// The list of classes this extends, if any
     pub extends: Vec<syn::Path>,
     /// A custom prefix to add and attempt to fall back to, if the type isn't found
@@ -417,11 +424,36 @@ pub struct TypeTest {
 #[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
 #[derive(Clone, Hash)]
 pub struct TypeTestAlternative {
-    /// The path of the JS class a value is an `instanceof`. With none, a
-    /// value is any non-null object.
-    pub class: Option<Vec<String>>,
+    /// The imported type whose JS class a value is an `instanceof`. With
+    /// none, a value is any non-null object.
+    pub class: Option<TypeTestClass>,
     /// The properties a value has, each tested in order
     pub properties: Vec<TypeTestProperty>,
+}
+
+/// The Rust path of an imported type that a [`TypeTest`] names for its JS
+/// class
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone)]
+pub struct TypeTestClass(pub syn::Path);
+
+impl Hash for TypeTestClass {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        // What is written, which is one type only where it is written: the
+        // shim of a test that names a class is told apart by that as well.
+        quote::ToTokens::to_token_stream(&self.0)
+            .to_string()
+            .hash(state)
+    }
+}
+
+impl TypeTest {
+    /// The imported types that the test names for their classes
+    pub fn classes(&self) -> impl Iterator<Item = &TypeTestClass> {
+        self.alternatives
+            .iter()
+            .filter_map(|alternative| alternative.class.as_ref())
+    }
 }
 
 /// A property tested by a [`TypeTestAlternative`]

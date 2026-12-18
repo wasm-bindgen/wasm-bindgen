@@ -13,6 +13,8 @@ use crate::Diagnostic;
 pub enum EncodeChunk {
     EncodedBuf(Vec<u8>),
     StrExpr(syn::Expr),
+    /// A `&[u8]` that is already encoded, which has no length before it
+    EncodedExpr(syn::Expr),
     // TODO: support more expr type;
 }
 
@@ -23,7 +25,7 @@ pub struct EncodeResult {
 
 pub fn encode(program: &ast::Program) -> Result<EncodeResult, Diagnostic> {
     let mut e = Encoder::new();
-    let i = Interner::new();
+    let i = Interner::new(&program.wasm_bindgen);
     shared_program(program, &i)?.encode(&mut e);
     let custom_section = e.finish();
     let included_files = i
@@ -39,9 +41,77 @@ pub fn encode(program: &ast::Program) -> Result<EncodeResult, Diagnostic> {
     })
 }
 
+/// The import that the JS class of an imported type is, as the tests that
+/// name the type hold it, and whether the JS of the class is in the program
+/// of the declaration of the type.
+pub(crate) fn imported_class(
+    program: &ast::Program,
+    module: &Option<ast::ImportModule>,
+    js_namespace: Option<&[String]>,
+    name: &str,
+    vendor_prefixes: &[Ident],
+) -> (Vec<u8>, bool) {
+    let crate_ = crate::hash::unique_crate_identifier();
+    let identifier;
+    let module = match module {
+        // A local file, named as `Interner::resolve_import_module` names it.
+        Some(ast::ImportModule::Named(path, _)) if path.starts_with('/') => {
+            identifier = format!("{crate_}{path}");
+            Some(ImportedClassModule::Named(&identifier))
+        }
+        Some(ast::ImportModule::Named(module, _) | ast::ImportModule::RawNamed(module, _)) => {
+            Some(ImportedClassModule::RawNamed(module))
+        }
+        Some(ast::ImportModule::Inline(idx)) => {
+            identifier =
+                wasm_bindgen_shared::inline_js_identifier(&crate_, &program.inline_js[*idx]);
+            Some(ImportedClassModule::Inline(&identifier))
+        }
+        None => None,
+    };
+    let in_snippet = matches!(
+        module,
+        Some(ImportedClassModule::Named(_) | ImportedClassModule::Inline(_))
+    );
+    let vendor_prefixes: Vec<_> = vendor_prefixes.iter().map(|x| x.to_string()).collect();
+    let class = ImportedClass {
+        module,
+        js_namespace: js_namespace.map(|ns| ns.iter().map(|s| &**s).collect()),
+        name,
+        vendor_prefixes: vendor_prefixes.iter().map(|s| &**s).collect(),
+    };
+    let mut e = Encoder::new();
+    class.encode(&mut e);
+    match e.finish().as_slice() {
+        [EncodeChunk::EncodedBuf(buf)] => (buf.clone(), in_snippet),
+        _ => unreachable!("a class holds no expression"),
+    }
+}
+
+/// Where a test is written, as far as the macro can have rustc tell it: what
+/// the name of the shim of a test that names a class ends with.
+pub(crate) fn type_test_site() -> syn::Expr {
+    syn::parse_quote!(concat!(module_path!(), "_", line!(), "_", column!()))
+}
+
+/// The `ImportedClass::CLASS` of the imported type at a path, with the span
+/// of the path, so that what is no imported type is an error there.
+pub(crate) fn imported_class_expr(
+    class: &ast::TypeTestClass,
+    wasm_bindgen: &syn::Path,
+) -> syn::Expr {
+    let path = &class.0;
+    let span = syn::spanned::Spanned::span(path);
+    syn::parse_quote_spanned! {span=>
+        <#path as #wasm_bindgen::__rt::ImportedClass>::CLASS
+    }
+}
+
 struct Interner {
     bump: bumpalo::Bump,
+    wasm_bindgen: syn::Path,
     module_path: syn::Expr,
+    type_test_site: syn::Expr,
     files: RefCell<HashMap<String, LocalFile>>,
     root: PathBuf,
     has_package_json: Cell<bool>,
@@ -55,17 +125,26 @@ struct LocalFile {
 }
 
 impl Interner {
-    fn new() -> Interner {
+    fn new(wasm_bindgen: &syn::Path) -> Interner {
         let root = env::var_os("CARGO_MANIFEST_DIR")
             .expect("should have CARGO_MANIFEST_DIR env var")
             .into();
         Interner {
             bump: bumpalo::Bump::new(),
+            wasm_bindgen: wasm_bindgen.clone(),
             module_path: syn::parse_quote!(module_path!()),
+            type_test_site: type_test_site(),
             files: RefCell::new(HashMap::new()),
             root,
             has_package_json: Cell::new(false),
         }
+    }
+
+    /// The class of the imported type at a path, which rustc finds through
+    /// the type.
+    fn class(&self, class: &ast::TypeTestClass) -> ImportedClassExpr<'_> {
+        let expr = imported_class_expr(class, &self.wasm_bindgen);
+        ImportedClassExpr(self.bump.alloc(expr))
     }
 
     fn intern(&self, s: &Ident) -> &str {
@@ -421,26 +500,39 @@ fn shared_import_type<'a>(i: &'a ast::ImportType, intern: &'a Interner) -> Impor
         name: &i.js_name,
         instanceof_shim: &i.instanceof_shim,
         vendor_prefixes: i.vendor_prefixes.iter().map(|x| intern.intern(x)).collect(),
-        is_type_of: match &i.is_type_of {
-            Some(ast::IsTypeOf::Test(test)) => Some(TypeTest {
-                shim: &i.is_type_of_shim,
-                alternatives: test
-                    .alternatives
-                    .iter()
-                    .map(shared_type_test_alternative)
-                    .collect(),
-            }),
-            Some(ast::IsTypeOf::Expr(_)) | None => None,
-        },
+        is_type_of: shared_type_test(&i.is_type_of, &i.is_type_of_shim, intern),
     }
 }
 
-fn shared_type_test_alternative(i: &ast::TypeTestAlternative) -> TypeTestAlternative<'_> {
+/// The test in JS that an `is_type_of` is, if it is one.
+fn shared_type_test<'a>(
+    is_type_of: &'a Option<ast::IsTypeOf>,
+    shim: &'a str,
+    intern: &'a Interner,
+) -> Option<TypeTest<'a>> {
+    match is_type_of {
+        Some(ast::IsTypeOf::Test(test)) => Some(TypeTest {
+            shim,
+            site: match test.classes().next() {
+                Some(_) => LitOrExpr::Expr(&intern.type_test_site),
+                None => LitOrExpr::Lit(""),
+            },
+            alternatives: test
+                .alternatives
+                .iter()
+                .map(|alternative| shared_type_test_alternative(alternative, intern))
+                .collect(),
+        }),
+        Some(ast::IsTypeOf::Expr(_)) | None => None,
+    }
+}
+
+fn shared_type_test_alternative<'a>(
+    i: &'a ast::TypeTestAlternative,
+    intern: &'a Interner,
+) -> TypeTestAlternative<'a> {
     TypeTestAlternative {
-        class: i
-            .class
-            .as_ref()
-            .map(|path| path.iter().map(|s| &**s).collect()),
+        class: i.class.as_ref().map(|class| intern.class(class)),
         properties: i
             .properties
             .iter()
@@ -559,6 +651,16 @@ struct Encoder {
 enum LitOrExpr<'a> {
     Expr(&'a syn::Expr),
     Lit(&'a str),
+}
+
+/// The `ImportedClass` that the declaration of an imported type encoded, as
+/// the expression that it is the value of
+struct ImportedClassExpr<'a>(&'a syn::Expr);
+
+impl Encode for ImportedClassExpr<'_> {
+    fn encode(&self, dst: &mut Encoder) {
+        dst.dst.push(EncodeChunk::EncodedExpr(self.0.clone()));
+    }
 }
 
 impl Encode for LitOrExpr<'_> {

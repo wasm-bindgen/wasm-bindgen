@@ -130,14 +130,39 @@ macro_rules! shared_api {
         // passes when any alternative does.
         struct TypeTest<'a> {
             shim: &'a str,
+            // What follows a `_` after `shim` in the name of the shim of a
+            // test that names a class: where the test is written, which a
+            // path is read from and only rustc knows. Empty for a test that
+            // names none.
+            site: LitOrExpr<'a>,
             alternatives: Vec<TypeTestAlternative<'a>>,
         }
 
         // `value instanceof <class>` where a class is given and "a non-null
         // object" otherwise, then every property in order.
         struct TypeTestAlternative<'a> {
-            class: Option<Vec<&'a str>>,
+            // The class of the imported type that the test names by its Rust
+            // path: the `ImportedClass` that the declaration of the type
+            // encoded, which rustc puts here in place of the path.
+            class: Option<ImportedClassExpr<'a>>,
             properties: Vec<TypeTestProperty<'a>>,
+        }
+
+        // The JS class of an imported type, as the declaration of the type
+        // imports it.
+        struct ImportedClass<'a> {
+            module: Option<ImportedClassModule<'a>>,
+            js_namespace: Option<Vec<&'a str>>,
+            name: &'a str,
+            vendor_prefixes: Vec<&'a str>,
+        }
+
+        // An `ImportModule` that is the same in every program: an `inline_js`
+        // is not its index in its own program but its `inline_js_identifier`.
+        enum ImportedClassModule<'a> {
+            Named(&'a str),
+            RawNamed(&'a str),
+            Inline(&'a str),
         }
 
         // What an alternative tests of one property of a value: that it is
@@ -323,6 +348,23 @@ pub const fn module_path_hash(module_path: &str) -> u32 {
         i += 1;
     }
     hash
+}
+
+/// What the name of an export starts with that the macro makes for a test
+/// that names a class, and that the CLI removes: it keeps what declares the
+/// class linked, where the JS of the class is.
+pub const KEEP_EXPORT_PREFIX: &str = "__wbindgen_keep_";
+
+/// What an `inline_js` snippet of a crate is named by where its index in its
+/// program is not known: its crate and an FNV-1a hash of its text. The macro
+/// and the CLI must both use this one function.
+pub fn inline_js_identifier(unique_crate_identifier: &str, snippet: &str) -> String {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for byte in snippet.bytes() {
+        hash ^= byte as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    alloc::format!("{unique_crate_identifier}/{hash:016x}")
 }
 
 /// Extract the crate name from a `unique_crate_identifier`, which is encoded

@@ -8,32 +8,20 @@ extern "C" {
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(is_type_of = Foo. & { a: any })]
-    type NoPathSegment;
+    #[wasm_bindgen(is_type_of = Temporal.Duration & { sign: 1 })]
+    type JsPath;
 }
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(is_type_of = class & { a: any })]
+    #[wasm_bindgen(is_type_of = fn & { a: any })]
     type KeywordClass;
 }
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(is_type_of = super.Foo & {})]
-    type ReservedWordClass;
-}
-
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(is_type_of = { a: any } | default.Foo)]
-    type GlobalDefault;
-}
-
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(is_type_of = { a: any } | b::C)]
-    type RustPath;
+    #[wasm_bindgen(is_type_of = { a: any } | true)]
+    type LiteralClass;
 }
 
 #[wasm_bindgen]

@@ -1,4 +1,7 @@
-import { shapes, Shape } from './shapes.js';
+import { Widget } from './a.js';
+import { Widget as Widget2 } from './b.js';
+import { shapes, default as _default, Shape } from './shapes.js';
+import { Date as Date2 } from './snippets/import_is_type_of_reftest-8c288c2e0a1f6a81/inline0.js';
 
 
 /**
@@ -38,7 +41,7 @@ export function __wbg___wbindgen_is_symbol_f846131a047725ea(arg0) {
 export function __wbg___wbindgen_throw_4c88d8bf264fd984(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
 }
-export function __wbg_istypeof_AbortError_5030be51468e905e(arg0) {
+export function __wbg_istypeof_AbortError_4dc1e74dfd0d08b4_5ad940ac(arg0) {
     let result = false;
     try {
         result = arg0 instanceof DOMException && arg0.name === "AbortError";
@@ -46,11 +49,53 @@ export function __wbg_istypeof_AbortError_5030be51468e905e(arg0) {
     const ret = result;
     return ret;
 }
-export function __wbg_istypeof_Elapsed_76e788d0807aef31(arg0) {
+export function __wbg_istypeof_AnyPolygon_6524df80794f2d8e_5ad940ac(arg0) {
+    let result = false;
+    try {
+        result = arg0 instanceof shapes.Polygon;
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_AnyWidget_e39551ba67923d36_4579d50b(arg0) {
+    let result = false;
+    try {
+        result = arg0 instanceof Widget;
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_AnyWidget_e39551ba67923d36_4679d69e(arg0) {
+    let result = false;
+    try {
+        result = arg0 instanceof Widget2;
+    } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_CanvasOrDate_554f2ac3c43acc31_5ad940ac(arg0) {
+    let result = false;
+    try {
+        result = arg0 instanceof _default;
+    } catch (_) {}
+    if (!result) {
+        try {
+            result = arg0 instanceof Date && arg0.tagged === true;
+        } catch (_) {}
+    }
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Elapsed_66133a32a95efb9b_5ad940ac(arg0) {
     let result = false;
     try {
         result = arg0 instanceof Temporal.Duration && arg0.sign === 1;
     } catch (_) {}
+    if (!result) {
+        try {
+            result = arg0 instanceof lAudioContext;
+        } catch (_) {}
+    }
     if (!result) {
         try {
             result = arg0 instanceof Date;
@@ -59,7 +104,7 @@ export function __wbg_istypeof_Elapsed_76e788d0807aef31(arg0) {
     const ret = result;
     return ret;
 }
-export function __wbg_istypeof_Failed_a1c48a36d7c1282f(arg0) {
+export function __wbg_istypeof_Failed_dd62c09672e30640(arg0) {
     let result = false;
     try {
         result = typeof arg0 === 'object' && arg0 !== null && arg0.kind === "fail";
@@ -72,7 +117,7 @@ export function __wbg_istypeof_Failed_a1c48a36d7c1282f(arg0) {
     const ret = result;
     return ret;
 }
-export function __wbg_istypeof_Literals_8a1c9b878bf9e9a7(arg0) {
+export function __wbg_istypeof_Literals_c8d038de13f2da5f(arg0) {
     let result = false;
     try {
         result = typeof arg0 === 'object' && arg0 !== null && arg0.ratio === -1.5 && arg0.ready === true && arg0["last-error"] === null && "content-type" in arg0;
@@ -80,7 +125,7 @@ export function __wbg_istypeof_Literals_8a1c9b878bf9e9a7(arg0) {
     const ret = result;
     return ret;
 }
-export function __wbg_istypeof_Object_445691081215c2f9(arg0) {
+export function __wbg_istypeof_Object_fc2527d4f4add2c4(arg0) {
     let result = false;
     try {
         result = typeof arg0 === 'object' && arg0 !== null;
@@ -88,15 +133,16 @@ export function __wbg_istypeof_Object_445691081215c2f9(arg0) {
     const ret = result;
     return ret;
 }
-export function __wbg_istypeof_Polygon_7c2affe69d90cfc6(arg0) {
+export function __wbg_istypeof_PropertyKind_5961048e4ce06e0a_5ad940ac(arg0) {
     let result = false;
+    let property1;
     try {
-        result = arg0 instanceof shapes.Polygon;
+        result = arg0 instanceof property && (property1 = arg0.kind, property1 === "a" || property1 === "b");
     } catch (_) {}
     const ret = result;
     return ret;
 }
-export function __wbg_istypeof_Role_e2a4be6e4bb45634(arg0) {
+export function __wbg_istypeof_Role_752416ac325c0bfa(arg0) {
     let result = false;
     let property;
     try {
@@ -105,7 +151,7 @@ export function __wbg_istypeof_Role_e2a4be6e4bb45634(arg0) {
     const ret = result;
     return ret;
 }
-export function __wbg_istypeof_Square_76d96ef48939e744(arg0) {
+export function __wbg_istypeof_Square_87fd55126977d489_5ad940ac(arg0) {
     let result = false;
     try {
         result = arg0 instanceof Shape && arg0.sides === 4;
@@ -113,11 +159,24 @@ export function __wbg_istypeof_Square_76d96ef48939e744(arg0) {
     const ret = result;
     return ret;
 }
-export function __wbg_istypeof_StoredBody_a267e84de3d8fa76(arg0) {
+export function __wbg_istypeof_StoredBody_208a5eeef0f77191(arg0) {
     let result = false;
     try {
         result = typeof arg0 === 'object' && arg0 !== null && "body" in arg0 && "bodyUsed" in arg0;
     } catch (_) {}
+    const ret = result;
+    return ret;
+}
+export function __wbg_istypeof_Triangle_ef44b8affc9d5923_5ad940ac(arg0) {
+    let result = false;
+    try {
+        result = arg0 instanceof Shape && arg0.sides === 3;
+    } catch (_) {}
+    if (!result) {
+        try {
+            result = arg0 instanceof Date2;
+        } catch (_) {}
+    }
     const ret = result;
     return ret;
 }
@@ -129,6 +188,7 @@ export function __wbindgen_init_externref_table() {
     table.set(1026, true);
     table.set(1027, false);
 }
+const lAudioContext = (typeof AudioContext !== 'undefined' ? AudioContext : (typeof webkitAudioContext !== 'undefined' ? webkitAudioContext : undefined));
 function getStringFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));

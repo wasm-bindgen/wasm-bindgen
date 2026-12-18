@@ -24,7 +24,7 @@ extern "C" {
     #[wasm_bindgen(is_type_of = { any: any, unknown: unknown } | { undefined: null })]
     pub type Types;
 
-    #[wasm_bindgen(is_type_of = Error & { true: any, false: false })]
+    #[wasm_bindgen(is_type_of = js_sys::Error & { true: any, false: false })]
     pub type OfClass;
 
     #[wasm_bindgen(is_type_of = { a: any, true: true, null: 1 })]

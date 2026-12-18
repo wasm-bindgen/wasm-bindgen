@@ -32,6 +32,24 @@ globalThis.property = class {
   }
 };
 
+globalThis.webkitTypeTestPrefixed = class {
+  constructor(kind) {
+    this.kind = kind;
+  }
+};
+
+// A class of this module under the name of a global, which a test that
+// names the global must not take for it.
+const GlobalDate = globalThis.Date;
+class Date {
+  constructor() {
+    this.tagged = true;
+  }
+}
+
+class WidgetA {}
+class WidgetB {}
+
 // The properties that a test has read of a value made by `ordered`.
 let reads = [];
 
@@ -56,6 +74,7 @@ const values = {
   function: () => Object.assign(() => {}, { kind: 'ok', body: 1, bodyUsed: 1 }),
   empty: () => ({}),
   array: () => [],
+  arrayLike: () => Object.setPrototypeOf([], null),
 
   stored: () => ({ key: 'a' }),
   storedBody: () => ({ key: 'b', body: 'text', bodyUsed: false }),
@@ -91,6 +110,14 @@ const values = {
   polygon: () => new Polygon(4),
   triangle: () => new Polygon(3),
   pentagon: () => new Pentagon(),
+  polygonFive: () => new Polygon(5),
+
+  date: () => new GlobalDate(0),
+  taggedDate: () => Object.assign(new GlobalDate(0), { tagged: true }),
+  moduleDate: () => new Date(),
+  widgetA: () => new WidgetA(),
+  widgetB: () => new WidgetB(),
+
 
   error: () => new Error('plain'),
   abort: () => Object.assign(new Error('aborted'), { name: 'AbortError' }),
@@ -99,6 +126,8 @@ const values = {
   haltedOther: () => new Halted('Other'),
   propertyOk: () => new globalThis.property('ok'),
   propertyDone: () => new globalThis.property('done'),
+  prefixedOk: () => new globalThis.webkitTypeTestPrefixed('ok'),
+  prefixedDone: () => new globalThis.webkitTypeTestPrefixed('done'),
 
   ordered: () => ordered('ok', 'hi', true),
   orderedKind: () => ordered('fail', 'hi', true),
@@ -119,6 +148,9 @@ exports.Circle = Circle;
 exports.Halted = Halted;
 exports.shapes = { Polygon, nested: { Polygon } };
 exports.default = Pentagon;
+exports.Date = Date;
+exports.WidgetA = WidgetA;
+exports.WidgetB = WidgetB;
 
 exports.type_test_value = name => values[name]();
 exports.type_test_reads = () => reads.splice(0);

@@ -4,194 +4,182 @@ error: expected a JS class or an object type after `|`
 5 |     #[wasm_bindgen(is_type_of = { a: any } |)]
   |                                            ^
 
-error: expected an identifier
-  --> ui-tests/invalid-is-type-of.rs:11:38
+error: a class is the Rust path of an imported type, `a::B`, and not its name in JS
+  --> ui-tests/invalid-is-type-of.rs:11:41
    |
-11 |     #[wasm_bindgen(is_type_of = Foo. & { a: any })]
-   |                                      ^
+11 |     #[wasm_bindgen(is_type_of = Temporal.Duration & { sign: 1 })]
+   |                                         ^
 
-error: a class cannot start with the JS keyword `class`
+error: expected a JS class, an object type, or both as `Class & { .. }`
   --> ui-tests/invalid-is-type-of.rs:17:33
    |
-17 |     #[wasm_bindgen(is_type_of = class & { a: any })]
-   |                                 ^^^^^
+17 |     #[wasm_bindgen(is_type_of = fn & { a: any })]
+   |                                 ^^
 
-error: a class cannot start with the JS keyword `super`
-  --> ui-tests/invalid-is-type-of.rs:23:33
+error: expected a JS class, an object type, or both as `Class & { .. }`
+  --> ui-tests/invalid-is-type-of.rs:23:46
    |
-23 |     #[wasm_bindgen(is_type_of = super.Foo & {})]
-   |                                 ^^^^^
+23 |     #[wasm_bindgen(is_type_of = { a: any } | true)]
+   |                                              ^^^^
 
-error: a class can start with `default`, the default export of a module, only in an `extern` block with a `module`
-  --> ui-tests/invalid-is-type-of.rs:29:20
+error: `string` is not a class: an imported type of that name is written as a path, such as `self::string`
+  --> ui-tests/invalid-is-type-of.rs:29:33
    |
-29 |     #[wasm_bindgen(is_type_of = { a: any } | default.Foo)]
-   |                    ^^^^^^^^^^
-
-error: expected `,`
-  --> ui-tests/invalid-is-type-of.rs:35:47
-   |
-35 |     #[wasm_bindgen(is_type_of = { a: any } | b::C)]
-   |                                               ^
-
-error: `string` is a type in TypeScript, not a class; write `globalThis.string` for a global class of that name, outside an `extern` block with a `module`
-  --> ui-tests/invalid-is-type-of.rs:41:33
-   |
-41 |     #[wasm_bindgen(is_type_of = string | { a: any })]
+29 |     #[wasm_bindgen(is_type_of = string | { a: any })]
    |                                 ^^^^^^
 
 error: the only intersection supported is a class and then an object type, `Class & { .. }`
-  --> ui-tests/invalid-is-type-of.rs:47:44
+  --> ui-tests/invalid-is-type-of.rs:35:44
    |
-47 |     #[wasm_bindgen(is_type_of = { a: any } & Foo)]
+35 |     #[wasm_bindgen(is_type_of = { a: any } & Foo)]
    |                                            ^
 
 error: expected `&` between a class and an object type, as in `Class & { .. }`
-  --> ui-tests/invalid-is-type-of.rs:53:50
+  --> ui-tests/invalid-is-type-of.rs:41:50
    |
-53 |     #[wasm_bindgen(is_type_of = { a: any } | Foo { b: any })]
+41 |     #[wasm_bindgen(is_type_of = { a: any } | Foo { b: any })]
    |                                                  ^
 
 error: an array type is not supported here: an alternative is a JS class, an object type, or both as `Class & { .. }`
-  --> ui-tests/invalid-is-type-of.rs:59:43
+  --> ui-tests/invalid-is-type-of.rs:47:43
    |
-59 |     #[wasm_bindgen(is_type_of = { a: any }[])]
+47 |     #[wasm_bindgen(is_type_of = { a: any }[])]
    |                                           ^
 
 error: a test in JS is written as a type, such as `{ name: any }`
-  --> ui-tests/invalid-is-type-of.rs:65:33
+  --> ui-tests/invalid-is-type-of.rs:53:33
    |
-65 |     #[wasm_bindgen(is_type_of = [a, b = 1])]
+53 |     #[wasm_bindgen(is_type_of = [a, b = 1])]
    |                                 ^
 
 error: expected `,` or `;`
-  --> ui-tests/invalid-is-type-of.rs:71:42
+  --> ui-tests/invalid-is-type-of.rs:59:42
    |
-71 |     #[wasm_bindgen(is_type_of = { a: any b: any })]
+59 |     #[wasm_bindgen(is_type_of = { a: any b: any })]
    |                                          ^
 
 error: a property name is an identifier or a string literal
-  --> ui-tests/invalid-is-type-of.rs:77:35
+  --> ui-tests/invalid-is-type-of.rs:65:35
    |
-77 |     #[wasm_bindgen(is_type_of = { 1: any })]
+65 |     #[wasm_bindgen(is_type_of = { 1: any })]
    |                                   ^
 
 error: expected a property, `name: type`
-  --> ui-tests/invalid-is-type-of.rs:83:43
+  --> ui-tests/invalid-is-type-of.rs:71:43
    |
-83 |     #[wasm_bindgen(is_type_of = { a: any, 1: any })]
+71 |     #[wasm_bindgen(is_type_of = { a: any, 1: any })]
    |                                           ^
+
+error: expected `: type` after the name of a property: one that only has to be there is `name: any`
+  --> ui-tests/invalid-is-type-of.rs:77:45
+   |
+77 |     #[wasm_bindgen(is_type_of = { a: any, b })]
+   |                                             ^
+
+error: expected `: type` after the name of a property: one that only has to be there is `name: any`
+  --> ui-tests/invalid-is-type-of.rs:83:44
+   |
+83 |     #[wasm_bindgen(is_type_of = { a: any, b.c: any })]
+   |                                            ^
 
 error: expected `: type` after the name of a property: one that only has to be there is `name: any`
   --> ui-tests/invalid-is-type-of.rs:89:45
    |
-89 |     #[wasm_bindgen(is_type_of = { a: any, b })]
+89 |     #[wasm_bindgen(is_type_of = { a: any, b = 1 })]
    |                                             ^
 
-error: expected `: type` after the name of a property: one that only has to be there is `name: any`
-  --> ui-tests/invalid-is-type-of.rs:95:44
+error: expected the type of a property: `any`, or a literal that it is equal to
+  --> ui-tests/invalid-is-type-of.rs:95:38
    |
-95 |     #[wasm_bindgen(is_type_of = { a: any, b.c: any })]
-   |                                            ^
+95 |     #[wasm_bindgen(is_type_of = { a: })]
+   |                                      ^
 
-error: expected `: type` after the name of a property: one that only has to be there is `name: any`
-   --> ui-tests/invalid-is-type-of.rs:101:45
+error: expected the type of a property: `any`, or a literal that it is equal to
+   --> ui-tests/invalid-is-type-of.rs:101:44
     |
-101 |     #[wasm_bindgen(is_type_of = { a: any, b = 1 })]
-    |                                             ^
+101 |     #[wasm_bindgen(is_type_of = { a: "b" | })]
+    |                                            ^
 
 error: expected the type of a property: `any`, or a literal that it is equal to
    --> ui-tests/invalid-is-type-of.rs:107:38
     |
-107 |     #[wasm_bindgen(is_type_of = { a: })]
-    |                                      ^
-
-error: expected the type of a property: `any`, or a literal that it is equal to
-   --> ui-tests/invalid-is-type-of.rs:113:44
-    |
-113 |     #[wasm_bindgen(is_type_of = { a: "b" | })]
-    |                                            ^
-
-error: expected the type of a property: `any`, or a literal that it is equal to
-   --> ui-tests/invalid-is-type-of.rs:119:38
-    |
-119 |     #[wasm_bindgen(is_type_of = { a: -"b" })]
+107 |     #[wasm_bindgen(is_type_of = { a: -"b" })]
     |                                      ^
 
 error: a number a property is equal to has no type suffix
-   --> ui-tests/invalid-is-type-of.rs:125:38
+   --> ui-tests/invalid-is-type-of.rs:113:38
     |
-125 |     #[wasm_bindgen(is_type_of = { a: 1u8 })]
+113 |     #[wasm_bindgen(is_type_of = { a: 1u8 })]
     |                                      ^^^
 
 error: a bigint is not a literal that `is_type_of` tests: a property is equal to a string, a number, `true`, `false` or `null`
-   --> ui-tests/invalid-is-type-of.rs:131:38
+   --> ui-tests/invalid-is-type-of.rs:119:38
     |
-131 |     #[wasm_bindgen(is_type_of = { a: 1n })]
+119 |     #[wasm_bindgen(is_type_of = { a: 1n })]
     |                                      ^^
 
 error: expected a finite number
-   --> ui-tests/invalid-is-type-of.rs:137:38
+   --> ui-tests/invalid-is-type-of.rs:125:38
     |
-137 |     #[wasm_bindgen(is_type_of = { a: 1e999 })]
+125 |     #[wasm_bindgen(is_type_of = { a: 1e999 })]
     |                                      ^^^^^
 
 error: `any` and `unknown` are every value, so the rest of a union with one tests nothing: write `any` alone
-   --> ui-tests/invalid-is-type-of.rs:143:44
+   --> ui-tests/invalid-is-type-of.rs:131:44
     |
-143 |     #[wasm_bindgen(is_type_of = { a: "b" | any })]
+131 |     #[wasm_bindgen(is_type_of = { a: "b" | any })]
     |                                            ^^^
 
 error: `r#type` is written `type` in a test, as it is in TypeScript
-   --> ui-tests/invalid-is-type-of.rs:149:35
+   --> ui-tests/invalid-is-type-of.rs:137:35
     |
-149 |     #[wasm_bindgen(is_type_of = { r#type: any })]
+137 |     #[wasm_bindgen(is_type_of = { r#type: any })]
     |                                   ^^^^^^
 
 error: a string in a test is written `".."`, as it is in TypeScript
-   --> ui-tests/invalid-is-type-of.rs:155:38
+   --> ui-tests/invalid-is-type-of.rs:143:38
     |
-155 |     #[wasm_bindgen(is_type_of = { a: r"b" })]
+143 |     #[wasm_bindgen(is_type_of = { a: r"b" })]
     |                                      ^^^^
 
 error: an object type as the type of a property is not supported: a test goes one level deep, and `name: any` tests that the property is there
-   --> ui-tests/invalid-is-type-of.rs:161:38
+   --> ui-tests/invalid-is-type-of.rs:149:38
     |
-161 |     #[wasm_bindgen(is_type_of = { a: { b: any } })]
+149 |     #[wasm_bindgen(is_type_of = { a: { b: any } })]
     |                                      ^
 
 error: a tuple type is not supported
-   --> ui-tests/invalid-is-type-of.rs:167:38
+   --> ui-tests/invalid-is-type-of.rs:155:38
     |
-167 |     #[wasm_bindgen(is_type_of = { a: ["b"] })]
+155 |     #[wasm_bindgen(is_type_of = { a: ["b"] })]
     |                                      ^
 
 error: parentheses are not supported: the type of a property is `any` or a union of literals
-   --> ui-tests/invalid-is-type-of.rs:173:38
+   --> ui-tests/invalid-is-type-of.rs:161:38
     |
-173 |     #[wasm_bindgen(is_type_of = { a: ("b" | "c") })]
+161 |     #[wasm_bindgen(is_type_of = { a: ("b" | "c") })]
     |                                      ^
 
 error: an intersection is not supported in the type of a property
-   --> ui-tests/invalid-is-type-of.rs:179:42
+   --> ui-tests/invalid-is-type-of.rs:167:42
     |
-179 |     #[wasm_bindgen(is_type_of = { a: "b" & "c" })]
+167 |     #[wasm_bindgen(is_type_of = { a: "b" & "c" })]
     |                                          ^
 
 error: an array type is not supported
-   --> ui-tests/invalid-is-type-of.rs:185:41
+   --> ui-tests/invalid-is-type-of.rs:173:41
     |
-185 |     #[wasm_bindgen(is_type_of = { a: "b"[] })]
+173 |     #[wasm_bindgen(is_type_of = { a: "b"[] })]
     |                                         ^
 
 error: `readonly` is not supported: write the property alone
-   --> ui-tests/invalid-is-type-of.rs:191:43
+   --> ui-tests/invalid-is-type-of.rs:179:43
     |
-191 |     #[wasm_bindgen(is_type_of = { a: any, readonly b: any })]
+179 |     #[wasm_bindgen(is_type_of = { a: any, readonly b: any })]
     |                                           ^^^^^^^^
 
 error: a property that may be absent, `name?: type`, is not supported
-   --> ui-tests/invalid-is-type-of.rs:197:36
+   --> ui-tests/invalid-is-type-of.rs:185:36
     |
-197 |     #[wasm_bindgen(is_type_of = { a?: "b" })]
+185 |     #[wasm_bindgen(is_type_of = { a?: "b" })]
     |                                    ^

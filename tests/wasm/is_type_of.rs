@@ -51,7 +51,8 @@ extern "C" {
     #[wasm_bindgen(is_type_of = {})]
     pub type AnyObject;
 
-    // A class of the block's module, with and without properties.
+    // A class is the path of an imported type: here of types of this block,
+    // with and without properties.
     pub type Shape;
     #[wasm_bindgen(method, getter)]
     fn sides(this: &Shape) -> u32;
@@ -62,18 +63,48 @@ extern "C" {
     #[wasm_bindgen(is_type_of = Shape & {})]
     pub type AnyShape;
 
-    #[wasm_bindgen(is_type_of = Shape | Circle)]
+    // The class is what the declaration of the type says it is: of another
+    // name in JS, in a namespace, or what the module exports by default.
+    #[wasm_bindgen(js_name = Circle)]
+    pub type Round;
+
+    #[wasm_bindgen(is_type_of = Shape | Round)]
     pub type ShapeOrCircle;
 
-    #[wasm_bindgen(is_type_of = shapes.nested.Polygon & { sides: 3 })]
+    #[wasm_bindgen(js_namespace = ["shapes", "nested"], js_name = Polygon)]
+    pub type NestedPolygon;
+
+    #[wasm_bindgen(is_type_of = NestedPolygon & { sides: 3 })]
     pub type Triangle;
+
+    pub type Halted;
 
     #[wasm_bindgen(is_type_of = Halted & { name: "Halted" })]
     pub type HaltedError;
 
-    // What the block's module exports by default.
-    #[wasm_bindgen(is_type_of = default.Circle & {} | default & { sides: 5 })]
+    #[wasm_bindgen(js_name = default)]
+    pub type Pentagon;
+    #[wasm_bindgen(js_namespace = default, js_name = Circle)]
+    pub type PentagonCircle;
+
+    #[wasm_bindgen(is_type_of = PentagonCircle & {} | Pentagon & { sides: 5 })]
     pub type DefaultExport;
+
+    // A generic type is of the one class whatever its arguments, and an
+    // alias is of the class of its type.
+    #[wasm_bindgen(js_namespace = shapes, js_name = Polygon)]
+    pub type PolygonOf<T>;
+
+    #[wasm_bindgen(is_type_of = PolygonOf & { sides: 4 } | PolygonOf<js_sys::Number> & { sides: 5 })]
+    pub type FourOrFive;
+
+    #[wasm_bindgen(is_type_of = AnyRound & {} | js_sys::Array<js_sys::JsString>)]
+    pub type RoundOrArray;
+
+    // A global class in a block with a `module`, which exports a `Date` of
+    // its own: the class is that of the type, of another crate here.
+    #[wasm_bindgen(is_type_of = js_sys::Date & { tagged: true })]
+    pub type TaggedDate;
 
     // The class of a test is not the class of the type, which the other
     // attributes of a type still name.
@@ -98,22 +129,104 @@ extern "C" {
     fn type_test_figure(name: &str) -> Figure;
 }
 
+pub type AnyRound = Round;
+
+// The same global class in a block with a `raw_module` and in one with an
+// `inline_js`, neither of which it is imported from.
+#[wasm_bindgen(raw_module = "./tests/wasm/is_type_of.js")]
+extern "C" {
+    #[wasm_bindgen(is_type_of = js_sys::Date & { tagged: true })]
+    pub type RawTaggedDate;
+}
+
+#[wasm_bindgen(inline_js = "export class Date {} export class Inline {} \
+                            export function type_test_inline() { return new Inline(); }")]
+extern "C" {
+    #[wasm_bindgen(is_type_of = ::js_sys::Date & { tagged: true })]
+    pub type InlineTaggedDate;
+
+    pub type Inline;
+    fn type_test_inline() -> JsValue;
+}
+
+#[wasm_bindgen(module = "/tests/wasm/is_type_of_local.js")]
+extern "C" {
+    pub type Local;
+    fn type_test_local() -> JsValue;
+}
+
 #[wasm_bindgen]
 extern "C" {
-    // A global class.
-    #[wasm_bindgen(extends = js_sys::Error, is_type_of = Error & { name: "AbortError" })]
+    // A global class, of another crate.
+    #[wasm_bindgen(extends = js_sys::Error, is_type_of = js_sys::Error & { name: "AbortError" })]
     pub type AbortError;
 
+    // Classes of a module, of an `inline_js` and of a local file, in a block
+    // with no `module`.
+    #[wasm_bindgen(is_type_of = Shape & { sides: 4 } | self::Round)]
+    pub type SquareOrCircle;
+
+    #[wasm_bindgen(is_type_of = Inline | Local)]
+    pub type InlineOrLocal;
+
+    // A class under one of its vendor prefixes.
+    #[wasm_bindgen(vendor_prefix = webkit)]
+    pub type TypeTestPrefixed;
+
+    #[wasm_bindgen(is_type_of = TypeTestPrefixed & { kind: "ok" })]
+    pub type PrefixedOk;
+
     // A class that isn't defined fails its alternative alone.
+    pub type TypeNotDefined;
+    #[wasm_bindgen(js_namespace = TypeNotDefined, js_name = Inner)]
+    pub type TypeNotDefinedInner;
+
     #[wasm_bindgen(is_type_of = TypeNotDefined & {})]
     pub type NotDefined;
 
-    #[wasm_bindgen(is_type_of = TypeNotDefined.Inner & { kind: "ok" } | { kind: "fail" })]
+    #[wasm_bindgen(is_type_of = TypeNotDefinedInner & { kind: "ok" } | { kind: "fail" })]
     pub type NotDefinedOrFail;
 
     // A class of the name that the JS of a test holds a property under.
-    #[wasm_bindgen(is_type_of = property & { kind: "ok" | "fail" })]
+    #[wasm_bindgen(js_name = property)]
+    pub type Property;
+
+    #[wasm_bindgen(is_type_of = Property & { kind: "ok" | "fail" })]
     pub type PropertyClass;
+}
+
+// One name, and one test, in two modules: each is of the class of the type
+// of its own module.
+pub mod a {
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen(module = "tests/wasm/is_type_of.js")]
+    extern "C" {
+        #[wasm_bindgen(js_name = WidgetA)]
+        pub type Widget;
+    }
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(is_type_of = Widget & {})]
+        pub type AnyWidget;
+    }
+}
+
+pub mod b {
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen(module = "tests/wasm/is_type_of.js")]
+    extern "C" {
+        #[wasm_bindgen(js_name = WidgetB)]
+        pub type Widget;
+    }
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(is_type_of = Widget & {})]
+        pub type AnyWidget;
+    }
 }
 
 // The first variant extends the last, which takes whatever is left.
@@ -292,6 +405,53 @@ fn class() {
 }
 
 #[wasm_bindgen_test]
+fn generic_class() {
+    assert!(has_type::<FourOrFive>("polygon"));
+    assert!(has_type::<FourOrFive>("polygonFive"));
+    assert!(!has_type::<FourOrFive>("triangle"));
+    assert!(!has_type::<FourOrFive>("square"));
+
+    // An array is an `Array` whatever it holds, and to this test whatever
+    // `Array.isArray` says of what is no instance of it.
+    assert!(has_type::<RoundOrArray>("circle"));
+    assert!(has_type::<RoundOrArray>("array"));
+    assert!(!has_type::<RoundOrArray>("arrayLike"));
+    assert!(!has_type::<RoundOrArray>("shape"));
+}
+
+#[wasm_bindgen_test]
+fn global_class_in_a_module_block() {
+    for name in ["taggedDate", "date", "moduleDate", "empty"] {
+        // The module's own `Date` is not the class.
+        let tagged = name == "taggedDate";
+        assert_eq!(has_type::<TaggedDate>(name), tagged, "{name}");
+        assert_eq!(has_type::<RawTaggedDate>(name), tagged, "{name}");
+        assert_eq!(has_type::<InlineTaggedDate>(name), tagged, "{name}");
+    }
+}
+
+#[wasm_bindgen_test]
+fn module_class_in_a_global_block() {
+    assert!(has_type::<SquareOrCircle>("square"));
+    assert!(has_type::<SquareOrCircle>("circle"));
+    assert!(!has_type::<SquareOrCircle>("shape"));
+    assert!(!has_type::<SquareOrCircle>("squareLike"));
+
+    assert!(type_test_inline().has_type::<InlineOrLocal>());
+    assert!(type_test_local().has_type::<InlineOrLocal>());
+    assert!(!has_type::<InlineOrLocal>("shape"));
+    assert!(!has_type::<InlineOrLocal>("empty"));
+}
+
+#[wasm_bindgen_test]
+fn same_name_in_two_modules() {
+    assert!(has_type::<a::AnyWidget>("widgetA"));
+    assert!(!has_type::<a::AnyWidget>("widgetB"));
+    assert!(has_type::<b::AnyWidget>("widgetB"));
+    assert!(!has_type::<b::AnyWidget>("widgetA"));
+}
+
+#[wasm_bindgen_test]
 fn global_class() {
     assert!(has_type::<AbortError>("abort"));
     assert!(!has_type::<AbortError>("error"));
@@ -302,6 +462,10 @@ fn global_class() {
     assert!(has_type::<PropertyClass>("propertyOk"));
     assert!(!has_type::<PropertyClass>("propertyDone"));
     assert!(!has_type::<PropertyClass>("ok"));
+
+    assert!(has_type::<PrefixedOk>("prefixedOk"));
+    assert!(!has_type::<PrefixedOk>("prefixedDone"));
+    assert!(!has_type::<PrefixedOk>("ok"));
 }
 
 #[wasm_bindgen_test]

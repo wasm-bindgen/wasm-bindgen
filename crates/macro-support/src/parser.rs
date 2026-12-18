@@ -16,6 +16,7 @@ use syn::{ItemFn, Lit, MacroDelimiter, ReturnType};
 use wasm_bindgen_shared::identifier::{is_js_keyword, is_non_value_js_keyword, is_valid_ident};
 
 use crate::ast::{self, ThreadLocal};
+use crate::encode;
 use crate::hash::ShortHash;
 use crate::ClassMarker;
 use crate::Diagnostic;
@@ -318,15 +319,6 @@ impl BindgenAttrs {
         Ok(thread_local)
     }
 
-    /// Where the `is_type_of` is, if there is one.
-    fn is_type_of_span(&self) -> Span {
-        let span = self.attrs.iter().find_map(|(_, attr)| match attr {
-            BindgenAttr::IsTypeOf(span, _) => Some(*span),
-            _ => None,
-        });
-        span.unwrap_or_else(Span::call_site)
-    }
-
     /// Like [`Self::js_name`], but rejects computed-key (`[Symbol.<ident>]`)
     /// values with a position-specific error message. Used by syntactic
     /// positions that don't make sense as a JS-side symbol property
@@ -594,10 +586,11 @@ fn validate_computed_key(attr: &str, value: &str, span: Span) -> Result<(), Diag
 
 /// Whether the value of an `is_type_of` is a test in JS, which is written as
 /// a TypeScript type, and not a Rust expression: alternatives joined by `|`,
-/// each a JS class path, an object type in braces, or the two joined by `&`,
-/// with an object type among them or more than one alternative. A path alone
-/// is the Rust function it always was, and so is a closure, which starts
-/// with a `|` or with `move`, and a block, which starts with no property.
+/// each a class, which is the path of an imported type, an object type in
+/// braces, or the two joined by `&`, with an object type among them or more
+/// than one alternative. A path alone is the Rust function it always was,
+/// and so is a closure, which starts with a `|` or with `move`, and a block
+/// that starts as no object type does.
 fn is_type_test(input: ParseStream) -> bool {
     if input.peek(Token![move]) {
         return false;
@@ -608,16 +601,25 @@ fn is_type_test(input: ParseStream) -> bool {
     // No Rust expression starts as an object type with a property does, so
     // whatever follows one is an error of the test.
     let mut property = false;
+    let mut dotted = false;
     loop {
-        let mut class = false;
-        while input.parse::<AnyIdent>().is_ok() {
-            class = true;
-            if input.peek(Token![.]) && !input.peek(Token![..]) {
-                let _ = input.parse::<Token![.]>();
-            } else {
-                break;
+        // A word that is no path, and a path of JS, `a.B`, are errors of a
+        // test that is told by the rest of it.
+        let class = if peek_type_test_class(&input) {
+            if input.parse::<syn::Path>().is_err() {
+                return property;
             }
-        }
+            while input.peek(Token![.]) && !input.peek(Token![..]) {
+                let _ = input.parse::<Token![.]>();
+                if input.parse::<AnyIdent>().is_err() {
+                    return property;
+                }
+                dotted = true;
+            }
+            true
+        } else {
+            input.parse::<AnyIdent>().is_ok()
+        };
         let and =
             class && input.peek(Token![&]) && !input.peek(Token![&&]) && !input.peek(Token![&=]);
         if and {
@@ -641,7 +643,19 @@ fn is_type_test(input: ParseStream) -> bool {
             break;
         }
     }
-    property || (input.is_empty() || input.peek(Token![,])) && (object || alternatives > 1)
+    property
+        || !dotted && (input.is_empty() || input.peek(Token![,])) && (object || alternatives > 1)
+}
+
+/// Whether what is next starts a Rust path, as the class of a test is.
+fn peek_type_test_class(input: ParseStream) -> bool {
+    let input = input.fork();
+    let _ = input.parse::<Option<Token![::]>>();
+    input.peek(syn::Ident)
+        || input.peek(Token![self])
+        || input.peek(Token![Self])
+        || input.peek(Token![super])
+        || input.peek(Token![crate])
 }
 
 /// Whether the value of an `is_type_of` starts with brackets that are the
@@ -726,23 +740,9 @@ fn parse_type_test(input: ParseStream) -> SynResult<ast::TypeTest> {
 }
 
 fn parse_type_test_alternative(input: ParseStream) -> SynResult<ast::TypeTestAlternative> {
-    const EXPECTED: &str = "expected a JS class, an object type, or both as `Class & { .. }`";
-
     let mut class = None;
     if !input.peek(syn::token::Brace) {
-        let span = input.span();
-        let path = parse_type_test_class(input, EXPECTED)?;
-        if let [word] = path.as_slice() {
-            if type_test_word(word).is_some() {
-                let msg = format!(
-                    "`{word}` is a type in TypeScript, not a class; \
-                     write `globalThis.{word}` for a global class of that name, \
-                     outside an `extern` block with a `module`"
-                );
-                return Err(syn::Error::new(span, msg));
-            }
-        }
-        class = Some(path);
+        class = Some(parse_type_test_class(input)?);
         if input.peek(syn::token::Brace) {
             return Err(error_at(
                 input,
@@ -843,57 +843,32 @@ fn parse_type_test_string(input: ParseStream) -> SynResult<String> {
     Ok(str.value())
 }
 
-/// Parses the path of a JS class, `Foo` or `a.b.Foo`, where `expected` is
-/// the error of there being none.
-fn parse_type_test_class(input: ParseStream, expected: &str) -> SynResult<Vec<String>> {
-    let mut path = Vec::new();
-    loop {
-        let span = input.span();
-        let name = parse_type_test_word(
+/// Parses a class, which is the Rust path of an imported type: `Foo`,
+/// `js_sys::Date`. Its type arguments are of no class.
+fn parse_type_test_class(input: ParseStream) -> SynResult<ast::TypeTestClass> {
+    if !peek_type_test_class(input) {
+        return Err(error_at(
             input,
-            if path.is_empty() {
-                expected
-            } else {
-                "expected an identifier"
-            },
-        )?;
-        // What a module exports as `default` is imported under another name.
-        if path.is_empty() && is_js_reserved_word(&name) && name != "default" {
-            let msg = format!("a class cannot start with the JS keyword `{name}`");
-            return Err(syn::Error::new(span, msg));
-        }
-        path.push(name);
-        if input.parse::<Token![.]>().is_err() {
-            break;
-        }
-    }
-    Ok(path)
-}
-
-/// Whether JS reads `word` as no identifier in the strict code of a module,
-/// which `eval` and `arguments` are read as.
-fn is_js_reserved_word(word: &str) -> bool {
-    word == "await" || is_js_keyword(word) && !matches!(word, "eval" | "arguments")
-}
-
-/// The paths of the classes that a test names.
-fn type_test_classes(test: &ast::TypeTest) -> impl Iterator<Item = &[String]> {
-    test.alternatives
-        .iter()
-        .filter_map(|alternative| alternative.class.as_deref())
-}
-
-/// The error of a test that names a global class by a path that starts with
-/// `default`, which only what a module exports is imported as.
-fn check_type_test_globals(test: &ast::TypeTest, span: Span) -> Result<(), Diagnostic> {
-    if type_test_classes(test).any(|class| class[0] == "default") {
-        return Err(Diagnostic::span_error(
-            span,
-            "a class can start with `default`, the default export of a module, \
-             only in an `extern` block with a `module`",
+            "expected a JS class, an object type, or both as `Class & { .. }`",
         ));
     }
-    Ok(())
+    let path = input.parse::<syn::Path>()?;
+    if input.peek(Token![.]) {
+        return Err(error_at(
+            input,
+            "a class is the Rust path of an imported type, `a::B`, and not its name in JS",
+        ));
+    }
+    if let Some(word) = path.get_ident().map(|ident| ident.to_string()) {
+        if type_test_word(&word).is_some() {
+            let msg = format!(
+                "`{word}` is not a class: an imported type of that name \
+                 is written as a path, such as `self::{word}`"
+            );
+            return Err(syn::Error::new(path.span(), msg));
+        }
+    }
+    Ok(ast::TypeTestClass(path))
 }
 
 fn parse_type_test_property(input: ParseStream) -> SynResult<ast::TypeTestProperty> {
@@ -1864,9 +1839,6 @@ impl<'a>
             .map_or_else(|| self.ident.unraw().to_string(), |s| s.to_string());
         let typescript_type = attrs.typescript_type().map(|s| s.0.to_string());
         let is_type_of = attrs.is_type_of().cloned();
-        if let (Some(ast::IsTypeOf::Test(test)), None) = (&is_type_of, module) {
-            check_type_test_globals(test, attrs.is_type_of_span())?;
-        }
         let unraw_ident = self.ident.unraw();
         let cfg_attrs: String = crate::cfg_gate_attrs(&self.attrs)
             .iter()
@@ -1888,17 +1860,12 @@ impl<'a>
             &cfg_attrs,
         ));
         let shim = format!("__wbg_instanceof_{unraw_ident}_{hash}");
-        // A class that an `is_type_of` tests in JS is found as the type's own
-        // is, so what locates one is part of that shim's identity.
+        // A class that a test names is a path, which is hashed as it is
+        // written: `codegen::type_test_fn` tells apart the shims of tests
+        // that are written the same in two places.
         let is_type_of_shim = match &is_type_of {
             Some(ast::IsTypeOf::Test(test)) => {
-                let hash = ShortHash((
-                    test,
-                    module,
-                    &unraw_ident,
-                    inline_js_snippet(program, module),
-                    &cfg_attrs,
-                ));
+                let hash = ShortHash((test, &unraw_ident, &cfg_attrs));
                 format!("__wbg_istypeof_{unraw_ident}_{hash}")
             }
             Some(ast::IsTypeOf::Expr(_)) | None => String::new(),
@@ -1938,6 +1905,14 @@ impl<'a>
             }
         }
 
+        // A type whose own test is in JS is an `instanceof` of no class.
+        let (class, class_in_snippet) = match &is_type_of {
+            Some(ast::IsTypeOf::Test(_)) => (Vec::new(), false),
+            Some(ast::IsTypeOf::Expr(_)) | None => {
+                encode::imported_class(program, module, js_namespace, &js_name, &vendor_prefixes)
+            }
+        };
+
         Ok(ast::ImportKind::Type(ast::ImportType {
             vis: self.vis,
             attrs: self.attrs,
@@ -1945,6 +1920,8 @@ impl<'a>
             instanceof_shim: shim,
             is_type_of,
             is_type_of_shim,
+            class,
+            class_in_snippet,
             rust_name: self.ident,
             typescript_type,
             js_name,
@@ -4447,6 +4424,26 @@ mod tests {
             .collect())
     }
 
+    /// The class of each alternative of the test in JS that an `is_type_of`
+    /// with this value is, as it is written.
+    fn type_test_classes(value: &str) -> Vec<Option<String>> {
+        use super::{ast, BindgenAttr, BindgenAttrs};
+
+        let attrs: BindgenAttrs = syn::parse_str(&format!("is_type_of = {value}"))
+            .unwrap_or_else(|e| panic!("`{value}`: {e}"));
+        let BindgenAttr::IsTypeOf(_, ast::IsTypeOf::Test(test)) = &attrs.attrs[0].1 else {
+            panic!("`{value}` is no test");
+        };
+        let written = |class: &ast::TypeTestClass| {
+            let path = quote::ToTokens::to_token_stream(&class.0);
+            path.to_string().replace(' ', "")
+        };
+        test.alternatives
+            .iter()
+            .map(|alternative| alternative.class.as_ref().map(written))
+            .collect()
+    }
+
     /// Asserts the properties of each test, and the error of each value that
     /// is none.
     fn assert_type_tests(tests: &[(&str, &[(&str, &str)])], errors: &[(&str, &str)]) {
@@ -4498,28 +4495,39 @@ mod tests {
             quote! { [check][0] },
             quote! { [check; 1][0] },
             quote! { [a, b].into_iter().next().unwrap() },
-            quote! { a::b | c },
             quote! { a || b },
             quote! { a & b },
             quote! { a & b & {} },
             quote! { if a { b } else { c } },
             // Braces that start with no property and its `:` are a block.
             quote! { { check } },
+            quote! { { true } },
+            quote! { { false } },
+            quote! { check & { other } },
+            quote! { check | { other } },
             quote! { { checks::check } },
             quote! { { let check = a; check } },
             quote! { { check? } },
-            quote! { { true } },
-            quote! { { false } },
+            quote! { { check?; other } },
             quote! { { self.check } },
             quote! { { true || check } },
+            quote! { { check as fn(&JsValue) -> bool } },
             quote! { { 1 } },
             quote! { { 'a: loop { break 'a check } } },
             quote! { { CHECKS[1] } },
             quote! { unsafe { CHECK } },
-            quote! { check & { other } },
-            quote! { check | { other } },
+            quote! { check & { other::check } },
+            quote! { check | { other::check } },
             quote! { Check { a: b } },
             quote! { a | Check { b: c } },
+            // A path has no `.`, and what has one is no test by its
+            // alternatives alone.
+            quote! { checks.a | checks.b },
+            quote! { checks.a & {} },
+            // Nor is a comparison the type arguments of a path.
+            quote! { a < b },
+            quote! { a < b | c },
+            quote! { Checks::<JsValue>::CHECK },
         ] {
             assert_eq!(type_test_alternatives(expr.clone()), None, "`{expr}`");
         }
@@ -4548,17 +4556,23 @@ mod tests {
             (quote! { DOMException & {} }, 1),
             (quote! { DOMException & { name: "AbortError" } }, 1),
             (
-                quote! { self.DOMException & { name: "AbortError", code: 20, } },
+                quote! { self::DOMException & { name: "AbortError", code: 20, } },
                 1,
             ),
-            (quote! { Temporal.Duration & { sign: -1 } | Date }, 2),
+            (
+                quote! { temporal::Duration & { sign: -1 } | js_sys::Date },
+                2,
+            ),
             (quote! { TypeError | RangeError }, 2),
+            (quote! { a::b | c }, 2),
             (quote! { {} | {} }, 2),
             (quote! { check | {} }, 2),
             (
-                quote! { a.b.C | { d: any } | E & { f: 1.5; "g-h": null; type: true; } },
+                quote! { a::b::C | { d: any } | E & { f: 1.5; "g-h": null; type: true; } },
                 3,
             ),
+            (quote! { js_sys::Array<JsString> | Map<K, V> & {} }, 2),
+            (quote! { Checks::<JsValue>::Check & {} }, 1),
         ] {
             assert_eq!(
                 type_test_alternatives(test.clone()),
@@ -4573,6 +4587,8 @@ mod tests {
             "expected a JS class, an object type, or both as `Class & { .. }`";
         const AFTER_OR: &str = "expected a JS class or an object type after `|`";
         const LITERAL_NAME: &str = "a property name is an identifier or a string literal";
+        const JS_PATH: &str =
+            "a class is the Rust path of an imported type, `a::B`, and not its name in JS";
         const INTERSECTION: &str =
             "the only intersection supported is a class and then an object type, \
              `Class & { .. }`";
@@ -4600,12 +4616,19 @@ mod tests {
                     "an array type is not supported here: an alternative is a JS class, \
                      an object type, or both as `Class & { .. }`",
                 ),
-                ("{ a: any } | b::C", "expected `,`"),
-                ("{ a: any } | Foo.", "expected an identifier"),
+                ("{ a: any } | true", ALTERNATIVE),
+                ("false & { a: any }", ALTERNATIVE),
+                ("fn | { a: any }", ALTERNATIVE),
                 (
-                    "{ a: any } | r#type",
-                    "`r#type` is written `type` in a test, as it is in TypeScript",
+                    "{ a: any } | Foo::",
+                    "unexpected end of input, expected identifier",
                 ),
+                // A class has no name in JS.
+                ("{ a: any } | Foo.", JS_PATH),
+                ("{ a: any } | a.B", JS_PATH),
+                ("Temporal.Duration & { sign: 1 }", JS_PATH),
+                ("a::b.C & { d: 1 }", JS_PATH),
+                ("globalThis.Foo | { a: any }", JS_PATH),
                 // No block of Rust starts with a literal and a `:`.
                 ("{ 1: any }", LITERAL_NAME),
                 ("{ 'a': any }", LITERAL_NAME),
@@ -4636,7 +4659,8 @@ mod tests {
             ],
         );
 
-        // A word that is a type in TypeScript is no class of an alternative.
+        // A word that is a type in TypeScript is no class of an alternative,
+        // and a path is.
         for word in [
             "any",
             "unknown",
@@ -4646,13 +4670,15 @@ mod tests {
             "bigint",
             "symbol",
             "object",
+            "function",
             "undefined",
             "never",
+            "void",
+            "null",
         ] {
             let error = format!(
-                "`{word}` is a type in TypeScript, not a class; \
-                     write `globalThis.{word}` for a global class of that name, \
-                     outside an `extern` block with a `module`"
+                "`{word}` is not a class: an imported type of that name \
+                 is written as a path, such as `self::{word}`"
             );
             for value in [
                 format!("{word} | {{ a: any }}"),
@@ -4662,127 +4688,124 @@ mod tests {
             ] {
                 assert_type_tests(&[], &[(&value, &error)]);
             }
-            let class = format!("{{ a: any }} | globalThis.{word} | {word}.Foo & {{}}");
+            let classes = format!("{{ a: any }} | self::{word} | {word}::Foo & {{}} | {word}<Foo>");
             assert_eq!(
-                type_test_alternatives(class.parse().unwrap()),
-                Some(3),
-                "{class}"
+                type_test_classes(&classes),
+                [
+                    None,
+                    Some(format!("self::{word}")),
+                    Some(format!("{word}::Foo")),
+                    Some(format!("{word}<Foo>")),
+                ],
+                "{classes}"
             );
         }
-    }
-
-    /// The error of expanding an `extern` block, if it is one.
-    fn extern_block_error(
-        attr: proc_macro2::TokenStream,
-        item: proc_macro2::TokenStream,
-    ) -> Option<String> {
-        let error = crate::expand(attr, item).err()?;
-        Some(quote::quote! { #error }.to_string())
     }
 
     #[test]
-    fn is_type_of_class_is_an_identifier() {
-        // What JS reads a class from starts with an identifier, which no
-        // reserved word is, those of strict code and of a module included.
-        for word in [
-            "await",
-            "break",
-            "case",
-            "catch",
-            "class",
-            "const",
-            "continue",
-            "debugger",
-            "delete",
-            "do",
-            "else",
-            "enum",
-            "export",
-            "extends",
-            "false",
-            "finally",
-            "for",
-            "function",
-            "if",
-            "implements",
-            "import",
-            "in",
-            "instanceof",
-            "interface",
-            "let",
-            "new",
-            "null",
-            "package",
-            "private",
-            "protected",
-            "public",
-            "return",
-            "static",
-            "super",
-            "switch",
-            "this",
-            "throw",
-            "true",
-            "try",
-            "typeof",
-            "var",
-            "void",
-            "while",
-            "with",
-            "yield",
+    fn is_type_of_class_is_a_path() {
+        // A class is the path of a type as Rust has it, with or without
+        // type arguments, which are of no class.
+        for (value, classes) in [
+            ("Foo & {}", &["Foo"][..]),
+            ("Foo | Bar", &["Foo", "Bar"]),
+            ("js_sys::Date & { a: 1 }", &["js_sys::Date"]),
+            (
+                "::js_sys::Date | self::Date",
+                &["::js_sys::Date", "self::Date"],
+            ),
+            (
+                "super::a::Foo | crate::Foo",
+                &["super::a::Foo", "crate::Foo"],
+            ),
+            ("Self & {}", &["Self"]),
+            (
+                "js_sys::Array<JsString> | Map<K, V> & {}",
+                &["js_sys::Array<JsString>", "Map<K,V>"],
+            ),
+            ("a::B::<C> & {}", &["a::B::<C>"]),
+            // A name of Rust is raw where it is a keyword, and a name of JS
+            // is none of a class.
+            ("r#type & {}", &["r#type"]),
+            ("r#mod::r#fn | default", &["r#mod::r#fn", "default"]),
+            ("eval | class::new", &["eval", "class::new"]),
         ] {
-            let error = format!("a class cannot start with the JS keyword `{word}`");
-            for value in [
-                format!("{word} & {{}}"),
-                format!("{word}.Foo & {{}}"),
-                format!("{word}.Foo & {{ a: 1 }}"),
-                format!("{{ a: any }} | {word}"),
-                format!("{{ a: any }} | {word}.Foo"),
-                format!("Foo | {word}.Foo"),
-            ] {
-                assert_type_tests(&[], &[(&value, &error)]);
-            }
-            // The rest of a path is the names of properties, which are any.
-            let class = format!("a.{word} & {{}} | globalThis.{word}.{word}");
-            assert_eq!(
-                type_test_alternatives(class.parse().unwrap()),
-                Some(2),
-                "{class}"
-            );
+            let found = type_test_classes(value);
+            let found: Vec<_> = found.iter().map(|class| class.as_deref()).collect();
+            let classes: Vec<_> = classes.iter().copied().map(Some).collect();
+            assert_eq!(found, classes, "{value}");
         }
-        // `eval` and `arguments` are read as any identifier is.
-        for class in ["eval.Foo & {}", "arguments.Foo | Foo", "a.default.new & {}"] {
-            assert!(
-                type_test_alternatives(class.parse().unwrap()).is_some(),
-                "{class}"
-            );
-        }
+        assert_eq!(
+            type_test_classes("{} | Foo & { a: 1 }"),
+            [None, Some("Foo".into())]
+        );
+    }
 
-        // `default` is what a module exports and no global.
-        for class in ["default & {}", "default.Foo & { a: 1 }", "{} | default.Foo"] {
-            let class: proc_macro2::TokenStream = class.parse().unwrap();
-            let block = quote::quote! {
-                extern "C" {
-                    #[wasm_bindgen(is_type_of = #class)]
-                    type Foo;
-                }
-            };
-            for module in [
-                quote::quote! { module = "foo" },
-                quote::quote! { raw_module = "./foo.js" },
-                quote::quote! { inline_js = "export default class {}" },
-            ] {
-                assert_eq!(extern_block_error(module, block.clone()), None, "{class}");
-            }
-            let error = extern_block_error(quote::quote! {}, block).expect("an error");
-            assert!(
-                error.contains(
-                    "a class can start with `default`, the default export of a module, \
-                     only in an `extern` block with a `module`"
-                ),
-                "{class}: {error}"
-            );
+    /// What an `extern` block expands to.
+    fn expand_extern_block(
+        attr: proc_macro2::TokenStream,
+        item: proc_macro2::TokenStream,
+    ) -> String {
+        match crate::expand(attr, item) {
+            Ok(tokens) => tokens.to_string(),
+            Err(error) => panic!("{}", quote::quote! { #error }),
         }
+    }
+
+    #[test]
+    fn is_type_of_class_of_an_imported_type() {
+        use quote::quote;
+
+        let count = |tokens: &str, of: &str| tokens.matches(of).count();
+        let block = quote! {
+            extern "C" {
+                type Foo;
+                #[wasm_bindgen(js_namespace = a, js_name = B)]
+                type Bar<T>;
+            }
+        };
+
+        // An imported type has its class in a constant and nothing more.
+        for attr in [
+            quote! {},
+            quote! { module = "foo" },
+            quote! { raw_module = "./foo.js" },
+        ] {
+            let tokens = expand_extern_block(attr, block.clone());
+            assert_eq!(count(&tokens, "ImportedClass for"), 2);
+            assert_eq!(count(&tokens, "const CLASS"), 2);
+            assert_eq!(count(&tokens, "fn linked"), 0);
+            assert_eq!(count(&tokens, "__wbindgen_keep_"), 0);
+        }
+        // One whose JS is in its program has what keeps the program linked.
+        let tokens = expand_extern_block(quote! { inline_js = "export class Foo {}" }, block);
+        assert_eq!(count(&tokens, "ImportedClass for"), 2);
+        assert_eq!(count(&tokens, "fn linked"), 4);
+
+        // A test that names classes reads each where it is written, and its
+        // shim is of where that is.
+        let tokens = expand_extern_block(
+            quote! { module = "foo" },
+            quote! {
+                extern "C" {
+                    #[wasm_bindgen(is_type_of = js_sys::Date & { a: any } | super::Foo<T> | { b: 1 })]
+                    type Stamped;
+                    #[wasm_bindgen(is_type_of = { a: any })]
+                    type Plain;
+                }
+            },
+        );
+        let class = |path: &str| format!("< {path} as wasm_bindgen :: __rt :: ImportedClass >");
+        assert_eq!(count(&tokens, &class("js_sys :: Date")), 3);
+        assert_eq!(count(&tokens, &class("super :: Foo < T >")), 3);
+        assert_eq!(count(&tokens, "__wbindgen_keep_"), 1);
+        assert_eq!(count(&tokens, "link_name"), 1);
+        // A type whose own test is in JS has no class.
+        assert_eq!(
+            count(&tokens, "const CLASS : & 'static [u8] = b\"\""),
+            2,
+            "{tokens}"
+        );
     }
 
     #[test]
@@ -4842,7 +4865,7 @@ mod tests {
                 ("{ a: any; b: 1; }", &[("a", "any"), ("b", "1")]),
                 ("{a:any,b:1;c:2,}", &[("a", "any"), ("b", "1"), ("c", "2")]),
                 (
-                    "Foo & { a: any } | { b: 1 | 2 } | a.B",
+                    "Foo & { a: any } | { b: 1 | 2 } | a::B",
                     &[("a", "any"), ("b", "1 | 2")],
                 ),
                 // A property may be given again, as far as its syntax goes.
@@ -4944,7 +4967,7 @@ mod tests {
                 ("{ a: string }", TYPE),
                 ("{ a: undefined }", TYPE),
                 ("{ a: Foo }", TYPE),
-                ("{ a: a.B }", TYPE),
+                ("{ a: a::B }", TYPE),
                 ("{ a: any[] }", ARRAY),
             ],
         );
