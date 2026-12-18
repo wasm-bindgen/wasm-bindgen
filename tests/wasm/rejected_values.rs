@@ -1,0 +1,331 @@
+//! A value JS passes that its glue rejects leaks nothing, and a sequence
+//! Rust gives is released however far JS got in reading it.
+
+use wasm_bindgen::prelude::*;
+use wasm_bindgen_test::*;
+
+use core::sync::atomic::{AtomicU32, Ordering};
+
+static LIVE: AtomicU32 = AtomicU32::new(0);
+
+#[wasm_bindgen]
+pub struct Kept(u32);
+
+#[wasm_bindgen]
+impl Kept {
+    #[wasm_bindgen(constructor)]
+    pub fn new(value: u32) -> Kept {
+        LIVE.fetch_add(1, Ordering::Relaxed);
+        Kept(value)
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn value(&self) -> u32 {
+        self.0
+    }
+
+    #[wasm_bindgen(js_name = liveCount)]
+    pub fn live_count() -> u32 {
+        LIVE.load(Ordering::Relaxed)
+    }
+
+    #[wasm_bindgen(js_name = whileBorrowed)]
+    pub fn while_borrowed(&self, f: &js_sys::Function) -> Result<JsValue, JsValue> {
+        f.call0(&JsValue::NULL)
+    }
+
+    #[wasm_bindgen(js_name = mergeMaybe)]
+    pub fn merge_maybe(self, _other: Option<Kept>) -> String {
+        String::new()
+    }
+
+    /// How many instances it was given.
+    pub fn eat(self, _other: Kept, third: Option<Kept>) -> u32 {
+        2 + third.is_some() as u32
+    }
+}
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        LIVE.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+#[wasm_bindgen]
+pub fn rejected_points(_v: Vec<Kept>) {}
+
+#[wasm_bindgen]
+pub fn rejected_maybe_points(_v: Vec<Option<Kept>>) {}
+
+#[wasm_bindgen]
+pub fn rejected_point_then_names(_a: Kept, _b: Vec<String>) {}
+
+#[wasm_bindgen]
+pub fn rejected_point_then_point(_a: Kept, _b: Kept) {}
+
+#[wasm_bindgen]
+pub fn rejected_point_then_maybe_point(_a: Kept, _b: Option<Kept>) {}
+
+#[wasm_bindgen]
+pub fn rejected_point_then_nested(_a: Kept, _b: Vec<Vec<String>>) {}
+
+#[wasm_bindgen]
+pub fn rejected_nested_points(_v: Vec<Vec<Kept>>) {}
+
+#[wasm_bindgen]
+pub fn rejected_maybe_nested(_v: Vec<Option<Vec<String>>>) -> usize {
+    _v.len()
+}
+
+#[wasm_bindgen]
+pub fn rejected_names_then_point(_a: Vec<String>, _b: Kept) {}
+
+#[wasm_bindgen]
+pub fn rejected_nested_names_then_point(_a: Vec<Vec<String>>, _b: Kept) {}
+
+#[wasm_bindgen]
+pub fn rejected_points_then_point(_a: Vec<Kept>, _b: Kept) {}
+
+#[wasm_bindgen]
+pub fn rejected_points_then_chars(_a: Vec<Kept>, _b: &Kept, _c: Vec<char>) {}
+
+#[wasm_bindgen]
+pub fn rejected_points_then_maybe_chars(_a: Vec<Kept>, _b: Vec<Option<char>>) {}
+
+#[wasm_bindgen]
+pub fn rejected_names(v: Vec<String>) -> usize {
+    v.len()
+}
+
+#[wasm_bindgen]
+pub fn rejected_boxed_names(v: Box<[String]>) -> usize {
+    v.len()
+}
+
+#[wasm_bindgen]
+pub fn rejected_maybe_names(v: Option<Vec<String>>) -> usize {
+    v.map_or(0, |v| v.len())
+}
+
+#[wasm_bindgen]
+pub fn rejected_maybe_strings(v: Vec<Option<String>>) -> usize {
+    v.len()
+}
+
+#[wasm_bindgen]
+pub fn rejected_maybe_maybe_strings(v: Option<Vec<Option<String>>>) -> usize {
+    v.map_or(0, |v| v.len())
+}
+
+#[wasm_bindgen]
+pub fn rejected_nested_maybe_strings(v: Vec<Vec<Option<String>>>) -> usize {
+    v.len()
+}
+
+#[wasm_bindgen]
+#[derive(Clone, Copy)]
+pub enum RejectedLevel {
+    Low = 1,
+    High = 2,
+}
+
+#[wasm_bindgen]
+#[derive(Clone, Copy)]
+pub enum RejectedName {
+    A = "a",
+    B = "b",
+}
+
+#[wasm_bindgen]
+pub fn rejected_chars(v: Vec<char>) -> Vec<char> {
+    v
+}
+
+#[wasm_bindgen]
+pub fn rejected_maybe_chars(v: Option<Vec<char>>) -> Option<Vec<char>> {
+    v
+}
+
+#[wasm_bindgen]
+pub fn rejected_bools(v: Vec<bool>) -> Vec<bool> {
+    v
+}
+
+#[wasm_bindgen]
+pub fn rejected_levels(v: Vec<RejectedLevel>) -> Vec<RejectedLevel> {
+    v
+}
+
+#[wasm_bindgen]
+pub fn rejected_level_names(v: Option<Vec<RejectedName>>) -> Option<Vec<RejectedName>> {
+    v
+}
+
+#[wasm_bindgen]
+pub fn rejected_names_then_maybe_numbers(_a: Vec<String>, v: Vec<Option<i64>>) -> usize {
+    v.len()
+}
+
+#[wasm_bindgen]
+pub fn rejected_returned_names() -> bool {
+    js_not_names().is_err()
+}
+
+#[wasm_bindgen]
+pub fn rejected_named(_a: Kept, _names: Vec<String>) -> String {
+    String::new()
+}
+
+#[wasm_bindgen]
+pub fn rejected_handles() -> u32 {
+    wasm_bindgen::externref_heap_live_count()
+}
+
+#[wasm_bindgen]
+pub fn given_names(n: usize) -> Vec<String> {
+    (0..n).map(|_| "a".repeat(200 * 1024)).collect()
+}
+
+#[wasm_bindgen]
+pub fn given_nested_names(n: usize) -> Vec<Vec<String>> {
+    (0..n).map(|_| given_names(2)).collect()
+}
+
+#[wasm_bindgen]
+pub fn given_points(n: u32) -> Vec<Kept> {
+    (0..n).map(Kept::new).collect()
+}
+
+#[wasm_bindgen]
+pub fn given_maybe_points(n: u32) -> Vec<Option<Kept>> {
+    (0..n).map(|i| Some(Kept::new(i))).collect()
+}
+
+#[wasm_bindgen]
+pub fn given_values(n: u32) -> Vec<JsValue> {
+    (0..n).map(|i| JsValue::from(format!("v{i}"))).collect()
+}
+
+#[wasm_bindgen]
+pub fn given_maybe_values(n: u32) -> Vec<Option<JsValue>> {
+    (0..n)
+        .map(|i| Some(JsValue::from(format!("v{i}"))))
+        .collect()
+}
+
+/// Whether JS failed to take a call's values.
+#[wasm_bindgen]
+pub fn given_mixed() -> bool {
+    js_takes_mixed(
+        given_points(2),
+        &|| {},
+        given_names(2),
+        given_values(2),
+        "a".repeat(200 * 1024),
+        vec![0; 200 * 1024],
+    )
+    .is_err()
+}
+
+/// Whether JS failed to take a call's values.
+#[wasm_bindgen]
+pub fn given_owned() -> bool {
+    js_takes_owned(
+        Kept::new(1),
+        Some(Kept::new(2)),
+        JsValue::from(1.5),
+        given_names(2),
+    )
+    .is_err()
+}
+
+#[wasm_bindgen(module = "tests/wasm/rejected_values.js")]
+extern "C" {
+    #[wasm_bindgen(js_name = rejectedByRust)]
+    fn rejected_by_rust();
+    #[wasm_bindgen(js_name = rejectedMoved)]
+    fn rejected_moved();
+    #[wasm_bindgen(js_name = rejectedNotArrays)]
+    fn rejected_not_arrays();
+    #[wasm_bindgen(js_name = rejectedSizes)]
+    fn rejected_sizes();
+    #[wasm_bindgen(js_name = rejectedChanging)]
+    fn rejected_changing(memory: JsValue);
+    #[wasm_bindgen(js_name = takenNotArrays)]
+    fn taken_not_arrays();
+    #[wasm_bindgen(catch, js_name = jsNotNames)]
+    fn js_not_names() -> Result<Vec<String>, JsValue>;
+    #[wasm_bindgen(js_name = failedDecodes)]
+    fn failed_decodes(memory: JsValue);
+    #[wasm_bindgen(catch, js_name = jsTakesMixed)]
+    fn js_takes_mixed(
+        a: Vec<Kept>,
+        f: &dyn Fn(),
+        b: Vec<String>,
+        c: Vec<JsValue>,
+        d: String,
+        e: Vec<u8>,
+    ) -> Result<(), JsValue>;
+    #[wasm_bindgen(catch, js_name = jsTakesOwned)]
+    fn js_takes_owned(a: Kept, b: Option<Kept>, c: JsValue, d: Vec<String>) -> Result<(), JsValue>;
+    #[wasm_bindgen(catch, js_name = jsBadNames)]
+    fn js_bad_names() -> Result<Vec<String>, JsValue>;
+    #[wasm_bindgen(catch, js_name = jsBadPoints)]
+    fn js_bad_points() -> Result<Vec<Kept>, JsValue>;
+    #[wasm_bindgen(catch, js_name = jsBadNestedPoints)]
+    fn js_bad_nested_points() -> Result<Vec<Vec<Kept>>, JsValue>;
+}
+
+#[wasm_bindgen_test]
+fn arguments_rust_rejects() {
+    rejected_by_rust();
+}
+
+#[wasm_bindgen_test]
+fn arguments_moved() {
+    rejected_moved();
+}
+
+#[wasm_bindgen_test]
+fn arguments_not_arrays() {
+    rejected_not_arrays();
+}
+
+#[wasm_bindgen_test]
+fn arguments_not_arrays_taken() {
+    taken_not_arrays();
+}
+
+// On wasm64 these are sizes that can be allocated.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen_test]
+fn arguments_too_long() {
+    rejected_sizes();
+}
+
+// Whatever of a call changes while its values are taken.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen_test]
+fn arguments_changing() {
+    rejected_changing(wasm_bindgen::memory());
+}
+
+#[wasm_bindgen_test]
+fn returns() {
+    // A value an import with `catch` returns is rejected as the import's
+    // error.
+    assert!(js_bad_names().is_err());
+
+    // The points taken ahead of the rejected value are freed.
+    let live = Kept::live_count();
+    assert!(js_bad_points().is_err());
+    assert_eq!(Kept::live_count(), live);
+
+    assert!(js_bad_nested_points().is_err());
+    assert_eq!(Kept::live_count(), live);
+}
+
+#[wasm_bindgen_test]
+fn decodes() {
+    failed_decodes(wasm_bindgen::memory());
+}

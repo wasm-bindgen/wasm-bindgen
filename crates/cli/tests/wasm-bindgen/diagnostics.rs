@@ -799,3 +799,126 @@ fn seq_modes_are_validated_when_explicit() {
     )
     .unwrap();
 }
+
+/// A value Rust returns is JS's for good, so it can't hold a closure that is
+/// only lent for a call.
+#[test]
+fn returned_sequence_cannot_lend_a_closure() {
+    let err = Project::new("returned_sequence_cannot_lend_a_closure")
+        .file(
+            "src/lib.rs",
+            r#"
+                use wasm_bindgen::prelude::*;
+
+                #[wasm_bindgen]
+                pub fn lent() -> Vec<&'static dyn Fn()> {
+                    Vec::new()
+                }
+            "#,
+        )
+        .wasm_bindgen("")
+        .unwrap_err();
+
+    assert_contains!(
+        format!("{err:?}"),
+        "a closure can't be lent by a value that Rust returns"
+    );
+}
+
+/// As is the value `JsValue::from` makes of one.
+#[test]
+fn cast_sequence_cannot_lend_a_closure() {
+    let err = Project::new("cast_sequence_cannot_lend_a_closure")
+        .file(
+            "src/lib.rs",
+            r#"
+                use wasm_bindgen::prelude::*;
+
+                #[wasm_bindgen]
+                pub fn lent() -> JsValue {
+                    let f = || {};
+                    JsValue::from(vec![&f as &dyn Fn()])
+                }
+            "#,
+        )
+        .wasm_bindgen("")
+        .unwrap_err();
+
+    assert_contains!(
+        format!("{err:?}"),
+        "a closure can't be lent by a value that Rust returns"
+    );
+}
+
+/// Only the argument itself is a view of wasm memory, so a sequence would
+/// hold a copy of a `&mut [T]`, which JS's writes never leave.
+#[test]
+fn sequence_cannot_hold_a_mutable_slice() {
+    let err = Project::new("sequence_cannot_hold_a_mutable_slice")
+        .file(
+            "src/lib.rs",
+            r#"
+                use wasm_bindgen::prelude::*;
+
+                #[wasm_bindgen]
+                extern "C" {
+                    fn take(v: Vec<&mut [u32]>);
+                }
+
+                #[wasm_bindgen]
+                pub fn run() {
+                    take(Vec::new());
+                }
+            "#,
+        )
+        .wasm_bindgen("")
+        .unwrap_err();
+
+    assert_contains!(format!("{err:?}"), "a `&mut [T]` can't be an element");
+}
+
+/// A sequence that is lent has no borrowed form of a `&mut [T]` to lend.
+#[test]
+fn lent_sequence_cannot_hold_a_mutable_slice() {
+    let err = Project::new("lent_sequence_cannot_hold_a_mutable_slice")
+        .file(
+            "src/lib.rs",
+            r#"
+                use wasm_bindgen::prelude::*;
+
+                #[wasm_bindgen]
+                extern "C" {
+                    fn take(v: &[&mut [u32]]);
+                }
+
+                #[wasm_bindgen]
+                pub fn run() {
+                    take(&[]);
+                }
+            "#,
+        )
+        .build_err();
+
+    assert_contains!(err, "`&mut [u32]: RefIntoWasmAbi` is not satisfied");
+}
+
+/// `()` crosses as nothing, so a sequence has no cell to hold one in, which
+/// the build finds where it lays the element out.
+#[test]
+fn sequence_cannot_hold_unit() {
+    let err = Project::new("sequence_cannot_hold_unit")
+        .file(
+            "src/lib.rs",
+            r#"
+                use wasm_bindgen::prelude::*;
+
+                #[wasm_bindgen]
+                pub fn units() -> JsValue {
+                    JsValue::from(vec![(), ()])
+                }
+            "#,
+        )
+        .build_err();
+
+    assert_contains!(err, "a sequence's element must cross as at least one word");
+}

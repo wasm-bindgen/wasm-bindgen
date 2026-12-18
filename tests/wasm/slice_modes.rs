@@ -39,9 +39,10 @@
 //!   memory (no accidental default flip)
 
 use js_sys::JsString;
-use wasm_bindgen::convert::{IntoWasmAbi, VectorRefIntoWasmAbi};
+use wasm_bindgen::convert::{IntoWasmAbi, RefIntoWasmAbi};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::Clamped;
+use wasm_bindgen::SafeInteger;
 use wasm_bindgen_test::*;
 
 #[wasm_bindgen(module = "tests/wasm/slice_modes.js")]
@@ -124,7 +125,7 @@ extern "C" {
     // element (`JsString`) it is a no-op, and JS receives the fresh `Array`
     // the handle tier always produces.
     #[wasm_bindgen(experimental_generic_mono, js_name = kindsOf)]
-    fn describe_generic<T: VectorRefIntoWasmAbi>(v: &[T]) -> String;
+    fn describe_generic<T: RefIntoWasmAbi>(v: &[T]) -> String;
 
     // String and handle slices are untouched by `copy`: exactly as without a
     // mode, a fresh `Array` of the same handles, with no Rust-side copy.
@@ -206,25 +207,25 @@ extern "C" {
 #[wasm_bindgen(module = "tests/wasm/slice_modes.js")]
 extern "C" {
     #[wasm_bindgen(experimental_generic_mono, js_name = kindsOf)]
-    fn kinds_generic<T: VectorRefIntoWasmAbi>(v: &[T]) -> String;
+    fn kinds_generic<T: RefIntoWasmAbi>(v: &[T]) -> String;
 
     #[wasm_bindgen(experimental_generic_mono, js_name = joined)]
-    fn joined_generic<T: VectorRefIntoWasmAbi>(v: &[T]) -> String;
+    fn joined_generic<T: RefIntoWasmAbi>(v: &[T]) -> String;
 
     #[wasm_bindgen(experimental_generic_mono, js_name = kindsOf)]
-    fn kinds_generic_opt<T: VectorRefIntoWasmAbi>(v: Option<&[T]>) -> String;
+    fn kinds_generic_opt<T: RefIntoWasmAbi>(v: Option<&[T]>) -> String;
 
     // `Option<&[T]>` under a mode: formerly a "nested reference" compile
     // error on this path, now just a slice.
     #[wasm_bindgen(experimental_generic_mono, slice = copy, js_name = kindsOf)]
-    fn kinds_generic_opt_copy<T: VectorRefIntoWasmAbi>(v: Option<&[T]>) -> String;
+    fn kinds_generic_opt_copy<T: RefIntoWasmAbi>(v: Option<&[T]>) -> String;
 
     #[wasm_bindgen(experimental_generic_mono, slice = array, js_name = kindsOf)]
-    fn kinds_generic_opt_array<T: VectorRefIntoWasmAbi>(v: Option<&[T]>) -> String;
+    fn kinds_generic_opt_array<T: RefIntoWasmAbi>(v: Option<&[T]>) -> String;
 
     // Per-arg modes on one generic import, each resolved per instantiation.
     #[wasm_bindgen(experimental_generic_mono, js_name = kindsOf)]
-    fn kinds_generic_mixed<T: VectorRefIntoWasmAbi>(
+    fn kinds_generic_mixed<T: RefIntoWasmAbi>(
         #[wasm_bindgen(slice = copy)] copied: &[T],
         #[wasm_bindgen(slice = array)] as_array: &[T],
         view: &[T],
@@ -233,12 +234,18 @@ extern "C" {
     // `array` fits every instantiation, written on the argument too, and a
     // generic `Vec<T>` resolves `vec` per instantiation in the same way.
     #[wasm_bindgen(experimental_generic_mono, js_name = kindsOf)]
-    fn kinds_generic_explicit_array<T: VectorRefIntoWasmAbi>(
+    fn kinds_generic_explicit_array<T: RefIntoWasmAbi>(
         #[wasm_bindgen(slice = array)] borrowed: &[T],
         #[wasm_bindgen(vec = array)] owned: Vec<T>,
     ) -> String
     where
         Vec<T>: IntoWasmAbi;
+
+    // A generic vector is bounded by its element, optional or not.
+    #[wasm_bindgen(experimental_generic_mono, js_name = joined)]
+    fn joined_generic_vec<T: IntoWasmAbi>(v: Vec<T>) -> String;
+    #[wasm_bindgen(experimental_generic_mono, js_name = joined)]
+    fn joined_generic_opt_vec<T: IntoWasmAbi>(v: Option<Vec<T>>) -> String;
 
     // A concrete element alongside a type parameter.
     #[wasm_bindgen(experimental_generic_mono, js_name = joined)]
@@ -418,4 +425,99 @@ fn per_mono_per_arg_modes_resolve_per_instantiation() {
     );
     let s = ["a".to_string()];
     assert_eq!(kinds_generic_explicit_array(&s, s.to_vec()), "Array,Array");
+
+    assert_eq!(joined_generic_vec(vec![1u8, 2]), "Uint8Array:fresh:1,2");
+    assert_eq!(joined_generic_vec(s.to_vec()), "Array:a");
+    assert_eq!(
+        joined_generic_opt_vec(Some(vec![1u8, 2])),
+        "Uint8Array:fresh:1,2"
+    );
+    assert_eq!(joined_generic_opt_vec(Some(s.to_vec())), "Array:a");
+    assert_eq!(joined_generic_opt_vec(None::<Vec<String>>), "undefined");
+}
+
+#[wasm_bindgen(module = "tests/wasm/slice_modes.js")]
+extern "C" {
+    #[wasm_bindgen(js_name = kindOf)]
+    fn kind_of_safe_vec(v: Vec<SafeInteger<u64>>) -> String;
+    #[wasm_bindgen(vec = array, js_name = kindOf)]
+    fn kind_of_array_safe_vec(v: Vec<SafeInteger<u64>>) -> String;
+    #[wasm_bindgen(vec = array, js_name = kindOf)]
+    fn kind_of_array_opt_safe_vec(v: Option<Vec<SafeInteger<u64>>>) -> String;
+    #[wasm_bindgen(js_name = kindOf)]
+    fn kind_of_safe_slice(v: &[SafeInteger<u64>]) -> String;
+    #[wasm_bindgen(slice = copy, js_name = kindOf)]
+    fn kind_of_copy_safe_slice(v: &[SafeInteger<u64>]) -> String;
+    #[wasm_bindgen(slice = array, js_name = joined)]
+    fn joined_array_safe_slice(v: &[SafeInteger<u64>]) -> String;
+    #[wasm_bindgen(slice_to_array, js_name = kindOf)]
+    fn kind_of_alias_safe_slice(v: &[SafeInteger<u64>]) -> String;
+}
+
+// A sequence of an element that crosses as an `f64` is a `Float64Array`,
+// which the modes apply to as they do to one of `f64`.
+#[wasm_bindgen_test]
+fn modes_apply_to_a_typed_cell() {
+    let safe = || vec![SafeInteger::<u64>::from(1), SafeInteger::from(2)];
+    assert_eq!(kind_of_safe_vec(safe()), "Float64Array");
+    assert_eq!(kind_of_array_safe_vec(safe()), "Array");
+    assert_eq!(kind_of_array_opt_safe_vec(Some(safe())), "Array");
+    assert_eq!(kind_of_array_opt_safe_vec(None), "undefined");
+    assert_eq!(kind_of_safe_slice(&safe()), "Float64Array");
+    assert_eq!(kind_of_copy_safe_slice(&safe()), "Float64Array");
+    assert_eq!(joined_array_safe_slice(&safe()), "Array:1,2");
+    assert_eq!(kind_of_alias_safe_slice(&safe()), "Array");
+}
+
+#[wasm_bindgen(js_name = slice_modes_lent_bytes)]
+pub fn lent_bytes() -> Vec<&'static [u8]> {
+    vec![&[1, 2], &[3]]
+}
+
+#[wasm_bindgen(js_name = slice_modes_maybe_lent_bytes)]
+pub fn maybe_lent_bytes() -> Vec<Option<&'static [u8]>> {
+    vec![Some(&[1, 2]), None]
+}
+
+#[wasm_bindgen(js_name = slice_modes_nested_lent_floats)]
+pub fn nested_lent_floats() -> Vec<Vec<&'static [f64]>> {
+    vec![vec![&[1.5]], vec![]]
+}
+
+#[wasm_bindgen(js_name = slice_modes_async_lent_bytes)]
+pub async fn async_lent_bytes() -> Vec<&'static [u8]> {
+    vec![&[1, 2], &[3]]
+}
+
+#[wasm_bindgen(module = "tests/wasm/slice_modes.js")]
+extern "C" {
+    fn js_returned_bytes_are_copies();
+    #[wasm_bindgen(catch)]
+    async fn js_async_returned_bytes_are_copies() -> Result<(), JsValue>;
+    fn js_lent_bytes_are_copies(bytes: Vec<&[u8]>) -> bool;
+    fn js_holds_no_view(v: &JsValue) -> bool;
+    fn js_fill(v: &JsValue, byte: u8);
+}
+
+// A numeric slice is a view of wasm memory only as the argument itself. One
+// that a sequence holds is copied, as nothing ties the sequence to its lender.
+#[wasm_bindgen_test]
+async fn an_element_lends_no_view() {
+    js_returned_bytes_are_copies();
+    js_async_returned_bytes_are_copies().await.unwrap();
+    assert!(js_lent_bytes_are_copies(vec![&[1, 2], &[3]]));
+
+    let bytes = vec![0x41u8; 64];
+    let floats = [1.5f64];
+    let held: JsValue = vec![&bytes[..]].into();
+    assert!(js_holds_no_view(&held));
+    js_fill(&held, 0xff);
+    assert_eq!(bytes, [0x41; 64]);
+
+    assert!(js_holds_no_view(&vec![Some(&bytes[..]), None].into()));
+    assert!(js_holds_no_view(&vec![vec![&bytes[..]]].into()));
+    assert!(js_holds_no_view(&vec![Clamped(&bytes[..])].into()));
+    assert!(js_holds_no_view(
+        &vec![&floats[..]].into_boxed_slice().into()
+    ));
 }
