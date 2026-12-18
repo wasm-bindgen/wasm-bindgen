@@ -1116,6 +1116,32 @@ impl<E: core::fmt::Debug> Main for &mut MainWrapper<Result<(), E>> {
 
 pub use wasm_bindgen_shared::module_path_hash;
 
+/// An imported `type`, which a class in the test of an `is_type_of` is the
+/// path of.
+#[cfg_attr(
+    wbg_diagnostic,
+    diagnostic::on_unimplemented(
+        message = "`{Self}` is not an imported type, whose JS class an `is_type_of` can test",
+        label = "not a `type` of an `extern` block of `#[wasm_bindgen]`",
+        note = "a class in the test of an `is_type_of` is the path of an imported type"
+    )
+)]
+#[doc(hidden)]
+pub trait ImportedClass {
+    /// The import that the JS class of the type is, as the declaration of
+    /// the type has it and the schema encodes it, which a test that names
+    /// the type holds for the CLI.
+    const CLASS: &'static [u8];
+
+    /// A call into the object file that declares the type, which only a type
+    /// of a local file, of an `inline_js` or of a module of a crate that has
+    /// a `package.json` has: the JS and the dependencies are in the custom
+    /// section of that object file, which what names the type is linked with
+    /// by this.
+    #[inline(always)]
+    fn linked() {}
+}
+
 pub const fn flat_len<T, const SIZE: usize>(slices: [&[T]; SIZE]) -> usize {
     let mut len = 0;
     let mut i = 0;

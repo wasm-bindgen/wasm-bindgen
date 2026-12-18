@@ -371,8 +371,16 @@ pub struct ImportType {
     pub doc_comment: Option<String>,
     /// The name of the shim to check instanceof for this type
     pub instanceof_shim: String,
-    /// The name of the remote function to use for the generated is_type_of
-    pub is_type_of: Option<syn::Expr>,
+    /// The test to use for the generated is_type_of
+    pub is_type_of: Option<IsTypeOf>,
+    /// The name of the shim of an is_type_of that is a test in JS
+    pub is_type_of_shim: String,
+    /// The import that the JS class of the type is, as the schema encodes an
+    /// `ImportedClass`
+    pub class: Vec<u8>,
+    /// Whether the program of this declaration holds what the class needs:
+    /// the local file or the `inline_js` that it is of, or a `package.json`
+    pub class_in_program: bool,
     /// The list of classes this extends, if any
     pub extends: Vec<syn::Path>,
     /// A custom prefix to add and attempt to fall back to, if the type isn't found
@@ -391,6 +399,95 @@ pub struct ImportType {
     pub wasm_bindgen: Path,
     /// Validated generics
     pub generics: syn::Generics,
+}
+
+/// The `is_type_of` of an imported type
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone)]
+pub enum IsTypeOf {
+    /// A Rust `fn(&JsValue) -> bool`
+    Expr(syn::Expr),
+    /// A test of the value in JS
+    Test(TypeTest),
+}
+
+/// A test of a JS value that passes when any of its alternatives does
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone, Hash)]
+pub struct TypeTest {
+    /// The alternatives, in the order they are tried
+    pub alternatives: Vec<TypeTestAlternative>,
+}
+
+/// One alternative of a [`TypeTest`]
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone, Hash)]
+pub struct TypeTestAlternative {
+    /// The imported type whose JS class a value is an `instanceof`. With
+    /// none, a value is any non-null object.
+    pub class: Option<TypeTestClass>,
+    /// The properties a value has, each tested in order
+    pub properties: Vec<TypeTestProperty>,
+}
+
+/// The Rust path of an imported type that a [`TypeTest`] names for its JS
+/// class
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone)]
+pub struct TypeTestClass(pub syn::Path);
+
+impl Hash for TypeTestClass {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        // What is written, which is one type only where it is written: the
+        // shim of a test that names a class is told apart by that as well.
+        quote::ToTokens::to_token_stream(&self.0)
+            .to_string()
+            .hash(state)
+    }
+}
+
+impl TypeTest {
+    /// The imported types that the test names for their classes
+    pub fn classes(&self) -> impl Iterator<Item = &TypeTestClass> {
+        self.alternatives
+            .iter()
+            .filter_map(|alternative| alternative.class.as_ref())
+    }
+}
+
+/// A property tested by a [`TypeTestAlternative`]
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone, Hash)]
+pub struct TypeTestProperty {
+    /// The name of the property
+    pub name: String,
+    /// The members of the union that is the type of the property, which
+    /// holds a value of any of them
+    pub members: Vec<TypeTestMember>,
+}
+
+/// One member of the type of a [`TypeTestProperty`]
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone, Hash)]
+pub enum TypeTestMember {
+    /// `any` or `unknown`: the value has the property, whatever it holds
+    Any,
+    /// A literal, which the property is strictly equal to
+    Literal(TypeTestValue),
+}
+
+/// The literal of a [`TypeTestMember::Literal`]
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone, Hash)]
+pub enum TypeTestValue {
+    /// A string
+    String(String),
+    /// A finite number, as Rust formats an `f64`
+    Number(String),
+    /// A boolean
+    Bool(bool),
+    /// `null`
+    Null,
 }
 
 /// The metadata for a String Enum

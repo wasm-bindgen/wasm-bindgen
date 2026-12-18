@@ -99,6 +99,12 @@ struct Context<'a> {
     /// module order; used to re-sort them by final name afterwards (see
     /// `restore_export_order`).
     demangled_exports: Vec<ExportId>,
+    /// Every `inline_js` of every program by its `inline_js_identifier`, as
+    /// the crate and the index in the crate that `program` has it at: the
+    /// class of a type of one is named so by the tests of other programs.
+    inline_snippets: HashMap<String, (String, usize)>,
+    /// How many tests that name a class have each name in JS.
+    type_test_shims: HashMap<String, u32>,
 }
 
 /// Owned JS-binding metadata for a generic import, captured from its decoded
@@ -196,10 +202,29 @@ pub fn process(
         colliding_items: Default::default(),
         ambiguous_items: Default::default(),
         demangled_exports: Default::default(),
+        inline_snippets: Default::default(),
+        type_test_shims: Default::default(),
     };
     cx.init()?;
 
     resolve_item_identities(&mut cx, &programs)?;
+
+    // A snippet is numbered among those of its crate in the order of the
+    // programs, as `program` does it. Of two of the same text in a crate the
+    // first is found, which is also the one that the `instanceof` of a type
+    // declared with either is of, their shims being of the one name.
+    let mut snippet_counts: HashMap<&str, usize> = HashMap::new();
+    for program in programs.iter() {
+        let crate_ = program.unique_crate_identifier;
+        let count = snippet_counts.entry(crate_).or_default();
+        for snippet in program.inline_js.iter() {
+            let identifier = wasm_bindgen_shared::inline_js_identifier(crate_, snippet);
+            cx.inline_snippets
+                .entry(identifier)
+                .or_insert_with(|| (crate_.to_string(), *count));
+            *count += 1;
+        }
+    }
 
     for program in programs {
         cx.program(program)?;
@@ -1992,6 +2017,11 @@ impl<'a> Context<'a> {
         };
 
         let generate_typescript = import.generate_typescript;
+
+        if let Some(test) = &type_.is_type_of {
+            self.type_test(test)?;
+        }
+
         let (import_id, _id) = match self.function_imports.get(type_.instanceof_shim) {
             Some(pair) => *pair,
             None => {
@@ -2038,6 +2068,152 @@ impl<'a> Context<'a> {
             .import_map
             .insert(id, AuxImport::Instanceof(js_import));
         Ok(())
+    }
+
+    /// Binds the shim of an `is_type_of` that is a test in JS, if the shim
+    /// is called.
+    fn type_test(&mut self, test: &decode::TypeTest<'_>) -> Result<(), Error> {
+        let site = test.site.as_str();
+        let shim = match site.is_empty() {
+            true => test.shim.to_string(),
+            false => format!("{}_{site}", test.shim),
+        };
+        let Some((import_id, _id)) = self.function_imports.get(&shim).copied() else {
+            return Ok(());
+        };
+        if !site.is_empty() {
+            // Where the test is written is no name in JS, and its line would
+            // rename the shim with every edit above it: the name has the
+            // module alone, and a number where two tests of a module would
+            // otherwise have the one name.
+            let hash = wasm_bindgen_shared::module_path_hash(self.module_path);
+            let mut name = format!("{}_{hash:08x}", test.shim);
+            let taken = self.type_test_shims.entry(name.clone()).or_default();
+            *taken += 1;
+            if *taken > 1 {
+                name = format!("{name}_{taken}");
+            }
+            self.module.imports.get_mut(import_id).name = name;
+        }
+        let id = self.import_adapter(
+            import_id,
+            Function {
+                arguments: vec![Descriptor::Ref(Box::new(Descriptor::Externref))],
+                shim_idx: 0,
+                ret: Descriptor::Boolean,
+                inner_ret: None,
+            },
+            AdapterJsImportKind::Normal,
+        )?;
+        let alternatives = test
+            .alternatives
+            .iter()
+            .map(|alternative| self.type_test_alternative(alternative))
+            .collect::<Result<_, _>>()?;
+        self.aux
+            .import_map
+            .insert(id, AuxImport::TypeTest(alternatives));
+        Ok(())
+    }
+
+    fn type_test_alternative(
+        &self,
+        alternative: &decode::TypeTestAlternative<'_>,
+    ) -> Result<AuxTypeTestAlternative, Error> {
+        let class = match &alternative.class {
+            Some(class) => Some(self.type_test_class(class)?),
+            None => None,
+        };
+        let properties = alternative
+            .properties
+            .iter()
+            .map(|property| {
+                let members = property.members.iter();
+                Ok(AuxTypeTestProperty {
+                    name: property.name.to_string(),
+                    members: members
+                        .map(Self::type_test_member)
+                        .collect::<Result<_, Error>>()?,
+                })
+            })
+            .collect::<Result<_, Error>>()?;
+        Ok(AuxTypeTestAlternative { class, properties })
+    }
+
+    fn type_test_member(member: &decode::TypeTestMember<'_>) -> Result<AuxTypeTestMember, Error> {
+        Ok(match member {
+            decode::TypeTestMember::Any => AuxTypeTestMember::Any,
+            decode::TypeTestMember::Literal(value) => AuxTypeTestMember::Literal(match value {
+                decode::TypeTestValue::String(s) => AuxTypeTestValue::String(s.to_string()),
+                decode::TypeTestValue::Number(n) => match n.parse::<f64>() {
+                    Ok(n) if n.is_finite() => AuxTypeTestValue::Number(n),
+                    _ => bail!("invalid number `{n}` in an `is_type_of`"),
+                },
+                decode::TypeTestValue::Bool(b) => AuxTypeTestValue::Bool(*b),
+                decode::TypeTestValue::Null => AuxTypeTestValue::Null,
+            }),
+        })
+    }
+
+    /// The class of an imported type that a test names, which is imported as
+    /// the declaration of the type has it, wherever the test is written.
+    fn type_test_class(&self, class: &decode::ImportedClass<'_>) -> Result<JsImport, Error> {
+        let item = class.name;
+        if let Some(prefix) = class.vendor_prefixes.first() {
+            // As `determine_import` has it of the type itself.
+            if class.module.is_some() || class.js_namespace.is_some() {
+                bail!(
+                    "an `is_type_of` names the imported type `{item}` with a polyfill of \
+                     `{prefix}`, which only a global of no js namespace has"
+                );
+            }
+            return Ok(JsImport {
+                name: JsImportName::VendorPrefixed {
+                    name: item.to_string(),
+                    prefixes: class
+                        .vendor_prefixes
+                        .iter()
+                        .map(|s| s.to_string())
+                        .collect(),
+                },
+                fields: Vec::new(),
+            });
+        }
+
+        let mut fields = class.js_namespace.as_deref().unwrap_or_default().to_vec();
+        fields.push(item);
+        let mut fields = fields.into_iter().map(str::to_string);
+        let name = fields.next().unwrap();
+        let name = match &class.module {
+            None => JsImportName::Global { name },
+            Some(decode::ImportedClassModule::Named(module)) => JsImportName::LocalModule {
+                module: module.to_string(),
+                name,
+            },
+            Some(decode::ImportedClassModule::RawNamed(module)) => JsImportName::Module {
+                module: module.to_string(),
+                name,
+            },
+            Some(decode::ImportedClassModule::Inline(snippet)) => {
+                let Some((unique_crate_identifier, snippet_idx_in_crate)) =
+                    self.inline_snippets.get(*snippet).cloned()
+                else {
+                    bail!(
+                        "an `is_type_of` names the imported type `{item}` of an `inline_js` \
+                         that is not in this Wasm file"
+                    );
+                };
+                JsImportName::InlineJs {
+                    unique_crate_identifier,
+                    snippet_idx_in_crate,
+                    name,
+                }
+            }
+        };
+        Ok(JsImport {
+            name,
+            fields: fields.collect(),
+        })
     }
 
     fn string_enum(&mut self, string_enum: &decode::StringEnum<'_>) -> Result<(), Error> {
@@ -3259,6 +3435,8 @@ mod tests {
             colliding_items: Default::default(),
             ambiguous_items: Default::default(),
             demangled_exports: Default::default(),
+            inline_snippets: Default::default(),
+            type_test_shims: Default::default(),
         }
     }
 

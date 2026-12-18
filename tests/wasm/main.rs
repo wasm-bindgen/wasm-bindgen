@@ -55,6 +55,7 @@ pub mod imports;
 pub mod inheritance;
 pub mod inner_self;
 pub mod intrinsics;
+pub mod is_type_of;
 pub mod js_keywords;
 pub mod js_namespace_exports;
 pub mod js_objects;

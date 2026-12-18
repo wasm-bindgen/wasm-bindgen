@@ -1,0 +1,183 @@
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: any } |)]
+    type NoAlternative;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = Temporal.Duration & { sign: 1 })]
+    type JsPath;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = fn & { a: any })]
+    type KeywordClass;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: any } | true)]
+    type LiteralClass;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = string | { a: any })]
+    type TypeAsClass;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: any } & Foo)]
+    type NoClass;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: any } | Foo { b: any })]
+    type NoAnd;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: any }[])]
+    type ArrayOfObjects;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = [a, b = 1])]
+    type Brackets;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: any b: any })]
+    type NoSeparator;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { 1: any })]
+    type LiteralName;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: any, 1: any })]
+    type NoName;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: any, b.c: any })]
+    type NestedProperty;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: any, b = 1 })]
+    type NotAType;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: })]
+    type NoMember;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: "b" | })]
+    type NoUnionMember;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: -"b" })]
+    type NegativeString;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: 1u8 })]
+    type Suffix;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: 1n })]
+    type BigInt;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: 1e999 })]
+    type NotFinite;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: "b" | any })]
+    type AnyInUnion;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { r#type: any })]
+    type RawName;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: r"b" })]
+    type RawString;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: { b: any } })]
+    type NestedObject;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: ["b"] })]
+    type Tuple;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: ("b" | "c") })]
+    type Parentheses;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: "b" & "c" })]
+    type Intersection;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: "b"[] })]
+    type ArrayOfLiterals;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: any, readonly b: any })]
+    type Readonly;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a?: "b" })]
+    type Optional;
+}
+
+fn main() {}

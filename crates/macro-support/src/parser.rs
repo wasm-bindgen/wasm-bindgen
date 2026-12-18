@@ -16,6 +16,7 @@ use syn::{ItemFn, Lit, MacroDelimiter, ReturnType};
 use wasm_bindgen_shared::identifier::{is_js_keyword, is_non_value_js_keyword, is_valid_ident};
 
 use crate::ast::{self, ThreadLocal};
+use crate::encode;
 use crate::hash::ShortHash;
 use crate::ClassMarker;
 use crate::Diagnostic;
@@ -102,7 +103,7 @@ macro_rules! attrgen {
             (js_class, false, JsClass(Span, String, Span)),
             (reexport, false, Reexport(Span, Option<String>)),
             (inspectable, false, Inspectable(Span)),
-            (is_type_of, false, IsTypeOf(Span, syn::Expr)),
+            (is_type_of, false, IsTypeOf(Span, ast::IsTypeOf)),
             (extends, false, Extends(Span, syn::Path)),
             (extends_js_class, false, ExtendsJsClass(Span, String, Span)),
             (extends_js_namespace, false, ExtendsJsNamespace(Span, JsNamespace, Vec<Span>)),
@@ -461,6 +462,30 @@ impl Parse for BindgenAttr {
                 return Ok(BindgenAttr::$variant(attr_span, input.parse()?));
             });
 
+            (@parser $variant:ident(Span, ast::IsTypeOf)) => ({
+                input.parse::<Token![=]>()?;
+                // A test is no list of properties, which an array that is
+                // all of an alternative would be: no array is a function.
+                if is_type_test_list(input) {
+                    return Err(error_at(
+                        input,
+                        "a test in JS is written as a type, such as `{ name: any }`",
+                    ));
+                }
+                if let Some(span) = type_test_literal_name(input) {
+                    return Err(syn::Error::new(
+                        span,
+                        "a property name is an identifier or a string literal",
+                    ));
+                }
+                let is_type_of = if is_type_test(input) {
+                    ast::IsTypeOf::Test(parse_type_test(input)?)
+                } else {
+                    ast::IsTypeOf::Expr(input.parse()?)
+                };
+                return Ok(BindgenAttr::$variant(attr_span, is_type_of));
+            });
+
             (@parser $variant:ident(Span, String, Span)) => ({
                 input.parse::<Token![=]>()?;
                 let (val, span) = match input.parse::<syn::LitStr>() {
@@ -557,6 +582,475 @@ fn validate_computed_key(attr: &str, value: &str, span: Span) -> Result<(), Diag
             format!("the only computed-key form supported in `{attr}` is `\"[Symbol.<ident>]\"`"),
         ))
     }
+}
+
+/// Whether the value of an `is_type_of` is a test in JS, which is written as
+/// a TypeScript type, and not a Rust expression: alternatives joined by `|`,
+/// each a class, which is the path of an imported type, an object type in
+/// braces, or the two joined by `&`, with an object type among them or more
+/// than one alternative. A path alone is the Rust function it always was,
+/// and so is a closure, which starts with a `|` or with `move`, and a block
+/// that starts as no object type does.
+fn is_type_test(input: ParseStream) -> bool {
+    if input.peek(Token![move]) {
+        return false;
+    }
+    let input = input.fork();
+    let mut alternatives = 0;
+    let mut object = false;
+    // No Rust expression starts as an object type with a property does, so
+    // whatever follows one is an error of the test.
+    let mut property = false;
+    let mut dotted = false;
+    loop {
+        // A word that is no path, and a path of JS, `a.B`, are errors of a
+        // test that is told by the rest of it.
+        let class = if peek_type_test_class(&input) {
+            if input.parse::<syn::Path>().is_err() {
+                return property;
+            }
+            while input.peek(Token![.]) && !input.peek(Token![..]) {
+                let _ = input.parse::<Token![.]>();
+                if input.parse::<AnyIdent>().is_err() {
+                    return property;
+                }
+                dotted = true;
+            }
+            true
+        } else {
+            input.parse::<AnyIdent>().is_ok()
+        };
+        let and =
+            class && input.peek(Token![&]) && !input.peek(Token![&&]) && !input.peek(Token![&=]);
+        if and {
+            let _ = input.parse::<Token![&]>();
+        }
+        if class == and && input.peek(syn::token::Brace) {
+            match skip_type_test_object(&input) {
+                Ok(empty) => property |= !empty,
+                Err(_) => return property,
+            }
+            object = true;
+        } else if and || (!class && alternatives == 0) {
+            // An alternative that is still to be written is an error of the
+            // test once something else has shown this to be one.
+            return property;
+        }
+        alternatives += 1;
+        if input.peek(Token![|]) && !input.peek(Token![||]) && !input.peek(Token![|=]) {
+            let _ = input.parse::<Token![|]>();
+        } else {
+            break;
+        }
+    }
+    property
+        || !dotted && (input.is_empty() || input.peek(Token![,])) && (object || alternatives > 1)
+}
+
+/// Whether what is next starts a Rust path, as the class of a test is.
+fn peek_type_test_class(input: ParseStream) -> bool {
+    let input = input.fork();
+    let _ = input.parse::<Option<Token![::]>>();
+    input.peek(syn::Ident)
+        || input.peek(Token![self])
+        || input.peek(Token![Self])
+        || input.peek(Token![super])
+        || input.peek(Token![crate])
+}
+
+/// Whether the value of an `is_type_of` starts with brackets that are the
+/// whole of an alternative, which is no Rust function and no test either.
+fn is_type_test_list(input: ParseStream) -> bool {
+    let input = input.fork();
+    let skip = |input: ParseStream| {
+        let content;
+        syn::bracketed!(content in input);
+        content.parse::<TokenStream>()
+    };
+    if skip(&input).is_err() {
+        return false;
+    }
+    input.is_empty()
+        || input.peek(Token![,])
+        || input.peek(Token![|]) && !input.peek(Token![||]) && !input.peek(Token![|=])
+        || input.peek(Token![&]) && !input.peek(Token![&&]) && !input.peek(Token![&=])
+}
+
+/// Where the value of an `is_type_of` starts with braces that hold a literal
+/// and the `:` or `?:` of a property, as no block of Rust does: a property
+/// named by what is no name.
+fn type_test_literal_name(input: ParseStream) -> Option<Span> {
+    let name = |input: ParseStream| {
+        let content;
+        syn::braced!(content in input);
+        // A string is a name, and so are `true` and `false`, which are
+        // literals to `syn`.
+        if content.peek(syn::LitStr) || content.cursor().ident().is_some() {
+            return Ok(None);
+        }
+        let literal = content.parse::<syn::Lit>()?;
+        content.parse::<Option<Token![?]>>()?;
+        let named = content.peek(Token![:]) && !content.peek(Token![::]);
+        Ok(named.then(|| literal.span()))
+    };
+    name(&input.fork()).unwrap_or(None)
+}
+
+/// Skips the braces of an object type, which hold nothing or start with a
+/// property: a name and then a `:`, a `,`, a `;` or the end of the braces.
+/// Tells if they hold nothing.
+///
+/// A block of Rust that is a name alone, `{ check }`, is so read as the
+/// object type of a property that only has to be there.
+fn skip_type_test_object(input: ParseStream) -> SynResult<bool> {
+    let content;
+    syn::braced!(content in input);
+    if content.is_empty() {
+        return Ok(true);
+    }
+    // A name is any word, `true` and `false` among them, which are literals
+    // to `syn` and so are taken by the parse of a string that fails on them.
+    if content.peek(syn::LitStr) {
+        content.parse::<syn::LitStr>()?;
+    } else {
+        content.parse::<AnyIdent>()?;
+    }
+    let optional = content.parse::<Option<Token![?]>>()?.is_some();
+    let typed = content.peek(Token![:]) && !content.peek(Token![::]);
+    let alone = content.is_empty() || content.peek(Token![,]) || content.peek(Token![;]);
+    if !typed && (optional || !alone) {
+        return Err(content.error("no property"));
+    }
+    content.parse::<TokenStream>()?;
+    Ok(false)
+}
+
+/// Parses an `is_type_of` that is a test in JS, as [`is_type_test`] tells it.
+fn parse_type_test(input: ParseStream) -> SynResult<ast::TypeTest> {
+    let mut alternatives = Vec::new();
+    loop {
+        alternatives.push(parse_type_test_alternative(input)?);
+        let Ok(or) = input.parse::<Token![|]>() else {
+            break;
+        };
+        if input.is_empty() || input.peek(Token![,]) {
+            return Err(syn::Error::new(
+                or.span,
+                "expected a JS class or an object type after `|`",
+            ));
+        }
+    }
+    Ok(ast::TypeTest { alternatives })
+}
+
+fn parse_type_test_alternative(input: ParseStream) -> SynResult<ast::TypeTestAlternative> {
+    let mut class = None;
+    if !input.peek(syn::token::Brace) {
+        class = Some(parse_type_test_class(input)?);
+        if input.peek(syn::token::Brace) {
+            return Err(error_at(
+                input,
+                "expected `&` between a class and an object type, as in `Class & { .. }`",
+            ));
+        }
+        if let Ok(and) = input.parse::<Token![&]>() {
+            if !input.peek(syn::token::Brace) {
+                return Err(syn::Error::new(
+                    and.span,
+                    "expected an object type after `&`: \
+                     the only intersection supported is `Class & { .. }`",
+                ));
+            }
+        }
+    }
+
+    let mut properties: Vec<ast::TypeTestProperty> = Vec::new();
+    if input.peek(syn::token::Brace) {
+        let content;
+        syn::braced!(content in input);
+        while !content.is_empty() {
+            let span = content.span();
+            let property = parse_type_test_property(&content)?;
+            if properties.iter().any(|given| given.name == property.name) {
+                return Err(syn::Error::new(
+                    span,
+                    format!(
+                        "the property `{}` is given twice: a property is read once, and what \
+                         it may hold is one union",
+                        property.name
+                    ),
+                ));
+            }
+            properties.push(property);
+            if content.is_empty() {
+                break;
+            }
+            if content.parse::<Token![,]>().is_err() && content.parse::<Token![;]>().is_err() {
+                return Err(error_at(&content, "expected `,` or `;`"));
+            }
+        }
+    }
+
+    if input.peek(Token![&]) {
+        return Err(error_at(
+            input,
+            "the only intersection supported is a class and then an object type, \
+             `Class & { .. }`",
+        ));
+    }
+    if input.peek(syn::token::Bracket) {
+        return Err(error_at(
+            input,
+            "an array type is not supported here: an alternative is a JS class, \
+             an object type, or both as `Class & { .. }`",
+        ));
+    }
+
+    Ok(ast::TypeTestAlternative { class, properties })
+}
+
+/// What a word alone is the name of in TypeScript other than a class, where
+/// a word that this crate keeps from being a class is `Reserved`.
+fn type_test_word(word: &str) -> Option<TypeTestWord> {
+    Some(match word {
+        "any" | "unknown" => TypeTestWord::Any,
+        "null" => TypeTestWord::Member(ast::TypeTestMember::Literal(ast::TypeTestValue::Null)),
+        "true" => {
+            TypeTestWord::Member(ast::TypeTestMember::Literal(ast::TypeTestValue::Bool(true)))
+        }
+        "false" => TypeTestWord::Member(ast::TypeTestMember::Literal(ast::TypeTestValue::Bool(
+            false,
+        ))),
+        "string" | "number" | "boolean" | "bigint" | "symbol" | "object" | "function"
+        | "undefined" | "never" | "void" => TypeTestWord::Reserved,
+        _ => return None,
+    })
+}
+
+enum TypeTestWord {
+    Any,
+    Member(ast::TypeTestMember),
+    Reserved,
+}
+
+/// Parses a word of a test, which is written as TypeScript has it, where
+/// `expected` is the error of there being none.
+fn parse_type_test_word(input: ParseStream, expected: &str) -> SynResult<String> {
+    let ident = input
+        .step(|cursor| cursor.ident().ok_or_else(|| cursor.error("")))
+        .map_err(|e| syn::Error::new(e.span(), expected))?;
+    let word = ident.to_string();
+    if let Some(name) = word.strip_prefix("r#") {
+        let msg = format!("`{word}` is written `{name}` in a test, as it is in TypeScript");
+        return Err(syn::Error::new(ident.span(), msg));
+    }
+    Ok(word)
+}
+
+/// Parses a string of a test, which is written as TypeScript has it.
+fn parse_type_test_string(input: ParseStream) -> SynResult<String> {
+    let str = input.parse::<syn::LitStr>()?;
+    if !str.token().to_string().starts_with('"') || !str.suffix().is_empty() {
+        return Err(syn::Error::new(
+            str.span(),
+            "a string in a test is written `\"..\"`, as it is in TypeScript",
+        ));
+    }
+    Ok(str.value())
+}
+
+/// Parses a class, which is the Rust path of an imported type: `Foo`,
+/// `js_sys::Date`. Its type arguments are of no class.
+fn parse_type_test_class(input: ParseStream) -> SynResult<ast::TypeTestClass> {
+    if !peek_type_test_class(input) {
+        return Err(error_at(
+            input,
+            "expected a JS class, an object type, or both as `Class & { .. }`",
+        ));
+    }
+    let path = input.parse::<syn::Path>()?;
+    if input.peek(Token![.]) {
+        return Err(error_at(
+            input,
+            "a class is the Rust path of an imported type, `a::B`, and not its name in JS",
+        ));
+    }
+    if let Some(word) = path.get_ident().map(|ident| ident.to_string()) {
+        if type_test_word(&word).is_some() {
+            let msg = format!(
+                "`{word}` is not a class: an imported type of that name \
+                 is written as a path, such as `self::{word}`"
+            );
+            return Err(syn::Error::new(path.span(), msg));
+        }
+    }
+    Ok(ast::TypeTestClass(path))
+}
+
+fn parse_type_test_property(input: ParseStream) -> SynResult<ast::TypeTestProperty> {
+    const EXPECTED: &str = "expected a property, `name: type`";
+
+    let name = if input.peek(syn::LitStr) {
+        parse_type_test_string(input)?
+    } else {
+        let span = input.span();
+        let name = parse_type_test_word(input, EXPECTED)?;
+        let named = input.is_empty()
+            || input.peek(Token![?])
+            || input.peek(Token![:])
+            || input.peek(Token![,])
+            || input.peek(Token![;]);
+        if name == "readonly" && !named {
+            return Err(syn::Error::new(
+                span,
+                "`readonly` is not supported: write the property alone",
+            ));
+        }
+        name
+    };
+    if input.peek(Token![?]) {
+        return Err(error_at(
+            input,
+            "a property that may be absent, `name?: type`, is not supported",
+        ));
+    }
+    // A name alone is `name: any`, as an unannotated property is in
+    // TypeScript.
+    if input.is_empty() || input.peek(Token![,]) || input.peek(Token![;]) {
+        let members = vec![ast::TypeTestMember::Any];
+        return Ok(ast::TypeTestProperty { name, members });
+    }
+    if !input.peek(Token![:]) || input.peek(Token![::]) {
+        return Err(error_at(
+            input,
+            "expected `: type`, `,` or `;` after the name of a property",
+        ));
+    }
+    input.parse::<Token![:]>()?;
+
+    let mut members = Vec::new();
+    let mut any = None;
+    loop {
+        let span = input.span();
+        let member = parse_type_test_member(input)?;
+        if matches!(member, ast::TypeTestMember::Any) {
+            any = any.or(Some(span));
+        }
+        members.push(member);
+        if input.peek(Token![|]) && !input.peek(Token![||]) && !input.peek(Token![|=]) {
+            input.parse::<Token![|]>()?;
+        } else {
+            break;
+        }
+    }
+    if let Some(any) = any.filter(|_| members.len() > 1) {
+        return Err(syn::Error::new(
+            any,
+            "`any` and `unknown` are every value, so the rest of a union with one \
+             tests nothing: write `any` alone",
+        ));
+    }
+    Ok(ast::TypeTestProperty { name, members })
+}
+
+/// Parses one member of the type of a property: `any`, or a literal.
+fn parse_type_test_member(input: ParseStream) -> SynResult<ast::TypeTestMember> {
+    const EXPECTED: &str =
+        "expected the type of a property: `any`, or a literal that it is equal to";
+
+    if input.peek(syn::token::Brace) {
+        return Err(error_at(
+            input,
+            "an object type as the type of a property is not supported: \
+             a test goes one level deep, and `name: any` tests that the property is there",
+        ));
+    }
+    if input.peek(syn::token::Bracket) {
+        return Err(error_at(input, "a tuple type is not supported"));
+    }
+    if input.peek(syn::token::Paren) {
+        return Err(error_at(
+            input,
+            "parentheses are not supported: \
+             the type of a property is `any` or a union of literals",
+        ));
+    }
+
+    let span = input.span();
+    let word = match input.fork().parse() {
+        Ok(AnyIdent(ident)) => type_test_word(&ident.to_string()),
+        Err(_) => None,
+    };
+    let member = match word {
+        Some(TypeTestWord::Any) => {
+            input.parse::<AnyIdent>()?;
+            ast::TypeTestMember::Any
+        }
+        Some(TypeTestWord::Member(member)) => {
+            input.parse::<AnyIdent>()?;
+            member
+        }
+        None if input.peek(syn::Lit) || input.peek(Token![-]) => {
+            ast::TypeTestMember::Literal(parse_type_test_value(input, EXPECTED)?)
+        }
+        Some(TypeTestWord::Reserved) | None => return Err(syn::Error::new(span, EXPECTED)),
+    };
+    if input.peek(syn::token::Bracket) {
+        return Err(error_at(input, "an array type is not supported"));
+    }
+    if input.peek(Token![&]) {
+        return Err(error_at(
+            input,
+            "an intersection is not supported in the type of a property",
+        ));
+    }
+    Ok(member)
+}
+
+/// Parses a literal that is no word: a string or a number.
+fn parse_type_test_value(input: ParseStream, expected: &str) -> SynResult<ast::TypeTestValue> {
+    let span = input.span();
+    if input.peek(syn::LitStr) {
+        return Ok(ast::TypeTestValue::String(parse_type_test_string(input)?));
+    }
+    let negative = input.parse::<Option<Token![-]>>()?.is_some();
+    // `syn` reads a sign as of the literal.
+    if negative && input.peek(Token![-]) {
+        return Err(syn::Error::new(span, expected));
+    }
+    let lit = input
+        .parse::<syn::Lit>()
+        .map_err(|_| syn::Error::new(span, expected))?;
+    let (digits, suffix) = match &lit {
+        syn::Lit::Int(int) => (int.base10_digits(), int.suffix()),
+        syn::Lit::Float(float) => (float.base10_digits(), float.suffix()),
+        _ => return Err(syn::Error::new(span, expected)),
+    };
+    if suffix == "n" {
+        return Err(syn::Error::new(
+            lit.span(),
+            "a bigint is not a literal that `is_type_of` tests: a property is equal to \
+             a string, a number, `true`, `false` or `null`",
+        ));
+    }
+    if !suffix.is_empty() {
+        return Err(syn::Error::new(
+            lit.span(),
+            "a number a property is equal to has no type suffix",
+        ));
+    }
+    // JS has the one number type, so a literal is the `f64` it reads as there.
+    let number = match digits.parse::<f64>() {
+        Ok(number) if number.is_finite() => number,
+        _ => return Err(syn::Error::new(lit.span(), "expected a finite number")),
+    };
+    let number = if negative { -number } else { number };
+    Ok(ast::TypeTestValue::Number(number.to_string()))
+}
+
+/// An error at what is next in `input`, which the end of it is not named in.
+fn error_at(input: ParseStream, message: &str) -> syn::Error {
+    syn::Error::new(input.span(), message)
 }
 
 struct AnyIdent(Ident);
@@ -1393,9 +1887,19 @@ impl<'a>
             &unraw_ident,
             js_namespace,
             inline_js_snippet(program, module),
-            cfg_attrs,
+            &cfg_attrs,
         ));
         let shim = format!("__wbg_instanceof_{unraw_ident}_{hash}");
+        // A class that a test names is a path, which is hashed as it is
+        // written: `codegen::type_test_fn` tells apart the shims of tests
+        // that are written the same in two places.
+        let is_type_of_shim = match &is_type_of {
+            Some(ast::IsTypeOf::Test(test)) => {
+                let hash = ShortHash((test, &unraw_ident, &cfg_attrs));
+                format!("__wbg_istypeof_{unraw_ident}_{hash}")
+            }
+            Some(ast::IsTypeOf::Expr(_)) | None => String::new(),
+        };
         let mut extends = Vec::new();
         let mut vendor_prefixes = Vec::new();
         let no_deref = attrs.no_deref().is_some();
@@ -1431,12 +1935,19 @@ impl<'a>
             }
         }
 
+        // The class that the type is declared as, whatever its own test.
+        let (class, class_in_program) =
+            encode::imported_class(program, module, js_namespace, &js_name, &vendor_prefixes);
+
         Ok(ast::ImportKind::Type(ast::ImportType {
             vis: self.vis,
             attrs: self.attrs,
             doc_comment: None,
             instanceof_shim: shim,
             is_type_of,
+            is_type_of_shim,
+            class,
+            class_in_program,
             rust_name: self.ident,
             typescript_type,
             js_name,
@@ -3895,6 +4406,665 @@ mod tests {
         assert_eq!(try_unescape("hello\\u{0}").unwrap(), "hello\0");
         assert_eq!(try_unescape("hello\\u{000000}").unwrap(), "hello\0");
         assert_eq!(try_unescape("hello\\u{0000000}"), None);
+    }
+
+    /// Whether an `is_type_of` with this value is a test in JS, with the
+    /// number of its alternatives, and not a Rust expression.
+    fn type_test_alternatives(value: proc_macro2::TokenStream) -> Option<usize> {
+        use super::{ast, BindgenAttr, BindgenAttrs};
+
+        let attrs: BindgenAttrs = syn::parse2(quote::quote! { is_type_of = #value, final })
+            .unwrap_or_else(|e| panic!("`{value}`: {e}"));
+        assert_eq!(attrs.attrs.len(), 2, "`{value}`");
+        match &attrs.attrs[0].1 {
+            BindgenAttr::IsTypeOf(_, ast::IsTypeOf::Test(test)) => Some(test.alternatives.len()),
+            BindgenAttr::IsTypeOf(_, ast::IsTypeOf::Expr(_)) => None,
+            _ => panic!("`{value}`"),
+        }
+    }
+
+    /// The test in JS that an `is_type_of` with this value is, as it is
+    /// written in source, with each property as its name and its type.
+    fn type_test_properties(value: &str) -> syn::Result<Vec<(String, String)>> {
+        use super::{ast, BindgenAttr, BindgenAttrs};
+
+        let attrs: BindgenAttrs = syn::parse_str(&format!("is_type_of = {value}"))?;
+        let BindgenAttr::IsTypeOf(_, ast::IsTypeOf::Test(test)) = &attrs.attrs[0].1 else {
+            panic!("`{value}` is no test");
+        };
+        let member = |member: &ast::TypeTestMember| match member {
+            ast::TypeTestMember::Any => "any".to_string(),
+            ast::TypeTestMember::Literal(ast::TypeTestValue::String(s)) => format!("{s:?}"),
+            ast::TypeTestMember::Literal(ast::TypeTestValue::Number(n)) => n.clone(),
+            ast::TypeTestMember::Literal(ast::TypeTestValue::Bool(b)) => b.to_string(),
+            ast::TypeTestMember::Literal(ast::TypeTestValue::Null) => "null".to_string(),
+        };
+        Ok(test
+            .alternatives
+            .iter()
+            .flat_map(|alternative| &alternative.properties)
+            .map(|property| {
+                let members: Vec<_> = property.members.iter().map(member).collect();
+                (property.name.clone(), members.join(" | "))
+            })
+            .collect())
+    }
+
+    /// The class of each alternative of the test in JS that an `is_type_of`
+    /// with this value is, as it is written.
+    fn type_test_classes(value: &str) -> Vec<Option<String>> {
+        use super::{ast, BindgenAttr, BindgenAttrs};
+
+        let attrs: BindgenAttrs = syn::parse_str(&format!("is_type_of = {value}"))
+            .unwrap_or_else(|e| panic!("`{value}`: {e}"));
+        let BindgenAttr::IsTypeOf(_, ast::IsTypeOf::Test(test)) = &attrs.attrs[0].1 else {
+            panic!("`{value}` is no test");
+        };
+        let written = |class: &ast::TypeTestClass| {
+            let path = quote::ToTokens::to_token_stream(&class.0);
+            path.to_string().replace(' ', "")
+        };
+        test.alternatives
+            .iter()
+            .map(|alternative| alternative.class.as_ref().map(written))
+            .collect()
+    }
+
+    /// Asserts the properties of each test, and the error of each value that
+    /// is none.
+    fn assert_type_tests(tests: &[(&str, &[(&str, &str)])], errors: &[(&str, &str)]) {
+        for (value, expected) in tests {
+            let properties =
+                type_test_properties(value).unwrap_or_else(|e| panic!("`{value}`: {e}"));
+            let properties: Vec<_> = properties
+                .iter()
+                .map(|(name, type_)| (&**name, &**type_))
+                .collect();
+            assert_eq!(properties, *expected, "`{value}`");
+        }
+        for (value, error) in errors {
+            match type_test_properties(value) {
+                Ok(_) => panic!("`{value}` is a test"),
+                Err(e) => assert_eq!(e.to_string(), *error, "`{value}`"),
+            }
+        }
+    }
+
+    #[test]
+    fn is_type_of_test_or_expression() {
+        use quote::quote;
+
+        // A path alone, a closure, a block and whatever else is no `|` chain
+        // of paths and object types is the Rust expression it has always
+        // been.
+        for expr in [
+            quote! { JsValue::is_object },
+            quote! { JsValue::is_string },
+            quote! { Array::is_array },
+            quote! { is_object },
+            quote! { checks.is_object },
+            quote! { |_| false },
+            quote! { |v| v.is_bigint() },
+            quote! { |v| v.as_f64().is_some() },
+            quote! { |v| v.as_bool().is_some() },
+            quote! { |value| value.as_f64().is_some_and(|n| n > 0.0) },
+            quote! { |value| value.is_string() | value.is_symbol() },
+            quote! { |v| a | b },
+            quote! { |v| { a } },
+            quote! { move |v| check },
+            quote! { (CHECKS[0]) },
+            quote! { CHECKS[0] },
+            quote! { checks::CHECKS[0] },
+            quote! { checks()[0] },
+            // An array is one too, where it is not all of an alternative.
+            quote! { [JsValue::is_object, JsValue::is_string][0] },
+            quote! { [check][0] },
+            quote! { [check; 1][0] },
+            quote! { [a, b].into_iter().next().unwrap() },
+            quote! { a || b },
+            quote! { a & b },
+            quote! { a & b & {} },
+            quote! { if a { b } else { c } },
+            // Braces that start with no property are a block.
+            quote! { { checks::check } },
+            quote! { { let check = a; check } },
+            quote! { { check? } },
+            quote! { { check?; other } },
+            quote! { { self.check } },
+            quote! { { true || check } },
+            quote! { { check as fn(&JsValue) -> bool } },
+            quote! { { 1 } },
+            quote! { { 'a: loop { break 'a check } } },
+            quote! { { CHECKS[1] } },
+            quote! { unsafe { CHECK } },
+            quote! { check & { other::check } },
+            quote! { check | { other::check } },
+            quote! { Check { a: b } },
+            quote! { a | Check { b: c } },
+            // A path has no `.`, and what has one is no test by its
+            // alternatives alone.
+            quote! { checks.a | checks.b },
+            quote! { checks.a & {} },
+            // Nor is a comparison the type arguments of a path.
+            quote! { a < b },
+            quote! { a < b | c },
+            quote! { Checks::<JsValue>::CHECK },
+        ] {
+            assert_eq!(type_test_alternatives(expr.clone()), None, "`{expr}`");
+        }
+
+        for (test, alternatives) in [
+            (quote! { {} }, 1),
+            (quote! { { body: any, bodyUsed: unknown } }, 1),
+            (quote! { { kind: "ok" } }, 1),
+            (quote! { { "kind": "ok" } }, 1),
+            // A name is any word: a keyword of Rust or of JS, and what is a
+            // literal or a type in either.
+            (quote! { { true: any } }, 1),
+            (quote! { { false: 1 } }, 1),
+            (quote! { { null: any } }, 1),
+            (quote! { { type: any } }, 1),
+            (quote! { { self: any } }, 1),
+            (quote! { { fn: "a" } }, 1),
+            (quote! { { move: any } }, 1),
+            (quote! { { in: null } }, 1),
+            (quote! { { _: any } }, 1),
+            (quote! { { any: any } }, 1),
+            (quote! { { string: any } }, 1),
+            (quote! { { undefined: any } }, 1),
+            (quote! { { readonly: any } }, 1),
+            (quote! { Foo & { true: any } | { false: 1 } }, 2),
+            // A name alone is a property too, which is what a block that is
+            // a name alone is read as.
+            (quote! { { body } }, 1),
+            (quote! { { body, bodyUsed } }, 1),
+            (quote! { { body; bodyUsed; } }, 1),
+            (quote! { { body, kind: "ok" } }, 1),
+            (quote! { { "$ref" } }, 1),
+            (quote! { { true } }, 1),
+            (quote! { { type, fn } }, 1),
+            (quote! { check & { other } }, 1),
+            (quote! { check | { other } }, 2),
+            (quote! { DOMException & {} }, 1),
+            (quote! { DOMException & { name: "AbortError" } }, 1),
+            (
+                quote! { self::DOMException & { name: "AbortError", code: 20, } },
+                1,
+            ),
+            (
+                quote! { temporal::Duration & { sign: -1 } | js_sys::Date },
+                2,
+            ),
+            (quote! { TypeError | RangeError }, 2),
+            (quote! { a::b | c }, 2),
+            (quote! { {} | {} }, 2),
+            (quote! { check | {} }, 2),
+            (
+                quote! { a::b::C | { d: any } | E & { f: 1.5; "g-h": null; type: true; } },
+                3,
+            ),
+            (quote! { js_sys::Array<JsString> | Map<K, V> & {} }, 2),
+            (quote! { Checks::<JsValue>::Check & {} }, 1),
+        ] {
+            assert_eq!(
+                type_test_alternatives(test.clone()),
+                Some(alternatives),
+                "`{test}`"
+            );
+        }
+
+        // What follows an object type with a property is of a test, and so
+        // is what follows a `|` after an alternative.
+        const ALTERNATIVE: &str =
+            "expected a JS class, an object type, or both as `Class & { .. }`";
+        const AFTER_OR: &str = "expected a JS class or an object type after `|`";
+        const LITERAL_NAME: &str = "a property name is an identifier or a string literal";
+        const JS_PATH: &str =
+            "a class is the Rust path of an imported type, `a::B`, and not its name in JS";
+        const INTERSECTION: &str =
+            "the only intersection supported is a class and then an object type, \
+             `Class & { .. }`";
+        assert_type_tests(
+            &[],
+            &[
+                ("{ a: any } |", AFTER_OR),
+                ("Foo |", AFTER_OR),
+                ("Foo & { a: any } |", AFTER_OR),
+                ("{ a: any } | (Foo)", ALTERNATIVE),
+                ("{ a: any } | \"b\"", ALTERNATIVE),
+                ("{ a: any } & Foo", INTERSECTION),
+                ("Foo & { a: any } & { b: any }", INTERSECTION),
+                (
+                    "{ a: any } | Foo &",
+                    "expected an object type after `&`: \
+                     the only intersection supported is `Class & { .. }`",
+                ),
+                (
+                    "{ a: any } | Foo { b: any }",
+                    "expected `&` between a class and an object type, as in `Class & { .. }`",
+                ),
+                (
+                    "{ a: any }[]",
+                    "an array type is not supported here: an alternative is a JS class, \
+                     an object type, or both as `Class & { .. }`",
+                ),
+                ("{ a: any } | true", ALTERNATIVE),
+                ("false & { a: any }", ALTERNATIVE),
+                ("fn | { a: any }", ALTERNATIVE),
+                (
+                    "{ a: any } | Foo::",
+                    "unexpected end of input, expected identifier",
+                ),
+                // A class has no name in JS.
+                ("{ a: any } | Foo.", JS_PATH),
+                ("{ a: any } | a.B", JS_PATH),
+                ("Temporal.Duration & { sign: 1 }", JS_PATH),
+                ("a::b.C & { d: 1 }", JS_PATH),
+                ("globalThis.Foo | { a: any }", JS_PATH),
+                // No block of Rust starts with a literal and a `:`.
+                ("{ 1: any }", LITERAL_NAME),
+                ("{ 'a': any }", LITERAL_NAME),
+                ("{ 1?: any }", LITERAL_NAME),
+                ("{ 1.5: 1, b: any } | Foo", LITERAL_NAME),
+                ("{ b\"a\": any }", LITERAL_NAME),
+                // The list of properties in brackets that a test once was.
+                (
+                    "[a]",
+                    "a test in JS is written as a type, such as `{ name: any }`",
+                ),
+                (
+                    "[]",
+                    "a test in JS is written as a type, such as `{ name: any }`",
+                ),
+                (
+                    "[a = 1] | Foo",
+                    "a test in JS is written as a type, such as `{ name: any }`",
+                ),
+                (
+                    "[a] & { b: any }",
+                    "a test in JS is written as a type, such as `{ name: any }`",
+                ),
+                (
+                    "[a], final",
+                    "a test in JS is written as a type, such as `{ name: any }`",
+                ),
+            ],
+        );
+
+        // A word that is a type in TypeScript is no class of an alternative,
+        // and a path is.
+        for word in [
+            "any",
+            "unknown",
+            "string",
+            "number",
+            "boolean",
+            "bigint",
+            "symbol",
+            "object",
+            "function",
+            "undefined",
+            "never",
+            "void",
+            "null",
+        ] {
+            let error = format!(
+                "`{word}` is not a class: an imported type of that name \
+                 is written as a path, such as `self::{word}`"
+            );
+            for value in [
+                format!("{word} | {{ a: any }}"),
+                format!("{{ a: any }} | {word}"),
+                format!("{word} & {{}}"),
+                format!("Foo | {word}"),
+            ] {
+                assert_type_tests(&[], &[(&value, &error)]);
+            }
+            let classes = format!("{{ a: any }} | self::{word} | {word}::Foo & {{}} | {word}<Foo>");
+            assert_eq!(
+                type_test_classes(&classes),
+                [
+                    None,
+                    Some(format!("self::{word}")),
+                    Some(format!("{word}::Foo")),
+                    Some(format!("{word}<Foo>")),
+                ],
+                "{classes}"
+            );
+        }
+    }
+
+    #[test]
+    fn is_type_of_class_is_a_path() {
+        // A class is the path of a type as Rust has it, with or without
+        // type arguments, which are of no class.
+        for (value, classes) in [
+            ("Foo & {}", &["Foo"][..]),
+            ("Foo | Bar", &["Foo", "Bar"]),
+            ("js_sys::Date & { a: 1 }", &["js_sys::Date"]),
+            (
+                "::js_sys::Date | self::Date",
+                &["::js_sys::Date", "self::Date"],
+            ),
+            (
+                "super::a::Foo | crate::Foo",
+                &["super::a::Foo", "crate::Foo"],
+            ),
+            ("Self & {}", &["Self"]),
+            (
+                "js_sys::Array<JsString> | Map<K, V> & {}",
+                &["js_sys::Array<JsString>", "Map<K,V>"],
+            ),
+            ("a::B::<C> & {}", &["a::B::<C>"]),
+            // A name of Rust is raw where it is a keyword, and a name of JS
+            // is none of a class.
+            ("r#type & {}", &["r#type"]),
+            ("r#mod::r#fn | default", &["r#mod::r#fn", "default"]),
+            ("eval | class::new", &["eval", "class::new"]),
+        ] {
+            let found = type_test_classes(value);
+            let found: Vec<_> = found.iter().map(|class| class.as_deref()).collect();
+            let classes: Vec<_> = classes.iter().copied().map(Some).collect();
+            assert_eq!(found, classes, "{value}");
+        }
+        assert_eq!(
+            type_test_classes("{} | Foo & { a: 1 }"),
+            [None, Some("Foo".into())]
+        );
+    }
+
+    /// What an `extern` block expands to.
+    fn expand_extern_block(
+        attr: proc_macro2::TokenStream,
+        item: proc_macro2::TokenStream,
+    ) -> String {
+        match crate::expand(attr, item) {
+            Ok(tokens) => tokens.to_string(),
+            Err(error) => panic!("{}", quote::quote! { #error }),
+        }
+    }
+
+    #[test]
+    fn is_type_of_class_of_an_imported_type() {
+        use quote::quote;
+
+        let count = |tokens: &str, of: &str| tokens.matches(of).count();
+        let block = quote! {
+            extern "C" {
+                type Foo;
+                #[wasm_bindgen(js_namespace = a, js_name = B)]
+                type Bar<T>;
+            }
+        };
+
+        // An imported type has its class in a constant and nothing more.
+        for attr in [
+            quote! {},
+            quote! { module = "foo" },
+            quote! { raw_module = "./foo.js" },
+        ] {
+            let tokens = expand_extern_block(attr, block.clone());
+            assert_eq!(count(&tokens, "ImportedClass for"), 2);
+            assert_eq!(count(&tokens, "const CLASS"), 2);
+            assert_eq!(count(&tokens, "fn linked"), 0);
+            assert_eq!(count(&tokens, "__wbindgen_keep_"), 0);
+        }
+        // One whose JS is in its program has what keeps the program linked.
+        let tokens = expand_extern_block(quote! { inline_js = "export class Foo {}" }, block);
+        assert_eq!(count(&tokens, "ImportedClass for"), 2);
+        assert_eq!(count(&tokens, "fn linked"), 4);
+
+        // A test that names classes reads each where it is written, and its
+        // shim is of where that is.
+        let tokens = expand_extern_block(
+            quote! { module = "foo" },
+            quote! {
+                extern "C" {
+                    #[wasm_bindgen(is_type_of = js_sys::Date & { a: any } | super::Foo<T> | { b: 1 })]
+                    type Stamped;
+                    #[wasm_bindgen(is_type_of = { a: any })]
+                    type Plain;
+                }
+            },
+        );
+        let class = |path: &str| format!("< {path} as wasm_bindgen :: __rt :: ImportedClass >");
+        assert_eq!(count(&tokens, &class("js_sys :: Date")), 3);
+        assert_eq!(count(&tokens, &class("super :: Foo < T >")), 3);
+        assert_eq!(count(&tokens, "__wbindgen_keep_"), 1);
+        assert_eq!(count(&tokens, "link_name"), 1);
+        // A type has its class whatever its own test is.
+        assert_eq!(count(&tokens, "ImportedClass for"), 2);
+        assert_eq!(
+            count(&tokens, "const CLASS : & 'static [u8] = b\"\""),
+            0,
+            "{tokens}"
+        );
+
+        // Under the `cfg` of its type, a class is in the description of the
+        // program only where the type is.
+        let tokens = expand_extern_block(
+            quote! {},
+            quote! {
+                extern "C" {
+                    #[cfg(feature = "a")]
+                    #[cfg_attr(b, cfg(c))]
+                    #[wasm_bindgen(is_type_of = Foo & {})]
+                    type Gated;
+                }
+            },
+        );
+        let cfg = "cfg (all (feature = \"a\" , any (not (b) , c)))";
+        let absent = "cfg (not (all (feature = \"a\" , any (not (b) , c))))";
+        assert_eq!(count(&tokens, &format!("# [{cfg}] const CLASS")), 1);
+        assert_eq!(count(&tokens, &format!("# [{absent}] const CLASS")), 1);
+    }
+
+    #[test]
+    fn is_type_of_properties() {
+        const PROPERTY: &str = "expected a property, `name: type`";
+        const TYPE: &str =
+            "expected the type of a property: `any`, or a literal that it is equal to";
+        const TUPLE: &str = "a tuple type is not supported";
+        const PARENTHESES: &str = "parentheses are not supported: \
+                                   the type of a property is `any` or a union of literals";
+        const ARRAY: &str = "an array type is not supported";
+        const AFTER_NAME: &str = "expected `: type`, `,` or `;` after the name of a property";
+        const OPTIONAL: &str = "a property that may be absent, `name?: type`, is not supported";
+        const ANY: &str = "`any` and `unknown` are every value, so the rest of a union with one \
+                     tests nothing: write `any` alone";
+        const STRING: &str = "a string in a test is written `\"..\"`, as it is in TypeScript";
+        const TWICE: &str = "the property `a` is given twice: \
+                             a property is read once, and what it may hold is one union";
+
+        assert_type_tests(
+            &[
+                ("{}", &[]),
+                ("Foo & {}", &[]),
+                (
+                    "{ a: any, b: unknown, c: \"x\", d: 1, e: -1.5, f: true, g: false, h: null }",
+                    &[
+                        ("a", "any"),
+                        ("b", "any"),
+                        ("c", "\"x\""),
+                        ("d", "1"),
+                        ("e", "-1.5"),
+                        ("f", "true"),
+                        ("g", "false"),
+                        ("h", "null"),
+                    ],
+                ),
+                // A union is of its members in the order they are written.
+                (
+                    "{ a: \"x\" | \"y\", b: 1 | \"1\" | true | null | -0.5 | \"x\" | 1 }",
+                    &[
+                        ("a", "\"x\" | \"y\""),
+                        ("b", "1 | \"1\" | true | null | -0.5 | \"x\" | 1"),
+                    ],
+                ),
+                // A name that is a keyword of Rust or of JS is a name, and
+                // one that is no identifier is a string.
+                (
+                    "{ type: any, class: 0x10, \"content-type\": any, \"quo\\\"te\": \"a\\\\b\" }",
+                    &[
+                        ("type", "any"),
+                        ("class", "16"),
+                        ("content-type", "any"),
+                        ("quo\"te", "\"a\\\\b\""),
+                    ],
+                ),
+                // The properties end in `,` or `;`, the last one or not.
+                ("{ a: any; b: 1 }", &[("a", "any"), ("b", "1")]),
+                ("{ a: any; b: 1; }", &[("a", "any"), ("b", "1")]),
+                ("{a:any,b:1;c:2,}", &[("a", "any"), ("b", "1"), ("c", "2")]),
+                (
+                    "Foo & { a: any } | { b: 1 | 2 } | a::B",
+                    &[("a", "any"), ("b", "1 | 2")],
+                ),
+                // A property is one of an object type, and of each that
+                // names it.
+                ("{ a: 1 } | { a: 2 }", &[("a", "1"), ("a", "2")]),
+                // A name alone is a property that only has to be there.
+                ("{ a }", &[("a", "any")]),
+                ("{ a, b }", &[("a", "any"), ("b", "any")]),
+                ("{ a; b; }", &[("a", "any"), ("b", "any")]),
+                ("{ a: any, b }", &[("a", "any"), ("b", "any")]),
+                (
+                    "{ a, b: 1 | 2, \"c-d\", e: any; }",
+                    &[("a", "any"), ("b", "1 | 2"), ("c-d", "any"), ("e", "any")],
+                ),
+                ("{ \"$ref\" }", &[("$ref", "any")]),
+                (
+                    "{ type, in, true, null }",
+                    &[
+                        ("type", "any"),
+                        ("in", "any"),
+                        ("true", "any"),
+                        ("null", "any"),
+                    ],
+                ),
+                ("Foo & { a } | { b }", &[("a", "any"), ("b", "any")]),
+            ],
+            &[
+                ("{ a: any, b = 1 }", AFTER_NAME),
+                ("{ a: any, b(): any }", AFTER_NAME),
+                ("{ a: any, b:: c }", AFTER_NAME),
+                ("{ a, b c }", AFTER_NAME),
+                ("{ a, b | c }", AFTER_NAME),
+                ("{ a?: 1 }", OPTIONAL),
+                ("{ a: any, \"b\"?: any }", OPTIONAL),
+                ("{ a: any, b? }", OPTIONAL),
+                ("{ readonly?: 1 }", OPTIONAL),
+                ("{ true?: 1 }", OPTIONAL),
+                ("{ a: any b: any }", "expected `,` or `;`"),
+                ("{ a: any | }", TYPE),
+                ("{ a: any,, }", PROPERTY),
+                ("{ a: any; ; }", PROPERTY),
+                ("{ a: any, 1: any }", PROPERTY),
+                ("{ a: any, [b]: any }", PROPERTY),
+                ("{ a: }", TYPE),
+                ("{ a: , b: any }", TYPE),
+                ("{ a: | \"x\" }", TYPE),
+                ("{ a: \"x\" | }", TYPE),
+                ("{ a: -\"b\" }", TYPE),
+                ("{ a: 'b' }", TYPE),
+                ("{ a: b\"c\" }", TYPE),
+                ("{ a: - }", TYPE),
+                ("{ a: - -1 }", TYPE),
+                ("{ a: --1.5 }", TYPE),
+                ("{ a: any, a: 1 }", TWICE),
+                ("{ a: 1, b: 2; \"a\": 2 }", TWICE),
+                ("Foo & { a, a }", TWICE),
+                ("{ a: any | \"x\" }", ANY),
+                ("{ a: \"x\" | unknown }", ANY),
+                ("{ a: any | unknown }", ANY),
+                ("{ a: r\"b\" }", STRING),
+                ("{ a: r#\"b\"# }", STRING),
+                ("{ r\"a\": any }", STRING),
+                (
+                    "{ a: 1u8 }",
+                    "a number a property is equal to has no type suffix",
+                ),
+                (
+                    "{ a: 1n }",
+                    "a bigint is not a literal that `is_type_of` tests: a property is equal to \
+                     a string, a number, `true`, `false` or `null`",
+                ),
+                ("{ a: 1e999 }", "expected a finite number"),
+                (
+                    "{ r#type: any }",
+                    "`r#type` is written `type` in a test, as it is in TypeScript",
+                ),
+                (
+                    "{ a: any, r#b: any }",
+                    "`r#b` is written `b` in a test, as it is in TypeScript",
+                ),
+                (
+                    "{ a: { b: any } }",
+                    "an object type as the type of a property is not supported: \
+                     a test goes one level deep, and `name: any` tests that the property is there",
+                ),
+                ("{ a: [any] }", TUPLE),
+                ("{ a: (\"x\" | \"y\") }", PARENTHESES),
+                (
+                    "{ a: \"x\" & \"y\" }",
+                    "an intersection is not supported in the type of a property",
+                ),
+                ("{ a: \"x\"[] }", ARRAY),
+                (
+                    "{ a: any, readonly b: any }",
+                    "`readonly` is not supported: write the property alone",
+                ),
+                (
+                    "{ a, readonly b }",
+                    "`readonly` is not supported: write the property alone",
+                ),
+                (
+                    "{ a, r#b }",
+                    "`r#b` is written `b` in a test, as it is in TypeScript",
+                ),
+            ],
+        );
+
+        // A property may be named as a modifier of one is.
+        assert_type_tests(
+            &[
+                ("{ readonly: any }", &[("readonly", "any")]),
+                ("{ readonly }", &[("readonly", "any")]),
+                ("{ a, readonly; }", &[("a", "any"), ("readonly", "any")]),
+            ],
+            &[],
+        );
+        // And as a literal is, first among the properties or not.
+        assert_type_tests(
+            &[
+                (
+                    "{ true: any, false: 1, null: null }",
+                    &[("true", "any"), ("false", "1"), ("null", "null")],
+                ),
+                (
+                    "{ false: true; true: false }",
+                    &[("false", "true"), ("true", "false")],
+                ),
+                ("{ null: any }", &[("null", "any")]),
+                (
+                    "Foo & { true: \"a\" } | { type: any, in: 1 }",
+                    &[("true", "\"a\""), ("type", "any"), ("in", "1")],
+                ),
+            ],
+            &[],
+        );
+
+        // No other type is one that a property is tested to be of.
+        assert_type_tests(
+            &[],
+            &[
+                ("{ a: string }", TYPE),
+                ("{ a: undefined }", TYPE),
+                ("{ a: Foo }", TYPE),
+                ("{ a: a::B }", TYPE),
+                ("{ a: any[] }", ARRAY),
+            ],
+        );
     }
 
     /// Return the namespace for each parsed import.

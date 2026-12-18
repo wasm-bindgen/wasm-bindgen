@@ -1,0 +1,198 @@
+# `is_type_of`
+
+The `is_type_of` attribute sets the test that tells whether a JS value is of an
+imported type, in place of `instanceof` of the type's class. It is what
+[`JsCast::is_type_of`] runs, and so what `has_type`, `dyn_into`, `dyn_ref`,
+`TryFromJsValue` and the variants of a
+[dynamic union](../../types/enums.md#dynamic-unions) go by.
+`JsCast::instanceof` and `is_instance_of` stay the `instanceof` of the type's
+own class.
+
+The test is either a Rust function or a test of the value in JS, which is
+written as a TypeScript type.
+
+[`JsCast::is_type_of`]: https://docs.rs/wasm-bindgen/latest/wasm_bindgen/trait.JsCast.html#method.is_type_of
+
+## A Rust function
+
+Any expression of type `fn(&JsValue) -> bool`:
+
+```rust
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = JsValue::is_object)]
+    type Options;
+
+    #[wasm_bindgen(is_type_of = |value| value.as_f64().is_some())]
+    type Count;
+}
+```
+
+## A test in JS
+
+A type that JS has no class for, such as a TypeScript interface, is told from
+others by its properties. The test is written in the attribute as a TypeScript
+type, and runs as one call into JS:
+
+```rust
+#[wasm_bindgen]
+extern "C" {
+    type Entry;
+
+    // Any object that has both properties.
+    #[wasm_bindgen(extends = Entry, is_type_of = { body, bodyUsed })]
+    type EntryBody;
+
+    // An instance of a class whose property is equal to a literal.
+    #[wasm_bindgen(is_type_of = web_sys::DomException & { name: "AbortError" })]
+    type AbortError;
+
+    // Either alternative, the second with a property that is either literal.
+    #[wasm_bindgen(is_type_of = { kind: "fail" } | { kind: "fatal", code: 1 | 2 })]
+    type Failure;
+}
+```
+
+for which the generated JS tests are
+
+```js
+typeof value === 'object' && value !== null && "body" in value && "bodyUsed" in value
+
+value instanceof DOMException && value.name === "AbortError"
+
+typeof value === 'object' && value !== null && value.kind === "fail"
+// and, if that is false,
+typeof value === 'object' && value !== null && value.kind === "fatal" && (property = value.code, property === 1 || property === 2)
+```
+
+Every test is a valid TypeScript type, of the few forms listed here, and it
+is checked one level deep: of the value and of each property it names, not of
+what a property holds in turn.
+
+The test is one or more alternatives joined by `|`, and a value that passes
+any of them is of the type. An alternative is a [class](#classes), an
+[object type](#object-types), or both joined by `&`.
+
+### Classes
+
+A class is the Rust path of an imported type, and the value is an
+`instanceof` the JS class of that type:
+
+```rust
+#[wasm_bindgen(raw_module = "./shapes.js")]
+extern "C" {
+    type Shape;
+
+    #[wasm_bindgen(js_namespace = geometry, js_name = Point)]
+    type Dot;
+
+    // `value instanceof Shape && value.sides === 4`, of the `Shape` that
+    // `./shapes.js` exports.
+    #[wasm_bindgen(extends = Shape, is_type_of = Shape & { sides: 4 })]
+    type Square;
+
+    // `value instanceof geometry.Point`, or `value instanceof Date` of the
+    // global `Date`.
+    #[wasm_bindgen(is_type_of = Dot | js_sys::Date)]
+    type DotOrDate;
+}
+```
+
+The path is read where the attribute is written, as the path of any type is:
+`Shape`, `self::Shape`, `js_sys::Date`, an alias, a type of another crate.
+The class is the one that the declaration of that type imports, by the
+`module` of its `extern` block and its `js_namespace`, `js_name` and
+`vendor_prefix`. So a test names the same class in whichever block it is
+written, with a `module` or without, and no name of JS is written in it.
+
+* Type arguments are allowed and change nothing: `js_sys::Array<JsString>`
+  is `instanceof Array`. A type parameter of the type that the test is on
+  is not in scope in it, so it can't be one of them.
+* The test is `instanceof` and nothing more, whatever the `is_type_of` of
+  the type that is named: `js_sys::Array` is `instanceof Array` here, and not
+  `Array.isArray`. So a type can name itself, for a class that a property
+  narrows: `#[wasm_bindgen(is_type_of = Circle & { kind: "circle" })]` on
+  `type Circle`.
+* A path that is no imported type is a compile error.
+* A word that is a type in TypeScript, such as `string` or `any`, is no
+  class. An imported type of such a name is written as a longer path,
+  `self::string`.
+* A path alone is a Rust function, so a class alone has an object type with
+  no property beside it: `is_type_of = Shape & {}`.
+* Two types of one name whose tests name a class and are written the same,
+  in two function bodies that one call of a `macro_rules!` macro expands to,
+  are a compile error: a symbol is defined twice.
+
+### Object types
+
+An object type is a list of properties in braces, with a `,` or a `;`
+between them:
+
+```rust
+#[wasm_bindgen]
+extern "C" {
+    // `"body" in value && value.kind === "ok" && "content-type" in value`
+    #[wasm_bindgen(is_type_of = { body, kind: "ok", "content-type" })]
+    type Body;
+}
+```
+
+Without a class, the value is a non-null object, as `JsValue::is_object` has
+it. Unlike in TypeScript, a primitive such as a string therefore passes no
+object type, and neither does a function. `{}` is any such object, and
+`Class & {}` any instance of the class.
+
+A property is a name, or `name: type`. A name alone is `name: any`, as a
+property without a type is in TypeScript: it only has to be there. A name is
+written as it is in JS, where any word is one, `type` and `true` included, and
+a name that is no identifier is a string, `"content-type"`. The properties
+are tested in the order they are written, after the class. Each is named
+once in an object type and read once, and none is read once one has failed.
+
+The **type** of a property is one of the following, or a union of them joined
+by `|`, which a property that is of any of its members passes:
+
+| Type | Test |
+|---|---|
+| `name`, `name: any`, `name: unknown` | `"name" in value`: the property is there, whatever it holds |
+| `name: "text"`, `name: 1.5`, `name: true`, `name: null` | `value.name === "text"`, and so on: a string, a number, `true`, `false` or `null` |
+
+`any` and `unknown` are not members of a union, of which they would be the
+whole.
+
+What TypeScript has beyond this is an error: any other type of a property,
+such as `string`, an array or a class, an object type or a tuple as the type
+of a property, `readonly`, a property that may be absent (`name?: type`),
+parentheses, and any intersection but that of a class and an object type. A
+property that the value doesn't have is `undefined`, which is equal to no
+literal here.
+
+An alternative whose class is a global that isn't defined where the code runs
+is false, as that of a type declared for a TypeScript interface is, and so is
+one where reading a property throws, as a getter or a proxy may: the others
+are still tried.
+
+### A test or a Rust expression
+
+A value made of paths and object types, joined by `|` and by the `&` of a
+class and its object type, is a test in JS if it has an object type or a `|`.
+Anything else is a Rust expression, as a path alone and a closure are.
+
+Braces are an object type where they are empty or start with a property: a
+name and then a `:`, a `,`, a `;` or the closing brace. So `{ check }` is the
+test of a property named `check`, and not a block that evaluates to a
+function: that function is written `check`.
+
+With a test of its own, a type can be a variant of a dynamic union ahead of
+the type it extends:
+
+```rust
+#[wasm_bindgen(fallback)]
+pub enum GetResult {
+    EntryBody(EntryBody),
+    Entry(Entry),
+}
+```
+
+An object with `body` and `bodyUsed` is read as `GetResult::EntryBody`, and
+anything else as `GetResult::Entry`.

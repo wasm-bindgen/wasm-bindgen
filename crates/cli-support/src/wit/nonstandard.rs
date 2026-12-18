@@ -396,6 +396,11 @@ pub enum AuxImport {
     /// of import here?
     Instanceof(JsImport),
 
+    /// This import is expected to be a function that takes an `externref` and
+    /// returns a `bool`. It's expected that it tests if the argument passes
+    /// any of the alternatives listed, the `is_type_of` of an imported type.
+    TypeTest(Vec<AuxTypeTestAlternative>),
+
     /// This import is expected to be a shim that returns the JS value named by
     /// `JsImport`.
     Static { js: JsImport, optional: bool },
@@ -518,6 +523,42 @@ pub enum AuxImport {
     /// instance of the given exported class. The class name is one that is
     /// exported from the Rust/wasm.
     UnwrapExportedClass(String),
+}
+
+/// One alternative of an `AuxImport::TypeTest`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AuxTypeTestAlternative {
+    /// The class a value is an `instanceof`. With none, a value is any
+    /// non-null object.
+    pub class: Option<JsImport>,
+    /// The properties of a value that are tested, in the order they are.
+    pub properties: Vec<AuxTypeTestProperty>,
+}
+
+/// What an `AuxTypeTestAlternative` tests of a property: that it is of any
+/// member of the union that is its type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AuxTypeTestProperty {
+    pub name: String,
+    pub members: Vec<AuxTypeTestMember>,
+}
+
+/// One member of the type of an `AuxTypeTestProperty`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AuxTypeTestMember {
+    /// The value has the property, whatever it holds.
+    Any,
+    /// The property is strictly equal to a literal.
+    Literal(AuxTypeTestValue),
+}
+
+/// The literal of an `AuxTypeTestMember`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AuxTypeTestValue {
+    String(String),
+    Number(f64),
+    Bool(bool),
+    Null,
 }
 
 /// Values that can be imported verbatim to hook up to an import.

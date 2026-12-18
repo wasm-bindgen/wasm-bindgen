@@ -603,6 +603,21 @@ fn compare_reference_output(
         let js = fs::read_to_string(out_dir.join("reference_test.js"))?;
         sanitizer.assert_same(&js, &test.with_extension("js"))?;
 
+        // The JS of a crate that the linker left out is imported and not
+        // written.
+        for file in ["reference_test.js", "reference_test_bg.js"] {
+            let Ok(js) = fs::read_to_string(out_dir.join(file)) else {
+                continue;
+            };
+            for snippet in regex!(r#"["']\./(snippets/[^"']+)["']"#).captures_iter(&js) {
+                let snippet = &snippet[1];
+                assert!(
+                    out_dir.join(snippet).is_file(),
+                    "`{file}` imports `{snippet}`, which was not written"
+                );
+            }
+        }
+
         let wat = sanitize_wasm(out_dir.join("reference_test_bg.wasm"))?;
         sanitizer.assert_same(&wat, &test.with_extension("wat"))?;
 

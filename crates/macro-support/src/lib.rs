@@ -59,6 +59,15 @@ pub(crate) fn cfg_gate_attrs(attrs: &[syn::Attribute]) -> Vec<syn::Attribute> {
         .collect()
 }
 
+/// The one condition that the `cfg` attributes of an item are, if it has any.
+pub(crate) fn cfg_gate_all(attrs: &[syn::Attribute]) -> Option<TokenStream> {
+    let conditions: Vec<_> = attrs
+        .iter()
+        .flat_map(|attr| cfg_gate_conditions(&attr.meta))
+        .collect();
+    (!conditions.is_empty()).then(|| quote! { all(#(#conditions),*) })
+}
+
 /// Takes the parsed input from a `#[wasm_bindgen]` macro and returns the generated bindings
 pub fn expand(attr: TokenStream, input: TokenStream) -> Result<TokenStream, Diagnostic> {
     parser::reset_attrs_used();

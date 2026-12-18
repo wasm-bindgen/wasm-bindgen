@@ -10,6 +10,9 @@ use crate::wit::{
 };
 use crate::wit::{AdapterKind, Instruction, InstructionData};
 use crate::wit::{AuxEnum, AuxExport, AuxExportKind, AuxImport, AuxStruct};
+use crate::wit::{
+    AuxTypeTestAlternative, AuxTypeTestMember, AuxTypeTestProperty, AuxTypeTestValue,
+};
 use crate::wit::{JsImport, JsImportName, NonstandardWitSection, StaticSlot, WasmBindgenAux};
 use crate::{
     Bindgen, EncodeInto, OutputMode, INITIAL_HEAP_OFFSET, INITIAL_HEAP_VALUES, PLACEHOLDER_MODULE,
@@ -4778,6 +4781,47 @@ if (require('worker_threads').isMainThread) {{
         }
     }
 
+    /// The test in JS that what `read` evaluates to is of a member of the
+    /// type of a property.
+    fn type_test_member(read: &str, member: &AuxTypeTestMember) -> String {
+        match member {
+            AuxTypeTestMember::Any => "true".to_string(),
+            AuxTypeTestMember::Literal(literal) => {
+                let literal = match literal {
+                    AuxTypeTestValue::String(s) => js_string_literal(s),
+                    AuxTypeTestValue::Number(n) => n.to_string(),
+                    AuxTypeTestValue::Bool(b) => b.to_string(),
+                    AuxTypeTestValue::Null => "null".to_string(),
+                };
+                format!("{read} === {literal}")
+            }
+        }
+    }
+
+    /// The names that a test holds its result and a property under, which no
+    /// class of the test is read from.
+    fn type_test_locals(
+        &mut self,
+        alternatives: &[AuxTypeTestAlternative],
+    ) -> Result<[String; 2], Error> {
+        let mut classes = Vec::new();
+        for class in alternatives.iter().filter_map(|a| a.class.as_ref()) {
+            classes.push(self.import_name(class)?);
+        }
+        Ok(["result", "property"].map(|name| {
+            let mut local = name.to_string();
+            let mut taken = 0;
+            while classes
+                .iter()
+                .any(|class| class.split(['.', '[']).next() == Some(&local))
+            {
+                taken += 1;
+                local = format!("{name}{taken}");
+            }
+            local
+        }))
+    }
+
     fn import_name(&mut self, import: &JsImport) -> Result<String, Error> {
         if let Some(name) = self.imported_names.get(&import.name) {
             let mut name = name.clone();
@@ -5424,6 +5468,14 @@ if (require('worker_threads').isMainThread) {{
     fn prestore_global_import_identifiers(&mut self) -> Result<(), Error> {
         for import in self.aux.import_map.values() {
             let js = match import {
+                AuxImport::TypeTest(alternatives) => {
+                    for class in alternatives.iter().filter_map(|a| a.class.as_ref()) {
+                        if let JsImportName::Global { .. } = class.name {
+                            self.import_name(class)?;
+                        }
+                    }
+                    continue;
+                }
                 AuxImport::Value(AuxValue::Bare(js))
                 | AuxImport::Value(AuxValue::ClassGetter(js, ..))
                 | AuxImport::Value(AuxValue::Getter(js, ..))
@@ -6228,6 +6280,67 @@ if (require('worker_threads').isMainThread) {{
                 )
                 .unwrap();
                 Ok("result".to_owned())
+            }
+
+            AuxImport::TypeTest(alternatives) => {
+                assert!(kind == AdapterJsImportKind::Normal);
+                assert!(!variadic);
+                assert_eq!(args.len(), 1);
+                let value = &args[0];
+                let [result, local] = self.type_test_locals(alternatives)?;
+                writeln!(prelude, "let {result} = false;").unwrap();
+                // A property is read the once, so one that more than the one
+                // thing is asked of is held for it.
+                let held = |property: &AuxTypeTestProperty| property.members.len() > 1;
+                if alternatives.iter().any(|a| a.properties.iter().any(held)) {
+                    writeln!(prelude, "let {local};").unwrap();
+                }
+                for (i, alternative) in alternatives.iter().enumerate() {
+                    let mut test = match &alternative.class {
+                        Some(class) => format!("{value} instanceof {}", self.import_name(class)?),
+                        None => format!("typeof {value} === 'object' && {value} !== null"),
+                    };
+                    for property in &alternative.properties {
+                        let name = &property.name;
+                        let key = js_string_literal(name);
+                        let read = if is_valid_ident(name) {
+                            format!("{value}.{name}")
+                        } else {
+                            format!("{value}[{key}]")
+                        };
+                        test.push_str(" && ");
+                        match &property.members[..] {
+                            [AuxTypeTestMember::Any] => {
+                                write!(test, "{key} in {value}").unwrap();
+                            }
+                            [member] => {
+                                test.push_str(&Self::type_test_member(&read, member));
+                            }
+                            members => {
+                                let mut tests = Vec::new();
+                                for member in members {
+                                    tests.push(Self::type_test_member(&local, member));
+                                }
+                                write!(test, "({local} = {read}, {})", tests.join(" || ")).unwrap();
+                            }
+                        }
+                    }
+                    // A global class that isn't defined and a property whose
+                    // read throws fail the one alternative, not the test.
+                    let test = format!(
+                        "\
+                        try {{
+                            {result} = {test};
+                        }} catch (_) {{}}
+                        "
+                    );
+                    if i == 0 {
+                        prelude.push_str(&test);
+                    } else {
+                        write!(prelude, "if (!{result}) {{\n{test}}}\n").unwrap();
+                    }
+                }
+                Ok(result)
             }
 
             AuxImport::Static { js, optional } => {

@@ -133,7 +133,8 @@ where
     ///
     /// Unlike `instanceof`, this can be specialised to use a custom check by
     /// adding a `#[wasm_bindgen(is_type_of = callback)]` attribute to the
-    /// type import declaration.
+    /// type import declaration, or a test of the value's properties that runs
+    /// in JS, such as `#[wasm_bindgen(is_type_of = { kind: "circle" })]`.
     ///
     /// Other than that, this is intended to be an internal implementation
     /// detail of `has_type` and you likely won't need to call this.

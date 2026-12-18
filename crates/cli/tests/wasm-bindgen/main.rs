@@ -740,6 +740,105 @@ fn bin_crate_works() {
         .stdout("hello, world\n");
 }
 
+// One file is a module of the library and of the binary of a package, which
+// have one name: a test in it that names a class is two tests, of a class
+// that each of them finds at the path.
+#[test]
+fn lib_and_bin_share_a_class_test() {
+    let out_dir = Project::new("lib_and_bin_share_a_class_test")
+        .file(
+            "src/shapes.rs",
+            r#"
+                use wasm_bindgen::prelude::*;
+
+                #[wasm_bindgen]
+                extern "C" {
+                    #[wasm_bindgen(is_type_of = crate::Class & {})]
+                    pub type OfClass;
+                }
+
+                pub fn is(value: &JsValue) -> bool {
+                    value.has_type::<OfClass>()
+                }
+            "#,
+        )
+        .file(
+            "src/lib.rs",
+            r#"
+                use wasm_bindgen::prelude::*;
+
+                pub mod shapes;
+
+                #[wasm_bindgen]
+                extern "C" {
+                    #[wasm_bindgen(js_name = Date)]
+                    pub type Class;
+                }
+            "#,
+        )
+        .file(
+            "src/main.rs",
+            r#"
+                use wasm_bindgen::prelude::*;
+
+                mod shapes;
+
+                #[wasm_bindgen]
+                extern "C" {
+                    #[wasm_bindgen(js_name = Map)]
+                    pub type Class;
+
+                    type Date;
+                    #[wasm_bindgen(constructor)]
+                    fn date() -> Date;
+                    #[wasm_bindgen(constructor)]
+                    fn map() -> Class;
+
+                    #[wasm_bindgen(js_namespace = console)]
+                    fn log(data: &str);
+                }
+
+                fn main() {
+                    let (date, map) = (JsValue::from(Date::date()), JsValue::from(Class::map()));
+                    log(&format!(
+                        "{} {} {} {}",
+                        lib_and_bin_share_a_class_test::shapes::is(&date),
+                        lib_and_bin_share_a_class_test::shapes::is(&map),
+                        shapes::is(&date),
+                        shapes::is(&map),
+                    ));
+                }
+            "#,
+        )
+        .file(
+            "Cargo.toml",
+            &format!(
+                "
+                    [package]
+                    name = \"lib_and_bin_share_a_class_test\"
+                    authors = []
+                    version = \"1.0.0\"
+                    edition = '2021'
+
+                    [dependencies]
+                    wasm-bindgen = {{ path = '{}' }}
+
+                    [workspace]
+                ",
+                REPO_ROOT.display(),
+            ),
+        )
+        .wasm_bindgen("--target nodejs")
+        .unwrap();
+
+    Command::new("node")
+        .arg("lib_and_bin_share_a_class_test.js")
+        .current_dir(out_dir)
+        .assert()
+        .success()
+        .stdout("true false false true\n");
+}
+
 #[test]
 fn bin_crate_works_without_name_section() {
     let mut project = Project::new("bin_crate_works_without_name_section");

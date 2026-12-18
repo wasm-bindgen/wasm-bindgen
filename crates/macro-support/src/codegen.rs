@@ -198,6 +198,24 @@ impl TryToTokens for ast::Program {
                     field_values.push(quote!(#body));
                     chunk_lens.push(quote!(5 + #len));
                 }
+                EncodeChunk::EncodedExpr(expr) => {
+                    // As the body of a `StrExpr`, with no header: what is
+                    // encoded says where it ends.
+                    let bytes = quote::format_ident!("_CHUNK_{}_BYTES", i);
+                    let len = quote::format_ident!("_CHUNK_{}_LEN", i);
+                    let body = quote::format_ident!("_CHUNK_{}_BODY", i);
+                    chunk_consts.push(quote! {
+                        const #bytes: &[u8] = #expr;
+                        const #len: usize = #bytes.len();
+                        const #body: [u8; #len] = match #bytes.first_chunk::<#len>() {
+                            ::core::option::Option::Some(bytes) => *bytes,
+                            ::core::option::Option::None => ::core::panic!(),
+                        };
+                    });
+                    field_types.push(quote!([u8; #len]));
+                    field_values.push(quote!(#body));
+                    chunk_lens.push(quote!(#len));
+                }
             }
         }
 
@@ -229,15 +247,19 @@ impl TryToTokens for ast::Program {
 
                 const _CHUNK_LEN: usize = 0 #(+ #chunk_lens)*;
 
-                #[repr(C)]
-                struct _Section([u8; #prefix_len], [u8; 4], #(#field_types,)*);
+                // In a block of its own, which no path of a chunk is read
+                // in: a class of a test may be a type named `_Section`.
+                const _: () = {
+                    #[repr(C)]
+                    struct _Section([u8; #prefix_len], [u8; 4], #(#field_types,)*);
 
-                #[link_section = "__wasm_bindgen_unstable"]
-                static _GENERATED: _Section = _Section(
-                    *#prefix_json_bytes,
-                    (_CHUNK_LEN as u32).to_le_bytes(),
-                    #(#field_values,)*
-                );
+                    #[link_section = "__wasm_bindgen_unstable"]
+                    static _GENERATED: _Section = _Section(
+                        *#prefix_json_bytes,
+                        (_CHUNK_LEN as u32).to_le_bytes(),
+                        #(#field_values,)*
+                    );
+                };
             };
         })
         .to_tokens(tokens);
@@ -1642,6 +1664,72 @@ impl TryToTokens for ast::ImportKind {
     }
 }
 
+/// A function `is_type_of` of a `&JsValue` that is the call of the shim of an
+/// `is_type_of` that is a test in JS.
+fn type_test_fn(test: &ast::TypeTest, shim: &str, wasm_bindgen: &syn::Path) -> TokenStream {
+    // A class is named by a path, which is of one type only where it is
+    // written: one test in two modules is two tests, and so two shims.
+    let link_name = test.classes().next().map(|_| {
+        let prefix = format!("{shim}_");
+        let site = encode::type_test_site();
+        quote!(#[link_name = concat!(#prefix, #site)])
+    });
+    let shim = Ident::new(shim, Span::call_site());
+    quote! {
+        fn is_type_of(val: &#wasm_bindgen::JsValue) -> bool {
+            #[link(wasm_import_module = "__wbindgen_placeholder__")]
+            #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
+            extern "C" {
+                #link_name
+                fn #shim(val: u32) -> u32;
+            }
+            #[cfg(not(all(target_family = "wasm", not(target_os = "wasi"))))]
+            unsafe fn #shim(_: u32) -> u32 {
+                panic!("cannot check is_type_of on non-wasm targets");
+            }
+            unsafe {
+                let idx = #wasm_bindgen::convert::IntoWasmAbi::into_abi(val);
+                #shim(idx) != 0
+            }
+        }
+    }
+}
+
+/// What a test that names classes has beside its shim, where the paths of
+/// the classes are read as they are written: a check of each on every
+/// target, and what keeps their declarations linked.
+fn type_test_classes(test: &ast::TypeTest, shim: &str, wasm_bindgen: &syn::Path) -> TokenStream {
+    let classes: Vec<_> = test.classes().collect();
+    let checks = classes.iter().map(|class| {
+        // All of it at the path, which a failure is then reported at.
+        let path = &class.0;
+        let span = path.span();
+        let wasm_bindgen = respan_path(wasm_bindgen, span);
+        let class_expr = encode::imported_class_expr(class, &wasm_bindgen);
+        quote_spanned! {span=>
+            const _: &[u8] = #class_expr;
+        }
+    });
+    // The JS of a class of a local file or of an `inline_js`, and the
+    // `package.json` of its crate, are in the custom section of the object
+    // file that declares the type, which the linker leaves out where nothing
+    // of it is used. The CLI removes this.
+    let keep = format!("{}{shim}_", shared::KEEP_EXPORT_PREFIX);
+    let site = encode::type_test_site();
+    let paths = classes.iter().map(|class| &class.0);
+    quote! {
+        #(#checks)*
+
+        #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
+        const _: () = {
+            #[export_name = concat!(#keep, #site)]
+            pub extern "C" fn __wbindgen_keep() {
+                #(<#paths as #wasm_bindgen::__rt::ImportedClass>::linked();)*
+            }
+        };
+    }
+}
+
 impl TryToTokens for ast::ImportType {
     fn try_to_tokens(&self, tokens: &mut TokenStream) -> Result<(), Diagnostic> {
         let vis = &self.vis;
@@ -1680,12 +1768,41 @@ impl TryToTokens for ast::ImportType {
             }
         };
 
-        let is_type_of = self.is_type_of.as_ref().map(|is_type_of| {
-            quote! {
+        let is_type_of = self.is_type_of.as_ref().map(|is_type_of| match is_type_of {
+            ast::IsTypeOf::Expr(is_type_of) => quote! {
                 #[inline]
                 fn is_type_of(val: &JsValue) -> bool {
                     let is_type_of: fn(&JsValue) -> bool = #is_type_of;
                     is_type_of(val)
+                }
+            },
+            ast::IsTypeOf::Test(test) => type_test_fn(test, &self.is_type_of_shim, wasm_bindgen),
+        });
+        // Beside the type and not among its impls, where a path could be of
+        // what those import.
+        let type_test_classes = match &self.is_type_of {
+            Some(ast::IsTypeOf::Test(test)) if test.classes().next().is_some() => {
+                let classes = type_test_classes(test, &self.is_type_of_shim, wasm_bindgen);
+                quote! {
+                    #(#cfg_attrs)*
+                    #[automatically_derived]
+                    const _: () = {
+                        #classes
+                    };
+                }
+            }
+            _ => TokenStream::new(),
+        };
+
+        let class = syn::LitByteStr::new(&self.class, Span::call_site());
+        // Of no type argument, so that it is in the object file of this
+        // module whatever the type is instantiated with.
+        let class_linked = self.class_in_program.then(|| {
+            quote! {
+                fn linked() {
+                    #[inline(never)]
+                    fn linked() {}
+                    linked()
                 }
             }
         });
@@ -1887,6 +2004,8 @@ impl TryToTokens for ast::ImportType {
             #partial_eq_impl
             #eq_impl
 
+            #type_test_classes
+
             #(#cfg_attrs)*
             #[automatically_derived]
             const _: () = {
@@ -2044,6 +2163,12 @@ impl TryToTokens for ast::ImportType {
                     fn from(obj: #rust_name #ty_generics) -> JsValue {
                         obj.obj.into()
                     }
+                }
+
+                #[automatically_derived]
+                impl #impl_generics #wasm_bindgen::__rt::ImportedClass for #rust_name #ty_generics #where_clause {
+                    const CLASS: &'static [u8] = #class;
+                    #class_linked
                 }
 
                 #[automatically_derived]
