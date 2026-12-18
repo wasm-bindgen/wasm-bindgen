@@ -287,8 +287,9 @@ jobs:
         with:
           # The `-sWASM_BINDGEN` post-link flow, where emcc runs `wasm-bindgen`
           # itself at link time, needs 6.0.10 (emscripten-core/emscripten#27208),
-          # and the hosted tokio event loop the epoll listeners of 6.0.12.
-          version: 7.0.0
+          # and the hosted tokio event loop the epoll listeners of 6.0.12. The
+          # Tokio patchset step below layers its frontend over this release.
+          version: 7.0.5
       - uses: actions/setup-node@v7
         with:
           # JSPI (`WebAssembly.Suspending`) for the JSPI end-to-end builds.
@@ -298,10 +299,10 @@ jobs:
       - name: Run Emscripten end-to-end build
         run: cargo test -p wasm-bindgen-cli --test wasm-bindgen emscripten_end_to_end
       # The patchset the guide's Tokio section describes: the release plus
-      # async DNS and microtask delivery of the epoll listener callbacks.
+      # the promise DNS lookup Tokio's patchset links against.
       - name: Run Emscripten end-to-end build against the Tokio patchset
         run: |
-          git clone --depth 1 --branch 7.0.0-cf.emscripten https://github.com/guybedford/emscripten "$RUNNER_TEMP/emscripten-tokio"
+          git clone --depth 1 --branch 7.0.5-cf.emscripten https://github.com/guybedford/emscripten "$RUNNER_TEMP/emscripten-tokio"
           (cd "$RUNNER_TEMP/emscripten-tokio" && python3 bootstrap.py)
           printf "LLVM_ROOT = '%s'\nBINARYEN_ROOT = '%s'\n" "$(em-config LLVM_ROOT)" "$(em-config BINARYEN_ROOT)" > "$RUNNER_TEMP/emscripten-tokio/.emscripten"
           PATH="$RUNNER_TEMP/emscripten-tokio:$PATH" emcc --version | head -1

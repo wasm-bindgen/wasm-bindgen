@@ -3742,7 +3742,7 @@ fn emscripten_end_to_end() {
                 tokio = {{ version = "1", default-features = false, features = ["rt", "time"] }}
 
                 [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", rev = "0bade231d52b7f8dd4492be204696a6358a2901b" }}
+                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }}
 
                 [workspace]
                 "#,
@@ -4288,7 +4288,7 @@ fn emscripten_end_to_end_tokio_keepalive() {
                 tokio = {{ version = "1", default-features = false, features = ["rt", "time"] }}
 
                 [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", rev = "0bade231d52b7f8dd4492be204696a6358a2901b" }}
+                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }}
 
                 [workspace]
                 "#,
@@ -4429,7 +4429,7 @@ fn emscripten_end_to_end_tokio_net() {
                 tokio = {{ version = "1", default-features = false, features = ["rt", "time", "net", "io-util"] }}
 
                 [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", rev = "0bade231d52b7f8dd4492be204696a6358a2901b" }}
+                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }}
 
                 [workspace]
                 "#,
@@ -4654,7 +4654,7 @@ fn emscripten_unwind_end_to_end(name: &str, dialect: EhDialect) {
                 # makes wasm-bindgen-futures depend on the emscripten tokio
                 # patchset; mirror the workspace `[patch]`es so it resolves.
                 [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", rev = "0bade231d52b7f8dd4492be204696a6358a2901b" }}
+                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }}
 
                 [workspace]
                 "#,
@@ -5184,7 +5184,7 @@ fn emscripten_jspi_end_to_end(name: &str, reentrant: bool) {
                 # The workspace `.cargo/config.toml` applies here too and
                 # enables the tokio cfg, so its patches are needed as well.
                 [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", rev = "0bade231d52b7f8dd4492be204696a6358a2901b" }}
+                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }}
 
                 [workspace]
                 "#,
@@ -5401,7 +5401,7 @@ fn emscripten_jspi_tokio_project(name: &str) -> Option<(PathBuf, &'static [&'sta
                 tokio = {{ version = "1", default-features = false, features = ["rt", "time"] }}
 
                 [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", rev = "0bade231d52b7f8dd4492be204696a6358a2901b" }}
+                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }}
 
                 [workspace]
                 "#,
