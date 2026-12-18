@@ -1,14 +1,8 @@
-/**
- * @param {Function} f
- */
-export function use_imports(f) {
-    wasm.use_imports(f);
+export function use_imports() {
+    wasm.use_imports();
 }
 export function __wbg___wbindgen_throw_4c88d8bf264fd984(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
-}
-export function __wbg_call_nullable_61a2ccea214cfd68(arg0) {
-    call_nullable(arg0);
 }
 export function __wbg_nullable_js_strings_4d25a7d2d74571c9(arg0, arg1) {
     const b0 = arg0 >>> 0;
@@ -56,15 +50,6 @@ export function __wbg_opt_f64s_95d8affd5b395def(arg0, arg1) {
     } finally {
         if (b0) wasm.__wbindgen_free(b0, arg1 * 16, 8);
     }
-}
-export function __wbg_ref_f64_4483fcdd9da682a2(arg0) {
-    ref_f64(arg0);
-}
-export function __wbg_ref_nullable_opt_string_e640637f9a8686c4(arg0, arg1) {
-    ref_nullable_opt_string(arg0 === 0 ? (arg1 === 1025 ? null : undefined) : getStringFromWasm0(arg0, arg1));
-}
-export function __wbg_ref_ref_str_08905e79d5436aa5(arg0, arg1) {
-    ref_ref_str(getStringFromWasm0(arg0, arg1));
 }
 export function __wbindgen_init_externref_table() {
     const table = wasm.__wbindgen_externrefs;

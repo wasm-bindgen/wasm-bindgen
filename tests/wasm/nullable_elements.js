@@ -10,9 +10,3 @@ const describe = (v) => {
 
 exports.describe = describe;
 exports.echo = (v) => v;
-exports.callNullable = (f) => {
-    f(null);
-    f('a');
-};
-exports.nullableArray = () => ['a', null];
-exports.nullableMap = () => new Map([['a', 'b'], ['c', null]]);

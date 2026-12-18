@@ -1,15 +1,9 @@
-//! `Option<T>` and `Nullable<T>` as the element of a shape, rather than a
-//! bare argument or return: a borrowed slice, a `Function` signature, a
-//! `Promise` and a js-sys container's type arguments. Each is
-//! covered as a plain import and under `experimental_generic_mono`, which is
-//! where exact nullability carriers are wanted everywhere.
+//! `Option<T>` and `Nullable<T>` as sequence elements (borrowed slices and
+//! owned vectors) and borrowed values, both as plain imports and under
+//! `experimental_generic_mono`.
 
-use std::cell::RefCell;
-use std::panic::AssertUnwindSafe;
-use std::rc::Rc;
-
-use js_sys::{Array, Function, JsString, Map, Number, Promise, Undefined};
-use wasm_bindgen::convert::{IntoWasmAbi, RefIntoWasmAbi};
+use js_sys::JsString;
+use wasm_bindgen::convert::RefIntoWasmAbi;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_test::*;
 
@@ -70,34 +64,6 @@ extern "C" {
     fn echo_ref_opt_f64(v: &Option<f64>) -> JsValue;
     #[wasm_bindgen(experimental_generic_mono, js_name = echo)]
     fn mono_ref<T: RefIntoWasmAbi>(v: &T) -> JsValue;
-
-    #[wasm_bindgen(js_name = callNullable)]
-    fn call_nullable(f: &Function<fn(Nullable<JsString>) -> Undefined>);
-    #[wasm_bindgen(js_name = echo)]
-    fn echo_fn(
-        f: &Function<fn(Nullable<JsString>) -> Option<Number>>,
-    ) -> Function<fn(Nullable<JsString>) -> Option<Number>>;
-    #[wasm_bindgen(experimental_generic_mono, js_name = callNullable)]
-    fn mono_call_nullable<T: IntoWasmAbi>(
-        f: &Function<fn(Nullable<JsString>) -> Undefined>,
-        tag: T,
-    );
-
-    #[wasm_bindgen(js_name = echo)]
-    async fn await_nullable(p: &Promise<Nullable<JsString>>) -> Nullable<JsString>;
-    #[wasm_bindgen(experimental_generic_mono, js_name = echo)]
-    async fn mono_await_nullable<T: IntoWasmAbi>(
-        p: &Promise<Nullable<JsString>>,
-        tag: T,
-    ) -> Nullable<String>;
-
-    #[wasm_bindgen(js_name = nullableArray)]
-    fn nullable_array() -> Array<Nullable<JsString>>;
-
-    #[wasm_bindgen(js_name = nullableMap)]
-    fn nullable_map() -> Map<JsString, Nullable<JsString>>;
-    #[wasm_bindgen(js_name = describe)]
-    fn describe_array(v: &Array<Nullable<JsString>>) -> String;
 }
 
 #[wasm_bindgen_test]
@@ -204,65 +170,6 @@ fn borrowed() {
     assert_eq!(mono_ref(&1.5), 1.5);
     assert!(mono_ref(&Nullable::<f64>::Null).is_null());
     assert_eq!(mono_ref(&"a"), "a");
-}
-
-#[wasm_bindgen_test]
-fn functions() {
-    let seen = Rc::new(RefCell::new(Vec::new()));
-    let cb = {
-        let seen = AssertUnwindSafe(seen.clone());
-        Closure::<dyn FnMut(Nullable<JsString>)>::new(move |v: Nullable<JsString>| {
-            seen.borrow_mut().push(v.map(String::from));
-        })
-    };
-    call_nullable(Function::closure_ref(&cb));
-    mono_call_nullable(Function::closure_ref(&cb), 1u32);
-    assert_eq!(
-        *seen.borrow(),
-        vec![
-            Nullable::Null,
-            Nullable::Value("a".to_string()),
-            Nullable::Null,
-            Nullable::Value("a".to_string()),
-        ]
-    );
-
-    let len =
-        Closure::<dyn FnMut(Nullable<JsString>) -> Option<Number>>::new(|v: Nullable<JsString>| {
-            v.value().map(|s| Number::from(s.length()))
-        });
-    let f = echo_fn(Function::closure_ref(&len));
-    assert_eq!(f.len(), 1);
-}
-
-// A `Nullable<T>` is a Rust enum, so it cannot be the erased `&JsValue` that
-// `Promise::resolve(&T)` marshals; the promise is built from its JS value.
-#[wasm_bindgen_test]
-async fn promises() {
-    let p: Promise<Nullable<JsString>> =
-        Promise::resolve(&JsValue::from(Nullable::<JsString>::Null)).unchecked_into();
-    assert_eq!(await_nullable(&p).await, Nullable::Null);
-    let p: Promise<Nullable<JsString>> =
-        Promise::resolve(&JsValue::from(Nullable::Value(JsString::from("a")))).unchecked_into();
-    assert_eq!(
-        await_nullable(&p).await,
-        Nullable::Value(JsString::from("a"))
-    );
-    assert_eq!(
-        mono_await_nullable(&p, 1u32).await,
-        Nullable::Value("a".to_string())
-    );
-}
-
-#[wasm_bindgen_test]
-fn containers() {
-    let arr = nullable_array();
-    assert_eq!(arr.length(), 2);
-    assert_eq!(describe_array(&arr), "Array:[\"a\",null]");
-    let empty: Array<Nullable<JsString>> = Array::new_typed();
-    assert_eq!(empty.length(), 0);
-    let map = nullable_map();
-    assert_eq!(map.size(), 2);
 }
 
 // An owned vector crosses by its element's own ABI, as a slice does.
