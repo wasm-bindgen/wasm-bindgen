@@ -63,6 +63,14 @@ extern "C" {
     #[wasm_bindgen(is_type_of = Shape & {})]
     pub type AnyShape;
 
+    // A type names its class whatever its own test is, and so its own: a
+    // class that a property of its instances narrows.
+    #[wasm_bindgen(js_name = Shape, is_type_of = FourSided & { sides: 4 })]
+    pub type FourSided;
+
+    #[wasm_bindgen(is_type_of = FourSided | Round)]
+    pub type ShapeOrRound;
+
     // The class is what the declaration of the type says it is: of another
     // name in JS, in a namespace, or what the module exports by default.
     #[wasm_bindgen(js_name = Circle)]
@@ -391,6 +399,17 @@ fn class() {
     assert!(has_type::<AnyShape>("square"));
     assert!(!has_type::<AnyShape>("squareLike"));
     assert!(!has_type::<AnyShape>("circle"));
+
+    // The class of a type whose own test is in JS is its class all the
+    // same, which `is_instance_of` is still the `instanceof` of.
+    assert!(has_type::<FourSided>("square"));
+    assert!(!has_type::<FourSided>("shape"));
+    assert!(!has_type::<FourSided>("squareLike"));
+    assert!(type_test_value("shape").is_instance_of::<FourSided>());
+    assert!(!type_test_value("squareLike").is_instance_of::<FourSided>());
+    assert!(has_type::<ShapeOrRound>("shape"));
+    assert!(has_type::<ShapeOrRound>("circle"));
+    assert!(!has_type::<ShapeOrRound>("squareLike"));
 
     assert!(has_type::<ShapeOrCircle>("shape"));
     assert!(has_type::<ShapeOrCircle>("circle"));

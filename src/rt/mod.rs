@@ -1129,8 +1129,7 @@ pub use wasm_bindgen_shared::module_path_hash;
 pub trait ImportedClass {
     /// The import that the JS class of the type is, as the declaration of
     /// the type has it and the schema encodes it, which a test that names
-    /// the type holds for the CLI. Empty where the type has no class: its
-    /// own `is_type_of` is a test in JS.
+    /// the type holds for the CLI.
     const CLASS: &'static [u8];
 
     /// A call into the object file that declares the type, which only a type

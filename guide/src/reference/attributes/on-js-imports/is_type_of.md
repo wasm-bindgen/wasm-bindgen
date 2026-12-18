@@ -107,11 +107,12 @@ written, with a `module` or without, and no name of JS is written in it.
 
 * Type arguments are allowed and change nothing: `js_sys::Array<JsString>`
   is `instanceof Array`.
-* The test is `instanceof` and nothing more, also of a type whose own
-  `is_type_of` is a Rust function: `js_sys::Array` is `instanceof Array`
-  here, and not `Array.isArray`.
-* A path that is no imported type is a compile error. So is a type whose own
-  `is_type_of` is a test in JS, which has no class.
+* The test is `instanceof` and nothing more, whatever the `is_type_of` of
+  the type that is named: `js_sys::Array` is `instanceof Array` here, and not
+  `Array.isArray`. So a type can name itself, for a class that a property
+  narrows: `#[wasm_bindgen(is_type_of = Circle & { kind: "circle" })]` on
+  `type Circle`.
+* A path that is no imported type is a compile error.
 * A word that is a type in TypeScript, such as `string` or `any`, is no
   class. An imported type of such a name is written as a longer path,
   `self::string`.
@@ -163,8 +164,9 @@ property that the value doesn't have is `undefined`, which is equal to no
 literal here.
 
 An alternative whose class is a global that isn't defined where the code runs
-is false, and so is one where reading a property throws, as a getter or a
-proxy may: the others are still tried.
+is false, as that of a type declared for a TypeScript interface is, and so is
+one where reading a property throws, as a getter or a proxy may: the others
+are still tried.
 
 ### A test or a Rust expression
 

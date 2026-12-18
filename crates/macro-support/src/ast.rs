@@ -376,8 +376,7 @@ pub struct ImportType {
     /// The name of the shim of an is_type_of that is a test in JS
     pub is_type_of_shim: String,
     /// The import that the JS class of the type is, as the schema encodes an
-    /// `ImportedClass`, for the tests that name the type. Empty where the
-    /// type has no class: its own is_type_of is a test in JS.
+    /// `ImportedClass`
     pub class: Vec<u8>,
     /// Whether the class is of a local file or of an `inline_js`, which the
     /// program of this declaration holds

@@ -1702,13 +1702,8 @@ fn type_test_classes(test: &ast::TypeTest, shim: &str, wasm_bindgen: &syn::Path)
         let span = path.span();
         let wasm_bindgen = respan_path(wasm_bindgen, span);
         let class_expr = encode::imported_class_expr(class, &wasm_bindgen);
-        let message = format!(
-            "`{}` has no JS class for an `is_type_of` to test: \
-             its own `is_type_of` is a test in JS",
-            path.to_token_stream().to_string().replace(' ', ""),
-        );
         quote_spanned! {span=>
-            const _: () = #wasm_bindgen::__rt::core::assert!(!#class_expr.is_empty(), #message);
+            const _: &[u8] = #class_expr;
         }
     });
     // The JS of a class of a local file or of an `inline_js` is in the

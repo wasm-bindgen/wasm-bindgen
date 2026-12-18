@@ -46,6 +46,13 @@ pub mod inner {
 
         #[wasm_bindgen(is_type_of = Checked & {})]
         pub type OfChecked;
+
+        // And so is one of a test in JS of its own, which may name itself.
+        #[wasm_bindgen(is_type_of = Tested & { kind: "tested" })]
+        pub type Tested;
+
+        #[wasm_bindgen(is_type_of = Tested | OfChecked & {})]
+        pub type OfTested;
     }
 }
 

@@ -1919,13 +1919,9 @@ impl<'a>
             }
         }
 
-        // A type whose own test is in JS is an `instanceof` of no class.
-        let (class, class_in_snippet) = match &is_type_of {
-            Some(ast::IsTypeOf::Test(_)) => (Vec::new(), false),
-            Some(ast::IsTypeOf::Expr(_)) | None => {
-                encode::imported_class(program, module, js_namespace, &js_name, &vendor_prefixes)
-            }
-        };
+        // The class that the type is declared as, whatever its own test.
+        let (class, class_in_snippet) =
+            encode::imported_class(program, module, js_namespace, &js_name, &vendor_prefixes);
 
         Ok(ast::ImportKind::Type(ast::ImportType {
             vis: self.vis,
@@ -4820,10 +4816,11 @@ mod tests {
         assert_eq!(count(&tokens, &class("super :: Foo < T >")), 3);
         assert_eq!(count(&tokens, "__wbindgen_keep_"), 1);
         assert_eq!(count(&tokens, "link_name"), 1);
-        // A type whose own test is in JS has no class.
+        // A type has its class whatever its own test is.
+        assert_eq!(count(&tokens, "ImportedClass for"), 2);
         assert_eq!(
             count(&tokens, "const CLASS : & 'static [u8] = b\"\""),
-            2,
+            0,
             "{tokens}"
         );
     }
