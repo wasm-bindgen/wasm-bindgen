@@ -3,7 +3,6 @@ use crate::wasm_conventions::get_function_table_entry;
 use crate::wit::{AdapterType, ClosureDtor, Instruction, InstructionBuilder, OptionKind};
 use crate::wit::{InstructionData, StackChange};
 use anyhow::{bail, Error};
-use std::borrow::Cow;
 use walrus::{ExportId, ValType};
 use wasm_bindgen_shared::identifier::to_valid_ident;
 
@@ -267,7 +266,7 @@ impl InstructionBuilder<'_, '_> {
                     &[AdapterType::String],
                 );
             }
-            Descriptor::Slice(cell) | Descriptor::Vector(cell) => {
+            Descriptor::Slice(cell) => {
                 let kind = match cell.sequence_cell() {
                     SequenceCell::InPlace(kind) => kind,
                     SequenceCell::Encoded(elem) => {
@@ -276,10 +275,7 @@ impl InstructionBuilder<'_, '_> {
                 };
                 let mem = self.cx.memory()?;
                 let ptr_ty = self.outgoing_internal_word_ty();
-                let mode = match arg {
-                    Descriptor::Vector(_) => self.borrowed_vector_mode(mutable)?,
-                    _ => self.lent_mode(mutable)?,
-                };
+                let mode = self.lent_mode(mutable)?;
                 self.instruction(
                     &[ptr_ty.clone(), ptr_ty],
                     Instruction::View {
@@ -296,7 +292,7 @@ impl InstructionBuilder<'_, '_> {
             }
 
             // A borrowed borrow or scalar crosses as the value itself, by copy.
-            Descriptor::Ref(d) => self.outgoing_ref(mutable, &Self::behind_second_ref(d))?,
+            Descriptor::Ref(d) => self.outgoing_ref(mutable, d)?,
             Descriptor::I8
             | Descriptor::U8
             | Descriptor::I16
@@ -761,23 +757,20 @@ impl InstructionBuilder<'_, '_> {
                 );
             }
             Descriptor::CachedString => self.cached_string(false)?,
-            Descriptor::String | Descriptor::Slice(_) | Descriptor::Vector(_) => {
+            Descriptor::String | Descriptor::Slice(_) => {
                 let kind = match arg {
-                    Descriptor::Slice(cell) | Descriptor::Vector(cell) => {
-                        match cell.sequence_cell() {
-                            SequenceCell::InPlace(kind) => kind,
-                            SequenceCell::Encoded(elem) => {
-                                return self.outgoing_encoded_slice(elem, false, Some(option_kind))
-                            }
+                    Descriptor::Slice(cell) => match cell.sequence_cell() {
+                        SequenceCell::InPlace(kind) => kind,
+                        SequenceCell::Encoded(elem) => {
+                            return self.outgoing_encoded_slice(elem, false, Some(option_kind))
                         }
-                    }
+                    },
                     _ => VectorKind::String,
                 };
                 let mem = self.cx.memory()?;
                 let ptr_ty = self.outgoing_internal_word_ty();
                 let mode = match arg {
                     Descriptor::Slice(_) => self.lent_mode(mutable)?,
-                    Descriptor::Vector(_) => self.borrowed_vector_mode(mutable)?,
                     _ => self.seq_value,
                 };
                 self.instruction(
@@ -791,9 +784,7 @@ impl InstructionBuilder<'_, '_> {
                     &[AdapterType::Vector(kind).option_kind(option_kind)],
                 );
             }
-            Descriptor::Ref(d) => {
-                self.outgoing_option_ref(mutable, &Self::behind_second_ref(d), option_kind)?
-            }
+            Descriptor::Ref(d) => self.outgoing_option_ref(mutable, d, option_kind)?,
             Descriptor::Option(d) => {
                 if option_kind != OptionKind::Nullable {
                     bail!("unsupported nested optional type for calling JS function from Rust: {arg:?}");
@@ -1025,27 +1016,6 @@ impl InstructionBuilder<'_, '_> {
             bail!("a `&mut [T]` can't be an element: JS would receive a copy, whose writes never reach it");
         }
         Ok(match self.seq_value {
-            SeqValue::View => SeqValue::Copy,
-            mode => mode,
-        })
-    }
-
-    /// What a reference behind another reference lends. A slice there is no
-    /// longer the argument itself: the reference to it is a sized type, so
-    /// it's read as a vector is.
-    fn behind_second_ref(arg: &Descriptor) -> Cow<'_, Descriptor> {
-        match arg {
-            Descriptor::Slice(elem) => Cow::Owned(Descriptor::Vector(elem.clone())),
-            arg => Cow::Borrowed(arg),
-        }
-    }
-
-    /// The mode a numeric slice behind a second reference reaches JS in. Only
-    /// the unsized `&[T]` is a view: the reference to it is a sized type,
-    /// which a generic `&T` can pass to JS that keeps it, so it's read as a
-    /// vector is, by copy, with nothing freed.
-    fn borrowed_vector_mode(&self, mutable: bool) -> Result<SeqValue, Error> {
-        Ok(match self.lent_mode(mutable)? {
             SeqValue::View => SeqValue::Copy,
             mode => mode,
         })

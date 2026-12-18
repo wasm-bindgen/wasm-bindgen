@@ -184,22 +184,6 @@ extern "C" {
     fn value_slice(v: &[JsValue]) -> String;
     #[wasm_bindgen(js_name = join)]
     fn byte_slices(v: Vec<&[u8]>) -> String;
-    #[wasm_bindgen(js_name = join)]
-    fn string_slices(v: &[&[String]]) -> String;
-    #[wasm_bindgen(catch, js_name = fail)]
-    fn string_slices_throw(v: &[&[String]]) -> Result<(), JsValue>;
-    #[wasm_bindgen(catch, js_name = join)]
-    fn string_slices_caught(v: &[&[String]]) -> Result<String, JsValue>;
-    #[wasm_bindgen(js_name = join)]
-    fn nested_byte_slices(v: &[&[u8]]) -> String;
-    #[wasm_bindgen(js_name = join)]
-    fn deep_byte_slices(v: &[&[&[u8]]]) -> String;
-    #[wasm_bindgen(js_name = join)]
-    fn value_refs(v: &[Option<&JsValue>]) -> String;
-    #[wasm_bindgen(js_name = sum)]
-    fn slice_ref(v: &&[u8]) -> u32;
-    #[wasm_bindgen(js_name = callFailedLends)]
-    fn js_failed_lends();
     #[wasm_bindgen(js_name = call)]
     fn call(
         f: &mut dyn FnMut(Vec<JsValue>, Vec<String>, Vec<u8>) -> Vec<String>,
@@ -291,51 +275,6 @@ fn an_import_is_given_instances() {
         balanced(|| assert_eq!(item_beside(HighItem::new(3), vec![s("x")]), [s("x")]));
         balanced(|| item_after(vec![s("x")], Nullable::Value(HighItem::new(4))));
         balanced(|| item_after(vec![s("x")], Nullable::Null));
-    }
-}
-
-// What a lent sequence lends in turn is still Rust's, and the buffers that
-// encode it are freed when the import returns, throws, or isn't reached.
-#[wasm_bindgen_test]
-fn an_import_is_lent_references() {
-    if !high() {
-        return;
-    }
-    let names = || vec![s("a"), s(""), s("cde")];
-    for _ in 0..3 {
-        balanced(|| {
-            let names = names();
-            assert_eq!(string_slices(&[&names, &[], &names[2..]]), "a,,cde,,cde");
-            assert!(string_slices_throw(&[&names, &[]]).is_err());
-        });
-        balanced(|| assert_eq!(nested_byte_slices(&[&[1, 2], &[], &[3]]), "1,2,,3"));
-        balanced(|| assert_eq!(deep_byte_slices(&[&[&[1, 2], &[3]], &[]]), "1,2,3,"));
-        balanced(|| {
-            let values = js_values();
-            assert_eq!(
-                value_refs(&[Some(&values[1]), None, Some(&values[0])]),
-                "two,undefined,1"
-            );
-            assert_eq!(values, js_values());
-        });
-        balanced(|| assert_eq!(slice_ref(&&[1, 2, 3][..]), 6));
-    }
-}
-
-/// Whether each import failed to decode what it was lent, partway through.
-#[wasm_bindgen]
-pub fn high_lends_undecodable() -> bool {
-    let names = vec![s("a"), s("undecodable")];
-    string_slices_caught(&[&names[..1], &[], &names]).is_err()
-}
-
-#[wasm_bindgen_test]
-fn a_failed_decode_frees_what_encoded_a_lent_sequence() {
-    if !high() {
-        return;
-    }
-    for _ in 0..3 {
-        balanced(js_failed_lends);
     }
 }
 

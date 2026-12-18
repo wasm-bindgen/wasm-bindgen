@@ -71,22 +71,6 @@ exports.callFailedDecodes = () => {
     }
 };
 
-// The strings before the one that fails to decode are decoded.
-exports.callFailedLends = () => {
-    const decode = TextDecoder.prototype.decode;
-    TextDecoder.prototype.decode = function (...args) {
-        const text = decode.apply(this, args);
-        if (text === 'undecodable') throw new Error('failed decode');
-        return text;
-    };
-    try {
-        assert.strictEqual(wasm.high_lends_undecodable(), true);
-    } finally {
-        TextDecoder.prototype.decode = decode;
-    }
-    assert.strictEqual(wasm.high_lends_undecodable(), false);
-};
-
 exports.callRejectedBeside = () => {
     const item = new wasm.HighItem(5);
     assert.throws(() => wasm.high_takes_beside(item, [item]), /wrong type/);
