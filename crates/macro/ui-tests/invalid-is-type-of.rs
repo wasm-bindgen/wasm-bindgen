@@ -74,6 +74,12 @@ extern "C" {
 
 #[wasm_bindgen]
 extern "C" {
+    #[wasm_bindgen(is_type_of = { 1: any })]
+    type LiteralName;
+}
+
+#[wasm_bindgen]
+extern "C" {
     #[wasm_bindgen(is_type_of = { a: any, 1: any })]
     type NoName;
 }
@@ -118,6 +124,12 @@ extern "C" {
 extern "C" {
     #[wasm_bindgen(is_type_of = { a: 1u8 })]
     type Suffix;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(is_type_of = { a: 1n })]
+    type BigInt;
 }
 
 #[wasm_bindgen]

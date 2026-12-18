@@ -480,6 +480,12 @@ impl Parse for BindgenAttr {
                         "a test in JS is written as a type, such as `{ name: any }`",
                     ));
                 }
+                if let Some(span) = type_test_literal_name(input) {
+                    return Err(syn::Error::new(
+                        span,
+                        "a property name is an identifier or a string literal",
+                    ));
+                }
                 let is_type_of = if is_type_test(input) {
                     ast::IsTypeOf::Test(parse_type_test(input)?)
                 } else {
@@ -654,6 +660,26 @@ fn is_type_test_list(input: ParseStream) -> bool {
         || input.peek(Token![,])
         || input.peek(Token![|]) && !input.peek(Token![||]) && !input.peek(Token![|=])
         || input.peek(Token![&]) && !input.peek(Token![&&]) && !input.peek(Token![&=])
+}
+
+/// Where the value of an `is_type_of` starts with braces that hold a literal
+/// and the `:` or `?:` of a property, as no block of Rust does: a property
+/// named by what is no name.
+fn type_test_literal_name(input: ParseStream) -> Option<Span> {
+    let name = |input: ParseStream| {
+        let content;
+        syn::braced!(content in input);
+        // A string is a name, and so are `true` and `false`, which are
+        // literals to `syn`.
+        if content.peek(syn::LitStr) || content.cursor().ident().is_some() {
+            return Ok(None);
+        }
+        let literal = content.parse::<syn::Lit>()?;
+        content.parse::<Option<Token![?]>>()?;
+        let named = content.peek(Token![:]) && !content.peek(Token![::]);
+        Ok(named.then(|| literal.span()))
+    };
+    name(&input.fork()).unwrap_or(None)
 }
 
 /// Skips the braces of an object type, which hold nothing or start with the
@@ -995,6 +1021,13 @@ fn parse_type_test_value(input: ParseStream, expected: &str) -> SynResult<ast::T
         syn::Lit::Float(float) => (float.base10_digits(), float.suffix()),
         _ => return Err(syn::Error::new(span, expected)),
     };
+    if suffix == "n" {
+        return Err(syn::Error::new(
+            lit.span(),
+            "a bigint is not a literal that `is_type_of` tests: a property is equal to \
+             a string, a number, `true`, `false` or `null`",
+        ));
+    }
     if !suffix.is_empty() {
         return Err(syn::Error::new(
             lit.span(),
@@ -4479,6 +4512,9 @@ mod tests {
             quote! { { false } },
             quote! { { self.check } },
             quote! { { true || check } },
+            quote! { { 1 } },
+            quote! { { 'a: loop { break 'a check } } },
+            quote! { { CHECKS[1] } },
             quote! { unsafe { CHECK } },
             quote! { check & { other } },
             quote! { check | { other } },
@@ -4536,6 +4572,7 @@ mod tests {
         const ALTERNATIVE: &str =
             "expected a JS class, an object type, or both as `Class & { .. }`";
         const AFTER_OR: &str = "expected a JS class or an object type after `|`";
+        const LITERAL_NAME: &str = "a property name is an identifier or a string literal";
         const INTERSECTION: &str =
             "the only intersection supported is a class and then an object type, \
              `Class & { .. }`";
@@ -4569,6 +4606,12 @@ mod tests {
                     "{ a: any } | r#type",
                     "`r#type` is written `type` in a test, as it is in TypeScript",
                 ),
+                // No block of Rust starts with a literal and a `:`.
+                ("{ 1: any }", LITERAL_NAME),
+                ("{ 'a': any }", LITERAL_NAME),
+                ("{ 1?: any }", LITERAL_NAME),
+                ("{ 1.5: 1, b: any } | Foo", LITERAL_NAME),
+                ("{ b\"a\": any }", LITERAL_NAME),
                 // The list of properties in brackets that a test once was.
                 (
                     "[a]",
@@ -4838,6 +4881,11 @@ mod tests {
                 (
                     "{ a: 1u8 }",
                     "a number a property is equal to has no type suffix",
+                ),
+                (
+                    "{ a: 1n }",
+                    "a bigint is not a literal that `is_type_of` tests: a property is equal to \
+                     a string, a number, `true`, `false` or `null`",
                 ),
                 ("{ a: 1e999 }", "expected a finite number"),
                 (
