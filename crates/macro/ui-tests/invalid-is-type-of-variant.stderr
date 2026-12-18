@@ -52,8 +52,20 @@ error: expected `,`
 65 |     #[wasm_bindgen(is_type_of = { a: any } skip)]
    |                                            ^^^^
 
-error: expected non-macro attribute, found attribute macro `wasm_bindgen`
-  --> ui-tests/invalid-is-type-of-variant.rs:74:7
+error: a `wasm_bindgen` attribute in a `cfg_attr` is not supported on a variant of a dynamic union, where it would not be read
+  --> ui-tests/invalid-is-type-of-variant.rs:74:23
    |
-74 |     #[wasm_bindgen(js_name = "a")]
+74 |     #[cfg_attr(all(), wasm_bindgen(is_type_of = { a: any }))]
+   |                       ^^^^^^^^^^^^
+
+error: a `wasm_bindgen` attribute in a `cfg_attr` is not supported on a variant of a dynamic union, where it would not be read
+  --> ui-tests/invalid-is-type-of-variant.rs:81:50
+   |
+81 |     #[cfg_attr(all(), doc = "a", cfg_attr(all(), wasm_bindgen(is_type_of = { a: !!! })))]
+   |                                                  ^^^^^^^^^^^^
+
+error: expected non-macro attribute, found attribute macro `wasm_bindgen`
+  --> ui-tests/invalid-is-type-of-variant.rs:90:7
+   |
+90 |     #[wasm_bindgen(js_name = "a")]
    |       ^^^^^^^^^^^^ not a non-macro attribute

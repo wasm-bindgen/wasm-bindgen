@@ -311,4 +311,5 @@ pub enum Drawn {
 
 The attribute is an error on a variant with no type, and on the last tuple
 variant of a `fallback` union, which takes whatever is left and so would
-never run it.
+never run it. It is read where it is written on the variant: one inside a
+`cfg_attr` would not be, so a `wasm_bindgen` attribute there is an error.

@@ -3269,6 +3269,29 @@ fn string_enum(
     Ok(())
 }
 
+/// Where a `cfg_attr` holds a `wasm_bindgen` attribute, which is applied or
+/// not where this macro doesn't see.
+fn cfg_attr_wasm_bindgen(meta: &syn::Meta) -> Option<Span> {
+    use syn::parse::Parser;
+
+    let syn::Meta::List(list) = meta else {
+        return None;
+    };
+    if !list.path.is_ident("cfg_attr") {
+        return None;
+    }
+    let metas = syn::punctuated::Punctuated::<syn::Meta, Token![,]>::parse_terminated
+        .parse2(list.tokens.clone())
+        .ok()?;
+    metas.iter().skip(1).find_map(|meta| {
+        if meta.path().segments[0].ident == "wasm_bindgen" {
+            Some(meta.path().span())
+        } else {
+            cfg_attr_wasm_bindgen(meta)
+        }
+    })
+}
+
 /// The `is_type_of` of each variant of a dynamic union, which a variant has
 /// where its payload is read by a test.
 fn variant_is_type_of_tests(
@@ -3280,6 +3303,13 @@ fn variant_is_type_of_tests(
     let last_tuple = enum_.variants.iter().rposition(is_tuple);
     let mut is_type_of = Vec::new();
     for (i, (v, test)) in enum_.variants.iter().zip(tests).enumerate() {
+        if let Some(span) = v.attrs.iter().find_map(|a| cfg_attr_wasm_bindgen(&a.meta)) {
+            return Err(Diagnostic::span_error(
+                span,
+                "a `wasm_bindgen` attribute in a `cfg_attr` is not supported on a variant \
+                 of a dynamic union, where it would not be read",
+            ));
+        }
         let Some((span, test)) = test else {
             is_type_of.push(None);
             continue;
