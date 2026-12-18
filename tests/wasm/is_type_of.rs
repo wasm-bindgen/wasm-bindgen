@@ -214,6 +214,13 @@ extern "C" {
     #[wasm_bindgen(is_type_of = Property & { kind: "ok" | "fail" })]
     pub type PropertyClass;
 
+    // And of the name that it holds its result under.
+    #[wasm_bindgen(js_name = result)]
+    pub type ResultNamed;
+
+    #[wasm_bindgen(is_type_of = ResultNamed & { kind: "ok" | "fail" } | Property & { kind: "ok" })]
+    pub type ResultClass;
+
     // A name alone is a property that only has to be there.
     #[wasm_bindgen(is_type_of = { body, bodyUsed })]
     pub type Shorthand;
@@ -517,6 +524,10 @@ fn global_class() {
 
     assert!(has_type::<PropertyClass>("propertyOk"));
     assert!(!has_type::<PropertyClass>("propertyDone"));
+    assert!(has_type::<ResultClass>("resultOk"));
+    assert!(!has_type::<ResultClass>("resultDone"));
+    assert!(has_type::<ResultClass>("propertyOk"));
+    assert!(!has_type::<ResultClass>("propertyDone"));
     assert!(!has_type::<PropertyClass>("ok"));
 
     assert!(has_type::<PrefixedOk>("prefixedOk"));

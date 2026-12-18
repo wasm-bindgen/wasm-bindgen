@@ -46,7 +46,9 @@
   the Rust path of an imported type, and is the JS class that the declaration
   of that type imports, in whichever `extern` block the test is written.
   Being the type's `JsCast::is_type_of`, it is how `dyn_into`, `dyn_ref` and
-  the variants of a dynamic union tell such a type from others.
+  the variants of a dynamic union tell such a type from others. A value that
+  was a Rust block of a name, `is_type_of = { f }`, now reads as the test of
+  a property `f`: the function is written `is_type_of = f`.
   [#5532](https://github.com/wasm-bindgen/wasm-bindgen/pull/5532)
 
 * Added `aarch64-pc-windows-msvc` release artifacts.

@@ -32,6 +32,12 @@ globalThis.property = class {
   }
 };
 
+globalThis.result = class {
+  constructor(kind) {
+    this.kind = kind;
+  }
+};
+
 globalThis.webkitTypeTestPrefixed = class {
   constructor(kind) {
     this.kind = kind;
@@ -129,6 +135,8 @@ const values = {
   haltedOther: () => new Halted('Other'),
   propertyOk: () => new globalThis.property('ok'),
   propertyDone: () => new globalThis.property('done'),
+  resultOk: () => new globalThis.result('ok'),
+  resultDone: () => new globalThis.result('done'),
   prefixedOk: () => new globalThis.webkitTypeTestPrefixed('ok'),
   prefixedDone: () => new globalThis.webkitTypeTestPrefixed('done'),
 

@@ -764,12 +764,24 @@ fn parse_type_test_alternative(input: ParseStream) -> SynResult<ast::TypeTestAlt
         }
     }
 
-    let mut properties = Vec::new();
+    let mut properties: Vec<ast::TypeTestProperty> = Vec::new();
     if input.peek(syn::token::Brace) {
         let content;
         syn::braced!(content in input);
         while !content.is_empty() {
-            properties.push(parse_type_test_property(&content)?);
+            let span = content.span();
+            let property = parse_type_test_property(&content)?;
+            if properties.iter().any(|given| given.name == property.name) {
+                return Err(syn::Error::new(
+                    span,
+                    format!(
+                        "the property `{}` is given twice: a property is read once, and what \
+                         it may hold is one union",
+                        property.name
+                    ),
+                ));
+            }
+            properties.push(property);
             if content.is_empty() {
                 break;
             }
@@ -1002,6 +1014,10 @@ fn parse_type_test_value(input: ParseStream, expected: &str) -> SynResult<ast::T
         return Ok(ast::TypeTestValue::String(parse_type_test_string(input)?));
     }
     let negative = input.parse::<Option<Token![-]>>()?.is_some();
+    // `syn` reads a sign as of the literal.
+    if negative && input.peek(Token![-]) {
+        return Err(syn::Error::new(span, expected));
+    }
     let lit = input
         .parse::<syn::Lit>()
         .map_err(|_| syn::Error::new(span, expected))?;
@@ -4857,6 +4873,8 @@ mod tests {
         const ANY: &str = "`any` and `unknown` are every value, so the rest of a union with one \
                      tests nothing: write `any` alone";
         const STRING: &str = "a string in a test is written `\"..\"`, as it is in TypeScript";
+        const TWICE: &str = "the property `a` is given twice: \
+                             a property is read once, and what it may hold is one union";
 
         assert_type_tests(
             &[
@@ -4902,8 +4920,9 @@ mod tests {
                     "Foo & { a: any } | { b: 1 | 2 } | a::B",
                     &[("a", "any"), ("b", "1 | 2")],
                 ),
-                // A property may be given again, as far as its syntax goes.
-                ("{ a: any, a: 1 }", &[("a", "any"), ("a", "1")]),
+                // A property is one of an object type, and of each that
+                // names it.
+                ("{ a: 1 } | { a: 2 }", &[("a", "1"), ("a", "2")]),
                 // A name alone is a property that only has to be there.
                 ("{ a }", &[("a", "any")]),
                 ("{ a, b }", &[("a", "any"), ("b", "any")]),
@@ -4950,6 +4969,11 @@ mod tests {
                 ("{ a: 'b' }", TYPE),
                 ("{ a: b\"c\" }", TYPE),
                 ("{ a: - }", TYPE),
+                ("{ a: - -1 }", TYPE),
+                ("{ a: --1.5 }", TYPE),
+                ("{ a: any, a: 1 }", TWICE),
+                ("{ a: 1, b: 2; \"a\": 2 }", TWICE),
+                ("Foo & { a, a }", TWICE),
                 ("{ a: any | \"x\" }", ANY),
                 ("{ a: \"x\" | unknown }", ANY),
                 ("{ a: any | unknown }", ANY),
@@ -5006,10 +5030,7 @@ mod tests {
             &[
                 ("{ readonly: any }", &[("readonly", "any")]),
                 ("{ readonly }", &[("readonly", "any")]),
-                (
-                    "{ readonly, a; readonly; }",
-                    &[("readonly", "any"), ("a", "any"), ("readonly", "any")],
-                ),
+                ("{ a, readonly; }", &[("a", "any"), ("readonly", "any")]),
             ],
             &[],
         );

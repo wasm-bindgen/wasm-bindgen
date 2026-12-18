@@ -4798,26 +4798,28 @@ if (require('worker_threads').isMainThread) {{
         }
     }
 
-    /// The name that a test holds a property under, which no class of the
-    /// test is read from.
-    fn type_test_local(
+    /// The names that a test holds its result and a property under, which no
+    /// class of the test is read from.
+    fn type_test_locals(
         &mut self,
         alternatives: &[AuxTypeTestAlternative],
-    ) -> Result<String, Error> {
+    ) -> Result<[String; 2], Error> {
         let mut classes = Vec::new();
         for class in alternatives.iter().filter_map(|a| a.class.as_ref()) {
             classes.push(self.import_name(class)?);
         }
-        let mut local = "property".to_string();
-        let mut taken = 0;
-        while classes
-            .iter()
-            .any(|class| class.split(['.', '[']).next() == Some(&local))
-        {
-            taken += 1;
-            local = format!("property{taken}");
-        }
-        Ok(local)
+        Ok(["result", "property"].map(|name| {
+            let mut local = name.to_string();
+            let mut taken = 0;
+            while classes
+                .iter()
+                .any(|class| class.split(['.', '[']).next() == Some(&local))
+            {
+                taken += 1;
+                local = format!("{name}{taken}");
+            }
+            local
+        }))
     }
 
     fn import_name(&mut self, import: &JsImport) -> Result<String, Error> {
@@ -6285,11 +6287,11 @@ if (require('worker_threads').isMainThread) {{
                 assert!(!variadic);
                 assert_eq!(args.len(), 1);
                 let value = &args[0];
-                prelude.push_str("let result = false;\n");
+                let [result, local] = self.type_test_locals(alternatives)?;
+                writeln!(prelude, "let {result} = false;").unwrap();
                 // A property is read the once, so one that more than the one
                 // thing is asked of is held for it.
                 let held = |property: &AuxTypeTestProperty| property.members.len() > 1;
-                let local = self.type_test_local(alternatives)?;
                 if alternatives.iter().any(|a| a.properties.iter().any(held)) {
                     writeln!(prelude, "let {local};").unwrap();
                 }
@@ -6328,17 +6330,17 @@ if (require('worker_threads').isMainThread) {{
                     let test = format!(
                         "\
                         try {{
-                            result = {test};
+                            {result} = {test};
                         }} catch (_) {{}}
                         "
                     );
                     if i == 0 {
                         prelude.push_str(&test);
                     } else {
-                        write!(prelude, "if (!result) {{\n{test}}}\n").unwrap();
+                        write!(prelude, "if (!{result}) {{\n{test}}}\n").unwrap();
                     }
                 }
-                Ok("result".to_owned())
+                Ok(result)
             }
 
             AuxImport::Static { js, optional } => {
