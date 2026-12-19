@@ -6328,6 +6328,7 @@ fn run_jspi_test(
     };
 
     let mut project = Project::new(name);
+    let repo = REPO_ROOT.display();
     project.file("src/lib.rs", lib_rs).file(
         "Cargo.toml",
         &format!(
@@ -6353,8 +6354,6 @@ fn run_jspi_test(
                 [profile.dev]
                 codegen-units = 1
             ",
-            name = name,
-            repo = REPO_ROOT.display(),
         ),
     );
 
