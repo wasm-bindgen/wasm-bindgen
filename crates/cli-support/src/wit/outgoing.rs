@@ -424,12 +424,10 @@ impl InstructionBuilder<'_, '_> {
                     &[AdapterType::NamedExternref(name.clone()).option_kind(option_kind)],
                 );
             }
-            Descriptor::DynamicUnion {
-                name,
-                variant_types,
-                ..
-            } => {
-                validate_optional_dynamic_union(name, variant_types, option_kind)?;
+            Descriptor::DynamicUnion { name, .. } => {
+                validate_optional_dynamic_union(arg, option_kind, &|name, uci, module_hash| {
+                    self.cx.dynamic_union_is_fallback(name, uci, module_hash)
+                })?;
                 // Dynamic unions share the externref ABI; reuse the externref
                 // option lifting.
                 self.instruction(

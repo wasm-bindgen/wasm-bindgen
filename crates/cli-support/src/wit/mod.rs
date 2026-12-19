@@ -8,7 +8,7 @@ use crate::{
 };
 use anyhow::{anyhow, bail, ensure, Context as _, Error};
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::str;
 use walrus::ir::VisitorMut;
 use walrus::{ConstExpr, ElementItems, ExportId, FunctionId, ImportId, MemoryId, Module};
@@ -95,6 +95,10 @@ struct Context<'a> {
     /// reference by name that can't tell the definitions apart is reported
     /// as ambiguous.
     ambiguous_items: BTreeSet<String>,
+    /// Dynamic unions whose last tuple variant is a `#[wasm_bindgen(fallback)]`
+    /// catch-all. Recorded up front because function adapters are built before
+    /// the union metadata is added to the aux section.
+    fallback_dynamic_unions: HashSet<ItemKey>,
     /// Exports restored from their mangled symbol to a canonical name, in
     /// module order; used to re-sort them by final name afterwards (see
     /// `restore_export_order`).
@@ -195,6 +199,7 @@ pub fn process(
         item_identities: Default::default(),
         colliding_items: Default::default(),
         ambiguous_items: Default::default(),
+        fallback_dynamic_unions: Default::default(),
         demangled_exports: Default::default(),
     };
     cx.init()?;
@@ -444,6 +449,42 @@ fn resolve_item_identities(cx: &mut Context, programs: &[decode::Program]) -> Re
             cx.ambiguous_items.insert(name.clone());
         }
         cx.colliding_items.insert(name);
+    }
+
+    // Dynamic-union descriptors carry only a type reference, not the union's
+    // fallback flag. Collect those flags before any program is processed so
+    // optional-union validation can query them while building adapters.
+    for program in programs {
+        let module_hash = wasm_bindgen_shared::module_path_hash(&program.module_path);
+        for import in &program.imports {
+            let decode::ImportKind::DynamicUnion(dynamic_union) = &import.kind else {
+                continue;
+            };
+            if !dynamic_union.fallback {
+                continue;
+            }
+
+            let key = ItemKey {
+                kind: ItemKind::DynamicUnion,
+                unique_crate_identifier: program.unique_crate_identifier.to_string(),
+                module_hash: Some(module_hash),
+                name: dynamic_union.name.to_string(),
+            };
+            let identity = cx
+                .item_identities
+                .get(&key)
+                .cloned()
+                .unwrap_or_else(|| dynamic_union.name.to_string());
+            cx.fallback_dynamic_unions.insert(key);
+            if identity != dynamic_union.name {
+                cx.fallback_dynamic_unions.insert(ItemKey {
+                    kind: ItemKind::DynamicUnion,
+                    unique_crate_identifier: program.unique_crate_identifier.to_string(),
+                    module_hash: Some(module_hash),
+                    name: identity,
+                });
+            }
+        }
     }
     Ok(())
 }
@@ -1007,6 +1048,20 @@ impl<'a> Context<'a> {
         self.item_identities
             .get(&ItemKey::new(origin, name))
             .cloned()
+    }
+
+    fn dynamic_union_is_fallback(
+        &self,
+        name: &str,
+        unique_crate_identifier: &str,
+        module_hash: u32,
+    ) -> bool {
+        self.fallback_dynamic_unions.contains(&ItemKey {
+            kind: ItemKind::DynamicUnion,
+            unique_crate_identifier: unique_crate_identifier.to_string(),
+            module_hash: Some(module_hash),
+            name: name.to_string(),
+        })
     }
 
     /// Final JS identity of an item referenced by name. Rust type
@@ -3258,6 +3313,7 @@ mod tests {
             item_identities: Default::default(),
             colliding_items: Default::default(),
             ambiguous_items: Default::default(),
+            fallback_dynamic_unions: Default::default(),
             demangled_exports: Default::default(),
         }
     }

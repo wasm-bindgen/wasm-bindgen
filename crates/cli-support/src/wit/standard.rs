@@ -125,32 +125,70 @@ impl OptionKind {
     }
 }
 
+/// The wrapper and the overlapping empty JavaScript values, when a value can
+/// collapse into the empty representation of an optional type.
+fn optional_empty_overlap(
+    option_kind: OptionKind,
+    undefined: bool,
+    null: bool,
+) -> Option<(&'static str, &'static str)> {
+    let undefined = option_kind.accepts_undefined() && undefined;
+    if !undefined && !null {
+        return None;
+    }
+
+    let wrapper = match option_kind {
+        OptionKind::Option => "`Option`",
+        OptionKind::Nullable => "`Nullable`",
+        OptionKind::OptionNullable => "`Nullable<Option<_>>`",
+    };
+    let empty = match (undefined, null) {
+        (true, true) => "`undefined` or `null`",
+        (true, false) => "`undefined`",
+        (false, true) => "`null`",
+        (false, false) => unreachable!(),
+    };
+    Some((wrapper, empty))
+}
+
 /// Reject an optional dynamic union whose variants overlap the outer type's
 /// empty JavaScript values. There is no untagged JS representation that can
 /// distinguish, for example, `None` from `Some(Variant(None))` when both are
 /// `undefined`, so accepting this shape silently rewrites values.
 pub fn validate_optional_dynamic_union(
-    name: &str,
-    variant_types: &[Descriptor],
+    union: &Descriptor,
     option_kind: OptionKind,
+    dynamic_union_is_fallback: &impl Fn(&str, &str, u32) -> bool,
 ) -> Result<(), Error> {
-    for variant in variant_types {
-        let undefined = option_kind.accepts_undefined() && variant.untagged_js_may_be_undefined();
-        let null = variant.untagged_js_may_be_null();
-        if !undefined && !null {
-            continue;
-        }
+    let Descriptor::DynamicUnion {
+        name,
+        variant_types,
+        unique_crate_identifier,
+        module_hash,
+    } = union
+    else {
+        bail!("optional dynamic-union validation received a non-union descriptor");
+    };
 
-        let wrapper = match option_kind {
-            OptionKind::Option => "`Option`",
-            OptionKind::Nullable => "`Nullable`",
-            OptionKind::OptionNullable => "`Nullable<Option<_>>`",
-        };
-        let empty = match (undefined, null) {
-            (true, true) => "`undefined` or `null`",
-            (true, false) => "`undefined`",
-            (false, true) => "`null`",
-            (false, false) => unreachable!(),
+    if !variant_types.is_empty()
+        && dynamic_union_is_fallback(name, unique_crate_identifier, *module_hash)
+    {
+        if let Some((wrapper, empty)) = optional_empty_overlap(option_kind, true, true) {
+            bail!(
+                "dynamic union `{name}` cannot be used inside {wrapper}: its fallback variant \
+                 can be {empty}, which the outer type already uses as an empty value; \
+                 the untagged JavaScript representation cannot distinguish them"
+            );
+        }
+    }
+
+    for variant in variant_types {
+        let Some((wrapper, empty)) = optional_empty_overlap(
+            option_kind,
+            variant.untagged_js_may_be_undefined(dynamic_union_is_fallback),
+            variant.untagged_js_may_be_null(dynamic_union_is_fallback),
+        ) else {
+            continue;
         };
         bail!(
             "dynamic union `{name}` cannot be used inside {wrapper}: a variant payload \
@@ -761,43 +799,109 @@ impl walrus::CustomSection for NonstandardWitSection {
 mod tests {
     use super::*;
 
+    fn union(name: &str, variant_types: Vec<Descriptor>) -> Descriptor {
+        Descriptor::DynamicUnion {
+            name: name.into(),
+            variant_types,
+            unique_crate_identifier: String::new(),
+            module_hash: 0,
+        }
+    }
+
+    fn no_fallback(_: &str, _: &str, _: u32) -> bool {
+        false
+    }
+
+    fn validate_no_fallback(union: &Descriptor, option_kind: OptionKind) -> Result<(), Error> {
+        validate_optional_dynamic_union(union, option_kind, &no_fallback)
+    }
+
     #[test]
     fn optional_dynamic_union_validation() {
-        let safe = [Descriptor::U32, Descriptor::String];
-        assert!(validate_optional_dynamic_union("Safe", &safe, OptionKind::Option).is_ok());
-        assert!(validate_optional_dynamic_union("Safe", &safe, OptionKind::Nullable).is_ok());
+        let safe = union("Safe", vec![Descriptor::U32, Descriptor::String]);
+        assert!(validate_no_fallback(&safe, OptionKind::Option).is_ok());
+        assert!(validate_no_fallback(&safe, OptionKind::Nullable).is_ok());
 
-        let option = [Descriptor::Option(Box::new(Descriptor::U32))];
-        let err = validate_optional_dynamic_union("Maybe", &option, OptionKind::Option)
+        let option_payload = Descriptor::Option(Box::new(Descriptor::U32));
+        let option = union("Maybe", vec![option_payload.clone()]);
+        let err = validate_no_fallback(&option, OptionKind::Option)
             .unwrap_err()
             .to_string();
         assert!(err.contains("`undefined` or `null`"), "{err}");
         assert!(err.contains("dynamic union `Maybe`"), "{err}");
 
-        let unit = [Descriptor::Unit];
-        assert!(validate_optional_dynamic_union("Unit", &unit, OptionKind::Nullable).is_ok());
-        let err = validate_optional_dynamic_union("Unit", &unit, OptionKind::Option)
+        let unit = union("Unit", vec![Descriptor::Unit]);
+        assert!(validate_no_fallback(&unit, OptionKind::Nullable).is_ok());
+        let err = validate_no_fallback(&unit, OptionKind::Option)
             .unwrap_err()
             .to_string();
         assert!(err.contains("`undefined`"), "{err}");
 
-        let nullable = [Descriptor::Nullable(Box::new(Descriptor::U32))];
-        let err = validate_optional_dynamic_union("Null", &nullable, OptionKind::Nullable)
+        let nullable = union(
+            "Null",
+            vec![Descriptor::Nullable(Box::new(Descriptor::U32))],
+        );
+        let err = validate_no_fallback(&nullable, OptionKind::Nullable)
             .unwrap_err()
             .to_string();
         assert!(err.contains("`null`"), "{err}");
 
-        let externref = [Descriptor::Externref];
-        assert!(
-            validate_optional_dynamic_union("Any", &externref, OptionKind::OptionNullable).is_err()
-        );
+        let externref = union("Any", vec![Descriptor::Externref]);
+        assert!(validate_no_fallback(&externref, OptionKind::OptionNullable).is_err());
 
-        let nested = [Descriptor::DynamicUnion {
-            name: "Inner".into(),
-            variant_types: option.to_vec(),
-            unique_crate_identifier: String::new(),
-            module_hash: 0,
-        }];
-        assert!(validate_optional_dynamic_union("Outer", &nested, OptionKind::Option).is_err());
+        let nested = union("Outer", vec![union("Inner", vec![option_payload])]);
+        assert!(validate_no_fallback(&nested, OptionKind::Option).is_err());
+    }
+
+    #[test]
+    fn optional_dynamic_union_validation_recognizes_erased_imported_types() {
+        let undefined = union(
+            "Undefined",
+            vec![Descriptor::NamedExternref("undefined".into())],
+        );
+        let err = validate_no_fallback(&undefined, OptionKind::Option)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("`undefined`"), "{err}");
+        assert!(validate_no_fallback(&undefined, OptionKind::Nullable).is_ok());
+
+        let null = union("Null", vec![Descriptor::NamedExternref("null".into())]);
+        let err = validate_no_fallback(&null, OptionKind::Nullable)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("`null`"), "{err}");
+
+        let any = union("Any", vec![Descriptor::NamedExternref("any".into())]);
+        let err = validate_no_fallback(&any, OptionKind::Nullable)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("`null`"), "{err}");
+        let err = validate_no_fallback(&any, OptionKind::Option)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("`undefined` or `null`"), "{err}");
+
+        let nominal = union("Nominal", vec![Descriptor::NamedExternref("Shape".into())]);
+        assert!(validate_no_fallback(&nominal, OptionKind::Option).is_ok());
+    }
+
+    #[test]
+    fn optional_dynamic_union_validation_recognizes_fallback_unions() {
+        let fallback_union = union("Fallback", vec![Descriptor::U32]);
+        let is_fallback = |name: &str, _: &str, _: u32| name == "Fallback";
+        let err =
+            validate_optional_dynamic_union(&fallback_union, OptionKind::Option, &is_fallback)
+                .unwrap_err()
+                .to_string();
+        assert!(err.contains("fallback variant"), "{err}");
+        assert!(err.contains("`undefined` or `null`"), "{err}");
+
+        let inner = union("Inner", vec![Descriptor::U32]);
+        let outer = union("Outer", vec![inner]);
+        let inner_is_fallback = |name: &str, _: &str, _: u32| name == "Inner";
+        assert!(
+            validate_optional_dynamic_union(&outer, OptionKind::Option, &inner_is_fallback)
+                .is_err()
+        );
     }
 }
