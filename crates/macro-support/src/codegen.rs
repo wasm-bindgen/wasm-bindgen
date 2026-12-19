@@ -2744,8 +2744,10 @@ impl ToTokens for ast::DynamicUnion {
 
             // Allows this union to appear inside `Option<...>`. Reuses
             // `JsValue`'s `undefined` sentinel since the union ABI is a
-            // single externref slot. This is sound only because dynamic
-            // unions cannot match `undefined` as a variant.
+            // single externref slot. cli-support rejects unions used this
+            // way when a payload can itself be `undefined` or `null`, since
+            // the untagged JS representation cannot distinguish those values
+            // from the outer empty value.
             #[automatically_derived]
             impl #wasm_bindgen::convert::OptionIntoWasmAbi for #enum_name {
                 #[inline]
