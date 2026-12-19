@@ -282,3 +282,9 @@ exports.js_classless_this = () => {
     const result4 = wasm.classless_this_consume_jsvalue.call(obj3);
     assert.strictEqual(result4, true);
 };
+
+exports.js_class_is = (cls, path) => {
+    const expected = path.split('.').reduce((value, name) => value[name], wasm);
+    assert.strictEqual(typeof expected, 'function');
+    assert.strictEqual(cls, expected);
+};
