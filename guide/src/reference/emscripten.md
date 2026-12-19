@@ -325,7 +325,8 @@ task with it, and with `panic=abort` it would leave the runtime entered for
 good: import with `#[wasm_bindgen(catch)]` what may throw. Each tick runs
 under a JS frame that catches such an exception, so a task polled by the
 loop cannot suspend through JSPI either; that takes a
-[parked runtime](#with-tokio).
+[parked runtime](#with-tokio). Emscripten's `ExitStatus` passes through, so
+`std::process::exit` in a task exits.
 
 This needs Emscripten 6.0.12 or later, for its epoll readiness listeners
 ([emscripten#27547]), and Tokio's `net` feature needs the link flag

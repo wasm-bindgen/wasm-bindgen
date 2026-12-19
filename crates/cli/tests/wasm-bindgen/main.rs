@@ -4274,7 +4274,100 @@ fn emscripten_end_to_end() {
 /// under it, and the runtime exits once the loop goes idle.
 #[test]
 fn emscripten_end_to_end_tokio_keepalive() {
-    let name = "emscripten_end_to_end_tokio_keepalive";
+    run_emscripten_tokio_exit_runtime(
+        "emscripten_end_to_end_tokio_keepalive",
+        r#"
+            use wasm_bindgen::prelude::*;
+            use wasm_bindgen_futures::tokio::EventLoop;
+
+            #[wasm_bindgen]
+            extern "C" {
+                #[wasm_bindgen(js_name = "lateWork")]
+                fn late_work() -> js_sys::Promise;
+                #[wasm_bindgen(js_name = "lateDone")]
+                fn late_done();
+            }
+
+            fn main() {
+                // Detached, and waiting on the host alone: no timer or
+                // descriptor of its own holds the runtime.
+                drop(EventLoop::current().spawn(async {
+                    wasm_bindgen_futures::JsFuture::from(late_work()).await.unwrap();
+                    late_done();
+                }));
+            }
+            "#,
+        r#"
+        import Module from './{name}.js';
+        const assert = (c, msg) => { if (!c) throw new Error('assertion failed: ' + msg); };
+        const turns = () => new Promise((r) => setTimeout(r, 20));
+
+        let release, done = false, exited;
+        globalThis.lateWork = () => new Promise((r) => { release = r; });
+        globalThis.lateDone = () => { done = true; };
+        await Module({ onExit(code) { exited = code; } });
+
+        await turns();
+        assert(release !== undefined && !done, 'main returned with the task in flight');
+        assert(exited === undefined, `the loop holds the runtime, exited with ${exited}`);
+
+        release();
+        await turns();
+        assert(done, 'the task ran after main returned');
+        assert(exited === 0, `the runtime exits once the loop is idle, got ${exited}`);
+
+        console.log('ok');
+        "#,
+    );
+}
+
+/// `std::process::exit` in a task polled by a host tick exits the program:
+/// Emscripten's `ExitStatus` passes through the tick.
+#[test]
+fn emscripten_end_to_end_tokio_exit_in_task() {
+    run_emscripten_tokio_exit_runtime(
+        "emscripten_end_to_end_tokio_exit_in_task",
+        r#"
+            use wasm_bindgen::prelude::*;
+            use wasm_bindgen_futures::tokio::EventLoop;
+
+            #[wasm_bindgen]
+            extern "C" {
+                #[wasm_bindgen(js_name = "exitLater")]
+                fn exit_later() -> js_sys::Promise;
+            }
+
+            fn main() {
+                drop(EventLoop::current().spawn(async {
+                    wasm_bindgen_futures::JsFuture::from(exit_later()).await.unwrap();
+                    std::process::exit(7);
+                }));
+            }
+            "#,
+        r#"
+        import Module from './{name}.js';
+        const assert = (c, msg) => { if (!c) throw new Error('assertion failed: ' + msg); };
+        let release, exited, aborted;
+        globalThis.exitLater = () => new Promise((r) => { release = r; });
+        const turns = () => new Promise((r) => setTimeout(r, 20));
+        await Module({ onExit(code) { exited = code; }, onAbort(what) { aborted = what; } });
+        await turns();
+        release();
+        await turns();
+        assert(aborted === undefined, `exit in a task aborted: ${aborted}`);
+        // The loop's tasks keep the runtime alive, so Emscripten halts
+        // without exiting it and `onExit` doesn't run.
+        assert(exited === undefined, `onExit with the runtime kept alive: ${exited}`);
+        assert(process.exitCode === 7, `process exit code: ${process.exitCode}`);
+        process.exitCode = 0;
+        console.log('ok');
+        "#,
+    );
+}
+
+/// Builds `main_rs` as an `experimental_tokio` program linked with
+/// `-sEXIT_RUNTIME` and runs `run_mjs` (a format string with `{name}`) on it.
+fn run_emscripten_tokio_exit_runtime(name: &str, main_rs: &str, run_mjs: &str) {
     if !require_emcc(name) {
         return;
     }
@@ -4326,27 +4419,7 @@ fn emscripten_end_to_end_tokio_keepalive() {
         )
         .file(
             "src/main.rs",
-            r#"
-            use wasm_bindgen::prelude::*;
-            use wasm_bindgen_futures::tokio::EventLoop;
-
-            #[wasm_bindgen]
-            extern "C" {
-                #[wasm_bindgen(js_name = "lateWork")]
-                fn late_work() -> js_sys::Promise;
-                #[wasm_bindgen(js_name = "lateDone")]
-                fn late_done();
-            }
-
-            fn main() {
-                // Detached, and waiting on the host alone: no timer or
-                // descriptor of its own holds the runtime.
-                drop(EventLoop::current().spawn(async {
-                    wasm_bindgen_futures::JsFuture::from(late_work()).await.unwrap();
-                    late_done();
-                }));
-            }
-            "#,
+            main_rs,
         );
 
     project.cargo_cmd.env("PATH", path_with_workspace_cli());
@@ -4358,33 +4431,7 @@ fn emscripten_end_to_end_tokio_keepalive() {
     fs::copy(&js, out_dir.join(format!("{name}.js"))).unwrap();
     fs::copy(&wasm, out_dir.join(format!("{name}.wasm"))).unwrap();
     fs::write(out_dir.join("package.json"), r#"{ "type": "module" }"#).unwrap();
-    fs::write(
-        out_dir.join("run.mjs"),
-        format!(
-            r#"
-        import Module from './{name}.js';
-        const assert = (c, msg) => {{ if (!c) throw new Error('assertion failed: ' + msg); }};
-        const turns = () => new Promise((r) => setTimeout(r, 20));
-
-        let release, done = false, exited;
-        globalThis.lateWork = () => new Promise((r) => {{ release = r; }});
-        globalThis.lateDone = () => {{ done = true; }};
-        await Module({{ onExit(code) {{ exited = code; }} }});
-
-        await turns();
-        assert(release !== undefined && !done, 'main returned with the task in flight');
-        assert(exited === undefined, `the loop holds the runtime, exited with ${{exited}}`);
-
-        release();
-        await turns();
-        assert(done, 'the task ran after main returned');
-        assert(exited === 0, `the runtime exits once the loop is idle, got ${{exited}}`);
-
-        console.log('ok');
-        "#
-        ),
-    )
-    .unwrap();
+    fs::write(out_dir.join("run.mjs"), run_mjs.replace("{name}", name)).unwrap();
 
     Command::new("node")
         .arg("run.mjs")
