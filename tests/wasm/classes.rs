@@ -38,6 +38,7 @@ extern "C" {
     fn js_test_inspectable_tuple_struct();
     fn js_test_class_defined_in_macro();
     fn js_classless_this();
+    fn js_class_is(class: JsValue, path: &str);
 }
 
 #[wasm_bindgen_test]
@@ -710,4 +711,26 @@ pub fn classless_this_add(this: &JsValue, value: u32) -> u32 {
 #[wasm_bindgen(this)]
 pub fn classless_this_consume_jsvalue(foo_this: JsValue) -> bool {
     foo_this.is_object()
+}
+
+#[wasm_bindgen]
+pub struct ClassObject {}
+
+#[wasm_bindgen(js_name = RenamedClassObject)]
+pub struct ClassObjectRenamed {}
+
+#[wasm_bindgen(js_namespace = class_object)]
+pub struct Namespaced {}
+
+#[wasm_bindgen_test]
+fn js_class() {
+    use wasm_bindgen::ExportedClass;
+
+    js_class_is(ClassObject::js_class(), "ClassObject");
+    js_class_is(ClassObjectRenamed::js_class(), "RenamedClassObject");
+    js_class_is(Namespaced::js_class(), "class_object.Namespaced");
+    // The class of an instance Rust made.
+    let instance = JsValue::from(ClassObject {});
+    let constructor = js_sys::Reflect::get(&instance, &"constructor".into()).unwrap();
+    assert_eq!(constructor, ClassObject::js_class());
 }
