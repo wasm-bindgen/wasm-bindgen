@@ -6939,6 +6939,128 @@ fn nullable_dynamic_union_with_null_variant_is_rejected() {
 }
 
 #[test]
+fn optional_dynamic_union_with_empty_imported_variant_is_rejected() {
+    for (case, imported_type, empty) in [
+        ("undefined", "Undefined", "`undefined`"),
+        ("null", "Null", "`null`"),
+        ("js_option", "JsOption<JsValue>", "`undefined` or `null`"),
+        (
+            "js_nullable",
+            "JsNullable<JsValue>",
+            "`undefined` or `null`",
+        ),
+    ] {
+        let mut project = Project::new(format!(
+            "optional_dynamic_union_imported_{case}_empty_variant"
+        ));
+        project.file(
+            "src/lib.rs",
+            &format!(
+                r#"
+                    use wasm_bindgen::prelude::*;
+                    use wasm_bindgen::sys::{{JsNullable, JsOption, Null, Undefined}};
+
+                    #[wasm_bindgen]
+                    pub enum MyUnion {{
+                        Idle = "idle",
+                        Empty({imported_type}),
+                    }}
+
+                    #[wasm_bindgen]
+                    pub fn take(value: Option<MyUnion>) {{
+                        let _ = value;
+                    }}
+                "#
+            ),
+        );
+        let err = project.wasm_bindgen("--target web").unwrap_err();
+        let err = format!("{err:#}");
+        assert!(
+            err.contains("dynamic union `MyUnion` cannot be used inside `Option`"),
+            "{case}: {err}"
+        );
+        assert!(err.contains(empty), "{case}: {err}");
+    }
+}
+
+#[test]
+fn optional_dynamic_union_with_fallback_is_rejected() {
+    let mut project = Project::new("optional_dynamic_union_fallback");
+    project.file(
+        "src/lib.rs",
+        r#"
+            use wasm_bindgen::prelude::*;
+
+            #[wasm_bindgen]
+            extern "C" {
+                #[wasm_bindgen(typescript_type = "Shape")]
+                pub type Shape;
+            }
+
+            #[wasm_bindgen(fallback)]
+            pub enum MyUnion {
+                Idle = "idle",
+                Anything(Shape),
+            }
+
+            #[wasm_bindgen]
+            pub fn take(value: Option<MyUnion>) {
+                let _ = value;
+            }
+        "#,
+    );
+    let err = project.wasm_bindgen("--target web").unwrap_err();
+    let err = format!("{err:#}");
+    assert!(
+        err.contains("dynamic union `MyUnion` cannot be used inside `Option`"),
+        "{err}"
+    );
+    assert!(err.contains("fallback variant"), "{err}");
+    assert!(err.contains("`undefined` or `null`"), "{err}");
+}
+
+#[test]
+fn optional_dynamic_union_with_nominal_imported_variant_is_allowed() {
+    let mut project = Project::new("optional_dynamic_union_nominal_imported_variant");
+    project.file(
+        "src/lib.rs",
+        r#"
+            use wasm_bindgen::prelude::*;
+            use wasm_bindgen::sys::Undefined;
+
+            #[wasm_bindgen]
+            extern "C" {
+                #[wasm_bindgen(typescript_type = "Shape")]
+                pub type Shape;
+            }
+
+            #[wasm_bindgen]
+            pub enum NominalUnion {
+                Idle = "idle",
+                Anything(Shape),
+            }
+
+            #[wasm_bindgen]
+            pub enum UndefinedUnion {
+                Idle = "idle",
+                Empty(Undefined),
+            }
+
+            #[wasm_bindgen]
+            pub fn take_nominal(value: Option<NominalUnion>) {
+                let _ = value;
+            }
+
+            #[wasm_bindgen]
+            pub fn take_nullable_undefined(value: Nullable<UndefinedUnion>) {
+                let _ = value;
+            }
+        "#,
+    );
+    project.wasm_bindgen("--target web").unwrap();
+}
+
+#[test]
 fn schema_mismatch_error_names_input_file() {
     // With several Wasm files in one project, the schema mismatch error must
     // say which file was built against the other wasm-bindgen version.
