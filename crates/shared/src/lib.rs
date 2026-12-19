@@ -411,6 +411,13 @@ pub fn new_function(struct_name: &str) -> String {
     name
 }
 
+pub fn class_function(struct_name: &str) -> String {
+    let mut name = "__wbg_".to_string();
+    name.extend(struct_name.chars().flat_map(|s| s.to_lowercase()));
+    name.push_str("_class");
+    name
+}
+
 pub fn free_function(struct_name: &str) -> String {
     let mut name = "__wbg_".to_string();
     name.extend(struct_name.chars().flat_map(|s| s.to_lowercase()));

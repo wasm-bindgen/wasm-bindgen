@@ -5,6 +5,11 @@
 
 ### Added
 
+* Added `wasm_bindgen::ExportedClass`, which every exported struct
+  implements: its `js_class()` returns the JS class the struct is exported
+  as, so Rust can pass the class to JS or change it, such as its prototype
+  chain.
+
 * Added `--source-map`, which writes a source map of the Wasm file built from
   its DWARF, with the scopes of inlined calls, and `--source-map-url` to set
   the URL recorded in its `sourceMappingURL` custom section.
