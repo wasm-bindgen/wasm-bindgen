@@ -3957,6 +3957,17 @@ fn emscripten_end_to_end() {
                 js_throws_no_catch();
             }
 
+            extern "C" {
+                fn emscripten_exit_with_live_runtime() -> !;
+            }
+
+            // Throws Emscripten's `'unwind'`, which keeps the runtime live.
+            #[wasm_bindgen(experimental_tokio)]
+            pub async fn tokio_unwinds_in_host_tick() {
+                tokio::task::yield_now().await;
+                unsafe { emscripten_exit_with_live_runtime() }
+            }
+
             #[wasm_bindgen(experimental_tokio = "isolated")]
             pub async fn tokio_isolated(ms: u32) -> u32 {
                 tokio::time::sleep(std::time::Duration::from_millis(ms as u64)).await;
@@ -4252,6 +4263,17 @@ fn emscripten_end_to_end() {
             assert(aborts.length === 1, `onAbort calls for the host tick: ${aborts.length}`);
             // Emscripten fails the process for an exception out of a callback.
             assert(process.exitCode === 1, `exit code after the abort: ${process.exitCode}`);
+            process.exitCode = 0;
+
+            // `'unwind'` through a tick aborts too: the runtime stays live, and
+            // the tick's guards are left held.
+            const m4 = await Module(options());
+            aborts.length = 0;
+            const unwound = new Promise((resolve) => process.once('uncaughtException', resolve));
+            m4.tokio_unwinds_in_host_tick();
+            err = await Promise.race([unwound, new Promise((r) => setTimeout(() => r('no abort'), 100))]);
+            assert(err instanceof WebAssembly.RuntimeError, `'unwind' in a host tick aborts, got ${err}`);
+            assert(aborts.length === 1, `onAbort calls for 'unwind': ${aborts.length}`);
             process.exitCode = 0;
         }
 

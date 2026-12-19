@@ -52,7 +52,6 @@ extern "C" {
     fn emscripten_clear_immediate(id: i32);
     fn emscripten_runtime_keepalive_push();
     fn emscripten_runtime_keepalive_pop();
-    fn emscripten_unwind_to_js_event_loop() -> !;
     fn _exit(status: i32) -> !;
     /// Persistent readiness listener on an epoll fd: `cb(epfd, user_data)`
     /// runs on the host loop whenever the set has uncollected ready events.
@@ -271,9 +270,9 @@ impl Host {
     /// panic: tokio's task harness cannot complete the task with it, and
     /// under `panic=abort` it passes without running a single drop, leaving
     /// the runtime entered for good. Only JavaScript can catch it, so the
-    /// tick runs under a JavaScript frame that does. Emscripten's own
-    /// control flow exceptions (`exit`'s `ExitStatus`, `'unwind'`) are raised
-    /// again instead.
+    /// tick runs under a JavaScript frame that does. `exit`'s `ExitStatus` is
+    /// raised again instead, as the program halts. Emscripten's `'unwind'`
+    /// keeps the runtime live, so it aborts: the tick's guards stay held.
     ///
     /// `deliver` runs inside the turn with the loop entered, so what it
     /// spawns is polled in this tick without notifying the host.
@@ -282,7 +281,7 @@ impl Host {
         let driving = Driving::enter();
         let turn: &Function = self.turn.as_ref().unchecked_ref();
         if let Err(exception) = turn.call0(&JsValue::UNDEFINED) {
-            rethrow_control_flow(&exception);
+            rethrow_exit(&exception);
             std::eprintln!(
                 "JavaScript exception thrown through a tokio event loop tick; aborting: {exception:?}"
             );
@@ -452,13 +451,9 @@ extern "C" fn immediate(user_data: *mut c_void) {
     host.host_tick();
 }
 
-/// Raises Emscripten's `ExitStatus` or `'unwind'` again, from Emscripten:
-/// a JS value thrown from wasm would reach JS wrapped.
-fn rethrow_control_flow(exception: &JsValue) {
-    if exception.as_string().is_some_and(|s| s == "unwind") {
-        // SAFETY: throws `'unwind'`.
-        unsafe { emscripten_unwind_to_js_event_loop() }
-    }
+/// Raises Emscripten's `ExitStatus` again, from Emscripten: a JS value
+/// thrown from wasm would reach JS wrapped.
+fn rethrow_exit(exception: &JsValue) {
     let get = |key: &str| crate::Reflect::get(exception, &JsValue::from_str(key)).ok();
     if get("name").and_then(|name| name.as_string()).as_deref() == Some("ExitStatus") {
         let status = get("status").and_then(|s| s.as_f64()).unwrap_or(0.0) as i32;
