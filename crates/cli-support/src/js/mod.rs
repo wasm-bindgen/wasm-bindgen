@@ -943,7 +943,11 @@ impl<'a> Context<'a> {
 
         let already_exports_wasm_for_node_esm_threads =
             self.threads_enabled && matches!(self.config.mode, OutputMode::Node { module: true });
-        if (self.config.debug || self.config.export_wasm)
+        // The `module` target's glue may be the entry module of a runtime that
+        // takes each of its exports for a handler, and workerd rejects this one.
+        let debug_exports_wasm =
+            self.config.debug && !matches!(self.config.mode, OutputMode::Module);
+        if (debug_exports_wasm || self.config.export_wasm)
             && !already_exports_wasm_for_node_esm_threads
             && !matches!(self.config.mode, OutputMode::Emscripten)
         {

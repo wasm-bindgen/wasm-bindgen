@@ -298,7 +298,8 @@ impl Bindgen {
         self
     }
 
-    /// Exports the instance's exports as `__wasm`, as `debug` also does.
+    /// Exports the instance's exports as `__wasm`, as `debug` also does for every
+    /// target but `module`.
     pub fn export_wasm(&mut self, export_wasm: bool) -> &mut Bindgen {
         self.export_wasm = export_wasm;
         self
