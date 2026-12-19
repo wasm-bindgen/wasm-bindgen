@@ -192,6 +192,11 @@
   `BufferSourceLike`.
   [#5444](https://github.com/wasm-bindgen/wasm-bindgen/pull/5444)
 
+* `js_sys::Iterator` and `js_sys::AsyncIterator` implement `PartialEq` and
+  `Eq`, comparing by identity as `Generator` and the other js-sys types do,
+  so an imported type that `extends` one can derive them.
+  [#5538](https://github.com/wasm-bindgen/wasm-bindgen/pull/5538)
+
 ### Changed
 
 * CLI MSRV bumped from 1.86 to 1.88, which `walrus` 0.29 requires.
