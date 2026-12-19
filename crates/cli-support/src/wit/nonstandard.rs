@@ -538,6 +538,11 @@ pub enum AuxImport {
     /// instance of the given exported class. The class name is one that is
     /// exported from the Rust/wasm.
     UnwrapExportedClass(String),
+
+    /// This import is a generated shim which returns the given exported
+    /// class itself. The class name is one that is exported from the
+    /// Rust/wasm.
+    ExportedClass(String),
 }
 
 /// One alternative of an `AuxImport::TypeTest`.

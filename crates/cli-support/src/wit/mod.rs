@@ -2577,7 +2577,18 @@ impl<'a> Context<'a> {
             &unwrap_fn,
             vec![Descriptor::Ref(Box::new(Descriptor::Externref))],
             ptr_desc,
-            AuxImport::UnwrapExportedClass(identity),
+            AuxImport::UnwrapExportedClass(identity.clone()),
+        )?;
+
+        let class_fn = self.demangle_import(
+            &self.mangled(&wasm_bindgen_shared::class_function(&qualified_name)),
+            &wasm_bindgen_shared::class_function(&identity),
+        );
+        self.add_aux_import_to_import_map(
+            &class_fn,
+            vec![],
+            Descriptor::Externref,
+            AuxImport::ExportedClass(identity),
         )?;
 
         Ok(())

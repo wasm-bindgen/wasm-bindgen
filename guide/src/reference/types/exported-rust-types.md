@@ -16,6 +16,26 @@ it to another function or accessing its fields and methods, throws an error
 passed to rust` otherwise). Passing by reference (`&T` or `&mut T`) leaves the
 JavaScript object usable.
 
+Every exported struct implements `wasm_bindgen::ExportedClass`, whose
+`js_class()` returns the JavaScript class the struct is exported as, the same
+value JavaScript reads as `Whatever`. With it Rust can hand the class to a
+JavaScript API that takes one, or change the class itself, such as its statics
+and its prototype chain:
+
+```rust
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::ExportedClass;
+
+#[wasm_bindgen]
+pub struct Whatever {}
+
+#[wasm_bindgen(start)]
+fn start() {
+    // `Whatever.version = 2`
+    js_sys::Reflect::set(&Whatever::js_class(), &"version".into(), &2.into()).unwrap();
+}
+```
+
 Exported functions can use [generic JavaScript types](./js-sys.md) with concrete type parameters (like `Promise<Number>`), but cannot have their own generic type parameters.
 
 ## Example Rust Usage
