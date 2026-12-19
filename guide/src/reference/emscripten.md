@@ -262,8 +262,8 @@ in the same module.
 
 ## Tokio
 
-> **Experimental.** This depends on Tokio's Emscripten event-loop support,
-> which has not yet shipped in a Tokio release, and is subject to change.
+> **Experimental.** This depends on Tokio's host-driven event loops, which
+> have not yet shipped in a Tokio release, and is subject to change.
 
 An exported `async fn` marked `#[wasm_bindgen(experimental_tokio)]` is driven
 as a root on a Tokio event-loop runtime instead of the `wasm-bindgen-futures`
@@ -284,29 +284,27 @@ pub async fn fetch(req: Request) -> Response {
 }
 ```
 
-Runtimes are `wasm_bindgen_futures::tokio::EventLoop`s, and every root and
-every `EventLoop::spawn` task holds its loop; a plain `tokio::spawn` task does
-not. `EventLoop::current().spawn(fut)` keeps an isolated
+Runtimes are `wasm_bindgen_futures::tokio::EventLoop`s (the module is
+`js_sys::futures::tokio`, re-exported), and every root and every
+`EventLoop::spawn` task holds its loop; a plain `tokio::spawn` task does not. `EventLoop::current().spawn(fut)` keeps an isolated
 runtime alive until `fut` finishes, for work that outlives the response,
 such as a Workers `ctx.waitUntil`. A host that wants one runtime per
 long-lived context, such as a Durable Object instance, holds an `EventLoop`
 and calls that context's exports inside `rt.enter(|| ..)`.
 
 The support is unstable and gated behind `--cfg wasm_bindgen_unstable_tokio`.
-The cfg makes `wasm-bindgen-futures` depend on Tokio and expose the runtime
-glue; without it nothing Tokio-related is compiled or linked, and the
+The cfg makes `js-sys` depend on Tokio and expose the runtime glue; without it nothing Tokio-related is compiled or linked, and the
 attribute is a compile error (as it is on any other target).
 
-Until the Tokio side lands upstream ([tokio#8484]), Tokio comes from a tagged
-patchset, together with its own `--cfg tokio_unstable`:
+Until the Tokio side lands upstream ([tokio#8479], and [tokio#8920] for
+asynchronous name lookup), Tokio comes from a patchset, together with its own
+`--cfg tokio_unstable`:
 
 ```toml
 # Cargo.toml
 [patch.crates-io]
-tokio = { git = "https://github.com/guybedford/tokio", tag = "1.54.1-cf.emscripten" }
-tokio-macros = { git = "https://github.com/guybedford/tokio", tag = "1.54.1-cf.emscripten" }
-# With Tokio's `net` feature, until tokio-rs/mio#1969 is in a mio release:
-mio = { git = "https://github.com/tokio-rs/mio" }
+tokio = { git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }
+tokio-macros = { git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }
 ```
 
 ```toml
@@ -315,23 +313,33 @@ mio = { git = "https://github.com/tokio-rs/mio" }
 rustflags = ["--cfg=wasm_bindgen_unstable_tokio", "--cfg=tokio_unstable", ...]
 ```
 
-The event loop is hosted by the JS event loop: it registers its reactor's
-readiness and its timer deadlines with the host and runs its tasks from those
-callbacks. An export called from JS also runs one batch on the caller's
-stack, so the future's first poll is synchronous, as it is for a plain
-`async` export.
+The event loop is a Tokio `LocalEventLoop` hosted by the JS event loop: its
+reactor's readiness and its timer deadlines are registered with the host,
+which ticks it from those callbacks. An export called from JS also runs one
+batch on the caller's stack, so the future's first poll is synchronous, as it
+is for a plain `async` export.
+
+A tick either completes or aborts the instance. A JS exception thrown by an
+import while a task is polled is not a Rust panic, so Tokio cannot fail the
+task with it, and with `panic=abort` it would leave the runtime entered for
+good: import with `#[wasm_bindgen(catch)]` what may throw. Each tick runs
+under a JS frame that catches such an exception, so a task polled by the
+loop cannot suspend through JSPI either; that takes a
+[parked runtime](#with-tokio). Emscripten's `ExitStatus` passes through, so
+`std::process::exit` in a task exits.
 
 This needs Emscripten 6.0.12 or later, for its epoll readiness listeners
-([emscripten#27547]). Resolving hostnames additionally needs async DNS
-([emscripten#27742]), not yet in a release, and a multiplexed host needs the
+([emscripten#27547]), and Tokio's `net` feature needs the link flag
+`-sNODERAWSOCKETS` under Node. A multiplexed host additionally needs the
 listener callbacks delivered as a microtask of the task that made the reactor
-ready. The `7.0.0-cf.emscripten` tag of [guybedford/emscripten][emscripten-cf]
-is Emscripten 7.0.0 plus those two changes; with `emcc` 7.0.0 (emsdk,
-Homebrew, ...) already on `PATH`, use its checkout as the frontend over that
-toolchain:
+ready, which Emscripten 7.0.1 does. Tokio resolves names through
+`emscripten_dns_lookup_promise` ([emscripten#27881]), which is not in a
+release yet. The `7.0.5-cf.emscripten` tag of [guybedford/emscripten][emscripten-cf]
+is Emscripten 7.0.5 plus that change; with `emcc` 7.0.5 (emsdk, Homebrew, ...)
+already on `PATH`, use its checkout as the frontend over that toolchain:
 
 ```sh
-git clone --depth 1 --branch 7.0.0-cf.emscripten https://github.com/guybedford/emscripten
+git clone --depth 1 --branch 7.0.5-cf.emscripten https://github.com/guybedford/emscripten
 (cd emscripten && ./bootstrap.py)
 printf "LLVM_ROOT = '%s'\nBINARYEN_ROOT = '%s'\n" "$(em-config LLVM_ROOT)" "$(em-config BINARYEN_ROOT)" > emscripten/.emscripten
 export PATH=$PWD/emscripten:$PATH
@@ -343,10 +351,11 @@ primitives still work when linked with
 is not enabled anywhere in the build: with it the event loop has a reactor to
 register, and building it aborts.
 
-[tokio#8484]: https://github.com/tokio-rs/tokio/pull/8484
+[tokio#8479]: https://github.com/tokio-rs/tokio/pull/8479
+[tokio#8920]: https://github.com/tokio-rs/tokio/pull/8920
 [emscripten#27547]: https://github.com/emscripten-core/emscripten/pull/27547
-[emscripten#27742]: https://github.com/emscripten-core/emscripten/pull/27742
-[emscripten-cf]: https://github.com/guybedford/emscripten/tree/7.0.0-cf.emscripten
+[emscripten#27881]: https://github.com/emscripten-core/emscripten/pull/27881
+[emscripten-cf]: https://github.com/guybedford/emscripten/tree/7.0.5-cf.emscripten
 [guybedford/emscripten]: https://github.com/guybedford/emscripten/tree/6.0.10-cf.emscripten
 
 ## JSPI
@@ -478,10 +487,8 @@ Crates:
 ```toml
 # Cargo.toml
 [patch.crates-io]
-tokio = { git = "https://github.com/guybedford/tokio", tag = "1.54.1-cf.emscripten" }
-tokio-macros = { git = "https://github.com/guybedford/tokio", tag = "1.54.1-cf.emscripten" }
-# With Tokio's `net` feature, until tokio-rs/mio#1969 is in a mio release:
-mio = { git = "https://github.com/tokio-rs/mio" }
+tokio = { git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }
+tokio-macros = { git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }
 ```
 
 ```toml
