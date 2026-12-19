@@ -6850,6 +6850,95 @@ assert.strictEqual(wasm.parse_ok('{}'), true);
 }
 
 #[test]
+fn optional_dynamic_union_with_empty_variant_is_rejected() {
+    let union = r#"
+        use wasm_bindgen::prelude::*;
+
+        #[wasm_bindgen]
+        pub enum MyUnion {
+            Idle = "idle",
+            Maybe(Option<u32>),
+        }
+    "#;
+
+    let mut argument = Project::new("optional_dynamic_union_argument_empty_variant");
+    argument.file(
+        "src/lib.rs",
+        &format!(
+            r#"{union}
+            #[wasm_bindgen]
+            pub fn take(value: Option<MyUnion>) {{
+                let _ = value;
+            }}
+        "#
+        ),
+    );
+    let err = argument.wasm_bindgen("--target web").unwrap_err();
+    let err = format!("{err:#}");
+    assert!(
+        err.contains("failed to generate a binding for argument 1 of `take`"),
+        "{err}"
+    );
+    assert!(
+        err.contains("dynamic union `MyUnion` cannot be used inside `Option`"),
+        "{err}"
+    );
+    assert!(err.contains("untagged JavaScript representation"), "{err}");
+
+    let mut result = Project::new("optional_dynamic_union_result_empty_variant");
+    result.file(
+        "src/lib.rs",
+        &format!(
+            r#"{union}
+            #[wasm_bindgen]
+            pub fn make() -> Option<MyUnion> {{
+                Some(MyUnion::Maybe(None))
+            }}
+        "#
+        ),
+    );
+    let err = result.wasm_bindgen("--target web").unwrap_err();
+    let err = format!("{err:#}");
+    assert!(
+        err.contains("failed to generate a binding for the return value of `make`"),
+        "{err}"
+    );
+    assert!(
+        err.contains("dynamic union `MyUnion` cannot be used inside `Option`"),
+        "{err}"
+    );
+}
+
+#[test]
+fn nullable_dynamic_union_with_null_variant_is_rejected() {
+    let mut project = Project::new("nullable_dynamic_union_null_variant");
+    project.file(
+        "src/lib.rs",
+        r#"
+            use wasm_bindgen::prelude::*;
+
+            #[wasm_bindgen]
+            pub enum MyUnion {
+                Idle = "idle",
+                MaybeNull(Nullable<u32>),
+            }
+
+            #[wasm_bindgen]
+            pub fn take(value: Nullable<MyUnion>) {
+                let _ = value;
+            }
+        "#,
+    );
+    let err = project.wasm_bindgen("--target web").unwrap_err();
+    let err = format!("{err:#}");
+    assert!(
+        err.contains("dynamic union `MyUnion` cannot be used inside `Nullable`"),
+        "{err}"
+    );
+    assert!(err.contains("can be `null`"), "{err}");
+}
+
+#[test]
 fn schema_mismatch_error_names_input_file() {
     // With several Wasm files in one project, the schema mismatch error must
     // say which file was built against the other wasm-bindgen version.
