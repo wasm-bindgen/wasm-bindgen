@@ -9,7 +9,10 @@
 
 use crate::descriptor::{Descriptor, SeqValue, SequenceCell};
 use crate::wit::InstructionData;
-use crate::wit::{AdapterType, Instruction, InstructionBuilder, OptionKind, StackChange};
+use crate::wit::{
+    validate_optional_dynamic_union, AdapterType, Instruction, InstructionBuilder, OptionKind,
+    StackChange,
+};
 use anyhow::{bail, format_err, Error};
 use walrus::ValType;
 
@@ -338,7 +341,12 @@ impl InstructionBuilder<'_, '_> {
                     &[AdapterType::I32],
                 );
             }
-            Descriptor::DynamicUnion { name, .. } => {
+            Descriptor::DynamicUnion {
+                name,
+                variant_types,
+                ..
+            } => {
+                validate_optional_dynamic_union(name, variant_types, option_kind)?;
                 // Dynamic unions share the externref ABI; reuse the externref
                 // option lowering.
                 self.instruction(

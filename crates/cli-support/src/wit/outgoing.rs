@@ -1,6 +1,9 @@
 use crate::descriptor::{Descriptor, Function, SeqValue, SequenceCell, VectorKind};
 use crate::wasm_conventions::get_function_table_entry;
-use crate::wit::{AdapterType, ClosureDtor, Instruction, InstructionBuilder, OptionKind};
+use crate::wit::{
+    validate_optional_dynamic_union, AdapterType, ClosureDtor, Instruction, InstructionBuilder,
+    OptionKind,
+};
 use crate::wit::{InstructionData, StackChange};
 use anyhow::{bail, Error};
 use walrus::{ExportId, ValType};
@@ -421,7 +424,12 @@ impl InstructionBuilder<'_, '_> {
                     &[AdapterType::NamedExternref(name.clone()).option_kind(option_kind)],
                 );
             }
-            Descriptor::DynamicUnion { name, .. } => {
+            Descriptor::DynamicUnion {
+                name,
+                variant_types,
+                ..
+            } => {
+                validate_optional_dynamic_union(name, variant_types, option_kind)?;
                 // Dynamic unions share the externref ABI; reuse the externref
                 // option lifting.
                 self.instruction(

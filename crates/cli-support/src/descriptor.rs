@@ -437,6 +437,36 @@ impl Descriptor {
         }
     }
 
+    /// Whether this type can be `undefined` when represented as one untagged
+    /// JavaScript value, as dynamic-union payloads are. This is intentionally
+    /// limited to types whose `JsValue` conversion is part of wasm-bindgen
+    /// itself; imported types are treated as nominal, since `undefined` does
+    /// not satisfy their `instanceof` check.
+    pub fn untagged_js_may_be_undefined(&self) -> bool {
+        match self {
+            Descriptor::Externref | Descriptor::Unit | Descriptor::Option(_) => true,
+            Descriptor::Nullable(inner) => inner.untagged_js_may_be_undefined(),
+            Descriptor::DynamicUnion { variant_types, .. } => variant_types
+                .iter()
+                .any(Descriptor::untagged_js_may_be_undefined),
+            _ => false,
+        }
+    }
+
+    /// Whether this type can be `null` when represented as one untagged
+    /// JavaScript value, as dynamic-union payloads are. `Option` accepts both
+    /// `undefined` and `null` as `None`, while `Nullable` has its own `null`
+    /// case regardless of the wrapped type.
+    pub fn untagged_js_may_be_null(&self) -> bool {
+        match self {
+            Descriptor::Externref | Descriptor::Option(_) | Descriptor::Nullable(_) => true,
+            Descriptor::DynamicUnion { variant_types, .. } => variant_types
+                .iter()
+                .any(Descriptor::untagged_js_may_be_null),
+            _ => false,
+        }
+    }
+
     /// How `mode` fits this import argument: whether it acts, which it does
     /// only on a sequence of its key's shape with a typed-array form, or why it
     /// can't be honoured. Elsewhere an inherited mode has nothing to do, as
@@ -637,6 +667,46 @@ fn seq_modes_apply_by_shape() {
     assert!(fit(explicit, &[REF, SLICE, REF, STRING]).is_err());
     assert!(fit(copy, &[REFMUT, SLICE, U8]).is_err());
     assert!(fit(copy, &[OPTIONAL, REFMUT, SLICE, U8]).is_err());
+}
+
+#[test]
+fn untagged_js_empty_values() {
+    let option = Descriptor::Option(Box::new(Descriptor::U32));
+    assert!(option.untagged_js_may_be_undefined());
+    assert!(option.untagged_js_may_be_null());
+
+    let nullable = Descriptor::Nullable(Box::new(Descriptor::U32));
+    assert!(!nullable.untagged_js_may_be_undefined());
+    assert!(nullable.untagged_js_may_be_null());
+
+    let nullable_option = Descriptor::Nullable(Box::new(option.clone()));
+    assert!(nullable_option.untagged_js_may_be_undefined());
+    assert!(nullable_option.untagged_js_may_be_null());
+
+    assert!(Descriptor::Externref.untagged_js_may_be_undefined());
+    assert!(Descriptor::Externref.untagged_js_may_be_null());
+    assert!(Descriptor::Unit.untagged_js_may_be_undefined());
+    assert!(!Descriptor::Unit.untagged_js_may_be_null());
+    assert!(!Descriptor::U32.untagged_js_may_be_undefined());
+    assert!(!Descriptor::U32.untagged_js_may_be_null());
+
+    let nested = Descriptor::DynamicUnion {
+        name: "Nested".into(),
+        variant_types: vec![nullable_option],
+        unique_crate_identifier: String::new(),
+        module_hash: 0,
+    };
+    assert!(nested.untagged_js_may_be_undefined());
+    assert!(nested.untagged_js_may_be_null());
+
+    let safe = Descriptor::DynamicUnion {
+        name: "Safe".into(),
+        variant_types: vec![Descriptor::U32, Descriptor::String],
+        unique_crate_identifier: String::new(),
+        module_hash: 0,
+    };
+    assert!(!safe.untagged_js_may_be_undefined());
+    assert!(!safe.untagged_js_may_be_null());
 }
 
 impl Function {

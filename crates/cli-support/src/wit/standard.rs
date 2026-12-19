@@ -1,4 +1,5 @@
-use crate::descriptor::{SeqValue, VectorKind};
+use crate::descriptor::{Descriptor, SeqValue, VectorKind};
+use anyhow::{bail, Error};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use walrus::{ExportId, FunctionId, ImportId, RefType, TypedCustomSectionId};
@@ -122,6 +123,42 @@ impl OptionKind {
     pub fn accepts_undefined(self) -> bool {
         !matches!(self, OptionKind::Nullable)
     }
+}
+
+/// Reject an optional dynamic union whose variants overlap the outer type's
+/// empty JavaScript values. There is no untagged JS representation that can
+/// distinguish, for example, `None` from `Some(Variant(None))` when both are
+/// `undefined`, so accepting this shape silently rewrites values.
+pub fn validate_optional_dynamic_union(
+    name: &str,
+    variant_types: &[Descriptor],
+    option_kind: OptionKind,
+) -> Result<(), Error> {
+    for variant in variant_types {
+        let undefined = option_kind.accepts_undefined() && variant.untagged_js_may_be_undefined();
+        let null = variant.untagged_js_may_be_null();
+        if !undefined && !null {
+            continue;
+        }
+
+        let wrapper = match option_kind {
+            OptionKind::Option => "`Option`",
+            OptionKind::Nullable => "`Nullable`",
+            OptionKind::OptionNullable => "`Nullable<Option<_>>`",
+        };
+        let empty = match (undefined, null) {
+            (true, true) => "`undefined` or `null`",
+            (true, false) => "`undefined`",
+            (false, true) => "`null`",
+            (false, false) => unreachable!(),
+        };
+        bail!(
+            "dynamic union `{name}` cannot be used inside {wrapper}: a variant payload \
+             can be {empty}, which the outer type already uses as an empty value; \
+             the untagged JavaScript representation cannot distinguish them"
+        );
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -717,5 +754,50 @@ impl walrus::CustomSection for NonstandardWitSection {
                 _ => {}
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn optional_dynamic_union_validation() {
+        let safe = [Descriptor::U32, Descriptor::String];
+        assert!(validate_optional_dynamic_union("Safe", &safe, OptionKind::Option).is_ok());
+        assert!(validate_optional_dynamic_union("Safe", &safe, OptionKind::Nullable).is_ok());
+
+        let option = [Descriptor::Option(Box::new(Descriptor::U32))];
+        let err = validate_optional_dynamic_union("Maybe", &option, OptionKind::Option)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("`undefined` or `null`"), "{err}");
+        assert!(err.contains("dynamic union `Maybe`"), "{err}");
+
+        let unit = [Descriptor::Unit];
+        assert!(validate_optional_dynamic_union("Unit", &unit, OptionKind::Nullable).is_ok());
+        let err = validate_optional_dynamic_union("Unit", &unit, OptionKind::Option)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("`undefined`"), "{err}");
+
+        let nullable = [Descriptor::Nullable(Box::new(Descriptor::U32))];
+        let err = validate_optional_dynamic_union("Null", &nullable, OptionKind::Nullable)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("`null`"), "{err}");
+
+        let externref = [Descriptor::Externref];
+        assert!(
+            validate_optional_dynamic_union("Any", &externref, OptionKind::OptionNullable).is_err()
+        );
+
+        let nested = [Descriptor::DynamicUnion {
+            name: "Inner".into(),
+            variant_types: option.to_vec(),
+            unique_crate_identifier: String::new(),
+            module_hash: 0,
+        }];
+        assert!(validate_optional_dynamic_union("Outer", &nested, OptionKind::Option).is_err());
     }
 }
