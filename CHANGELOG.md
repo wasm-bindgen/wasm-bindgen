@@ -351,6 +351,10 @@
 
 ### Fixed
 
+* With `--debug`, the `module` target no longer exports the instance's exports
+  as `__wasm`: Cloudflare Workers takes each export of a bundle's entry module
+  for a handler and failed to start on that one.
+
 * Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and
   `--split-debug-info` write now has location lists and local indices that
   match the emitted code, and an `if` with an empty `else` is written without
