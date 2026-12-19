@@ -161,11 +161,15 @@
 
 * **Breaking:** generating bindings now rejects a dynamic union inside
   `Option`, `Nullable` or `Nullable<Option<..>>` when a variant payload can be
-  the outer type's empty JavaScript value (`undefined` or `null`). Such a
-  value was previously indistinguishable from the outer empty value, so
+  the outer type's empty JavaScript value (`undefined` or `null`). This
+  includes erased values such as `wasm_bindgen::sys::Undefined`, `Null`,
+  `JsOption<T>` and `JsNullable<T>`, as well as unions with a fallback variant.
+  Such a value was previously indistinguishable from the outer empty value, so
   `Some(Variant(None))` could come back as `None` and the equivalent
   `Nullable` case as `Null`. Dynamic unions without those payloads are
   unchanged, as are unions carrying them when the union itself is not wrapped.
+  Imported extern types without an explicit `typescript_type` share `JsValue`'s
+  erased descriptor and are conservatively treated as potentially empty.
   [#5500](https://github.com/wasm-bindgen/wasm-bindgen/issues/5500)
 
 * **Breaking:** `T | null | undefined` is now `Nullable<Option<T>>` rather than

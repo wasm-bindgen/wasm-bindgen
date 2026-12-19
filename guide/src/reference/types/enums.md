@@ -232,13 +232,29 @@ Because the union is untagged, a union in `Option`, `Nullable` or
 `Nullable<Option<..>>` must not have a variant payload that overlaps the
 outer type's empty value. `Option` reads both `undefined` and `null` as
 `None`; `Nullable` reserves `null`; and `Nullable<Option<..>>` reserves both.
-A payload such as `Option<T>`, `Nullable<T>`, `JsValue`, `()` or a nested
-union containing one of those types can therefore make the wrapper ambiguous.
-`wasm-bindgen` rejects those combinations when generating bindings, since no
-JavaScript value can distinguish `None` from `Some(Variant(None))` when both
-are represented as `undefined` (or the equivalent `null` case). Such payloads
-remain supported in a union that is not itself wrapped in `Option` or
-`Nullable`.
+A payload such as `Option<T>`, `Nullable<T>`, `JsValue`, `()`,
+`wasm_bindgen::sys::Undefined`, `Null`, `JsOption<T>`, `JsNullable<T>`, or a
+nested union containing one of those types can therefore make the wrapper
+ambiguous. A union marked `#[wasm_bindgen(fallback)]` is ambiguous in these
+positions as well, because its fallback variant accepts every JavaScript
+value. `wasm-bindgen` rejects those combinations when generating bindings,
+since no JavaScript value can distinguish `None` from `Some(Variant(None))`
+when both are represented as `undefined` (or the equivalent `null` case).
+Such payloads remain supported in a union that is not itself wrapped in
+`Option` or `Nullable`.
+
+This check is limited by the type information preserved in wasm-bindgen's
+descriptors. An imported extern type without an explicit `typescript_type`
+uses the same erased externref descriptor as `JsValue`, so it is treated
+conservatively as potentially empty even when its runtime check is nominal.
+Giving the import a nominal `typescript_type` avoids that false positive. The
+exact `any` descriptor is treated as potentially empty because that is what
+`JsOption<T>` and `JsNullable<T>` use; other nominal imported types that use
+`typescript_type = "any"` are indistinguishable and are rejected
+conservatively as well. Conversely, descriptors do not record custom
+`is_type_of` predicates or the meaning of arbitrary TypeScript type
+expressions, so an imported type outside wasm-bindgen's recognized erased
+forms can still be misclassified.
 
 ### Hiding the type alias
 
