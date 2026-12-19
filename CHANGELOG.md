@@ -159,6 +159,15 @@
   from Rust is still `undefined`.
   [#5463](https://github.com/wasm-bindgen/wasm-bindgen/pull/5463)
 
+* **Breaking:** generating bindings now rejects a dynamic union inside
+  `Option`, `Nullable` or `Nullable<Option<..>>` when a variant payload can be
+  the outer type's empty JavaScript value (`undefined` or `null`). Such a
+  value was previously indistinguishable from the outer empty value, so
+  `Some(Variant(None))` could come back as `None` and the equivalent
+  `Nullable` case as `Null`. Dynamic unions without those payloads are
+  unchanged, as are unions carrying them when the union itself is not wrapped.
+  [#5500](https://github.com/wasm-bindgen/wasm-bindgen/issues/5500)
+
 * **Breaking:** `T | null | undefined` is now `Nullable<Option<T>>` rather than
   `Option<Nullable<T>>`, which no longer crosses the boundary. The outer
   `Nullable` claims `null` and the `Option` inside reads the rest, so

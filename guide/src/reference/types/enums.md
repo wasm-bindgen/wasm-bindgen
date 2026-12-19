@@ -228,6 +228,18 @@ export type Outer = "loading" | Inner | Theme | Foo;
 export function maybe(o?: Outer | null): Outer | undefined;
 ```
 
+Because the union is untagged, a union in `Option`, `Nullable` or
+`Nullable<Option<..>>` must not have a variant payload that overlaps the
+outer type's empty value. `Option` reads both `undefined` and `null` as
+`None`; `Nullable` reserves `null`; and `Nullable<Option<..>>` reserves both.
+A payload such as `Option<T>`, `Nullable<T>`, `JsValue`, `()` or a nested
+union containing one of those types can therefore make the wrapper ambiguous.
+`wasm-bindgen` rejects those combinations when generating bindings, since no
+JavaScript value can distinguish `None` from `Some(Variant(None))` when both
+are represented as `undefined` (or the equivalent `null` case). Such payloads
+remain supported in a union that is not itself wrapped in `Option` or
+`Nullable`.
+
 ### Hiding the type alias
 
 By default the generated TypeScript alias is emitted as `export type`. To
