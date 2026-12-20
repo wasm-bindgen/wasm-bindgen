@@ -193,6 +193,26 @@ impl<T, E> fmt::Debug for JsFuture<T, E> {
     }
 }
 
+impl JsFuture {
+    /// Creates a `JsFuture` from any JavaScript value or thenable (an object with
+    /// a `.then()` method) by assimilating it via `Promise.resolve()`.
+    ///
+    /// Unlike `JsFuture::from(val.dyn_into::<Promise>()?)`, this works on custom
+    /// thenables that are not `instanceof Promise` (such as RPC promises), as well
+    /// as plain values and native `Promise`s (which `Promise.resolve` returns
+    /// unchanged).
+    pub fn from_thenable(thenable: &JsValue) -> JsFuture {
+        JsFuture::from(Promise::resolve(thenable))
+    }
+}
+
+impl<T: FromWasmAbi + 'static, E: From<JsValue> + 'static> JsFuture<T, E> {
+    /// Typed variant of [`JsFuture::from_thenable`].
+    pub fn from_thenable_typed(thenable: &JsValue) -> JsFuture<T, E> {
+        JsFuture::from(Promise::resolve(thenable).unchecked_into::<Promise<T, E>>())
+    }
+}
+
 // `FromWasmAbi` is what the closure shim invokes on the resolved value;
 // no layout equivalence with `JsValue` is required at this seam — the
 // per-type `from_abi` does the conversion (e.g. for dynamic unions it
@@ -417,6 +437,34 @@ where
             }
         });
     })
+}
+
+/// Like [`future_to_promise`], but does not require `F: UnwindSafe` when
+/// compiled with `panic = "unwind"`.
+///
+/// Panics in `future` are still caught and converted into a rejected `Promise`
+/// when `panic = "unwind"` is enabled. Unwind safety is assumed, matching
+/// [`core::panic::AssertUnwindSafe`].
+pub fn future_to_promise_assert_unwind_safe<F>(future: F) -> Promise
+where
+    F: Future<Output = Result<JsValue, JsValue>> + 'static,
+{
+    #[cfg(all(
+        all(target_family = "wasm", not(target_os = "wasi")),
+        feature = "std",
+        panic = "unwind"
+    ))]
+    {
+        future_to_promise(core::panic::AssertUnwindSafe(future))
+    }
+    #[cfg(not(all(
+        all(target_family = "wasm", not(target_os = "wasi")),
+        feature = "std",
+        panic = "unwind"
+    )))]
+    {
+        future_to_promise(future)
+    }
 }
 
 // Note: Once we bump MSRV, we can type future_to_promise with backwards compatible inference.

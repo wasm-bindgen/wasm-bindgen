@@ -256,8 +256,8 @@ function __wbg_get_imports() {
         __wbg__wbg_cb_unref_09736879a3f67559: function(arg0) {
             arg0._wbg_cb_unref();
         },
-        __wbg_call_a410eb4b59ed5965: function() { return handleError(function (arg0, arg1, arg2) {
-            const ret = arg0.call(arg1, arg2);
+        __wbg_call_e8b2d9b6f04cf696: function() { return handleError(function (arg0, arg1, arg2) {
+            const ret = Function.prototype.call.call(arg0, arg1, arg2);
             return ret;
         }, arguments); },
         __wbg_constructor_0e8dfad2469cbbe0: function(arg0) {

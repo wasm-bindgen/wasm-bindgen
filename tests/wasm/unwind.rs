@@ -590,4 +590,59 @@ mod shadow_stack {
         let drift = js_export_sp_drift(64);
         assert_eq!(drift, 0, "shadow stack lost {drift} bytes to 64 panics");
     }
+
+    #[wasm_bindgen_test]
+    fn once_into_js_assert_unwind_safe_works_and_catches_panic() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        let counter = Rc::new(RefCell::new(0u32));
+        let c = counter.clone();
+        let f = Closure::once_into_js_assert_unwind_safe(move || -> u32 {
+            *c.borrow_mut() += 7;
+            *c.borrow()
+        });
+        let func: js_sys::Function = f.unchecked_into();
+        assert_eq!(func.call0(&JsValue::UNDEFINED).unwrap(), 7);
+        assert_eq!(*counter.borrow(), 7);
+
+        let panicker = Rc::new(RefCell::new(1u32));
+        let f_panic = Closure::once_into_js_assert_unwind_safe(move || -> () {
+            *panicker.borrow_mut() += 1;
+            panic!("once_into_js boom");
+        });
+        let func_panic: js_sys::Function = f_panic.unchecked_into();
+        let err = func_panic.call0(&JsValue::UNDEFINED).unwrap_err();
+        assert!(err.is_instance_of::<js_sys::Error>());
+    }
+
+    #[wasm_bindgen_test]
+    async fn future_to_promise_assert_unwind_safe_works_and_catches_panic() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        let cell = Rc::new(RefCell::new(41u32));
+        let c = cell.clone();
+        let ok_promise = wasm_bindgen_futures::future_to_promise_assert_unwind_safe(async move {
+            *c.borrow_mut() += 1;
+            Ok(JsValue::from(*c.borrow()))
+        });
+        assert_eq!(
+            wasm_bindgen_futures::JsFuture::from(ok_promise)
+                .await
+                .unwrap(),
+            42
+        );
+        assert_eq!(*cell.borrow(), 42);
+
+        let panicker = Rc::new(RefCell::new(1u32));
+        let err_promise = wasm_bindgen_futures::future_to_promise_assert_unwind_safe(async move {
+            *panicker.borrow_mut() += 1;
+            panic!("future_to_promise_assert_unwind_safe boom");
+        });
+        let err = wasm_bindgen_futures::JsFuture::from(err_promise)
+            .await
+            .unwrap_err();
+        assert!(err.is_instance_of::<js_sys::Error>());
+    }
 }

@@ -11,7 +11,10 @@
 
 #![cfg_attr(not(feature = "std"), no_std)]
 
-pub use js_sys::futures::{future_to_promise, future_to_promise_typed, spawn_local, JsFuture};
+pub use js_sys::futures::{
+    future_to_promise, future_to_promise_assert_unwind_safe, future_to_promise_typed, spawn_local,
+    JsFuture,
+};
 
 #[cfg(feature = "futures-core-03-stream")]
 pub use js_sys::futures::stream;

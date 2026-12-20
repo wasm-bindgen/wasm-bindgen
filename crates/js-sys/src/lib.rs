@@ -4228,346 +4228,6 @@ extern "C" {
     #[wasm_bindgen(constructor)]
     pub fn new_no_args_typed<T: JsFunction = fn() -> JsValue>(body: &str) -> Function<T>;
 
-    /// The `apply()` method calls a function with a given this value, and arguments provided as an array
-    /// (or an array-like object).
-    ///
-    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/apply)
-    #[wasm_bindgen(method, catch)]
-    pub fn apply<T: JsFunction = fn() -> JsValue>(
-        this: &Function<T>,
-        context: &JsValue,
-        args: &Array,
-    ) -> Result<<T as JsFunction>::Ret, JsValue>;
-
-    // Next major: Deprecate, and separately provide provide impl
-    /// The `call()` method calls a function with a given this value and
-    /// arguments provided individually.
-    ///
-    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
-    ///
-    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
-    #[wasm_bindgen(method, catch, js_name = call)]
-    pub fn call0<Ret: JsGeneric, F: JsFunction<Ret = Ret> = fn() -> JsValue>(
-        this: &Function<F>,
-        context: &JsValue,
-    ) -> Result<Ret, JsValue>;
-
-    // Next major: Deprecate, and separately provide provide impl
-    /// The `call()` method calls a function with a given this value and
-    /// arguments provided individually.
-    ///
-    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
-    ///
-    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
-    #[wasm_bindgen(method, catch, js_name = call)]
-    pub fn call1<
-        Ret: JsGeneric,
-        Arg1: JsGeneric,
-        F: JsFunction<Ret = Ret> + JsFunction1<Arg1 = Arg1> = fn(JsValue) -> JsValue,
-    >(
-        this: &Function<F>,
-        context: &JsValue,
-        arg1: &Arg1,
-    ) -> Result<Ret, JsValue>;
-
-    // Next major: Deprecate, and separately provide provide impl
-    /// The `call()` method calls a function with a given this value and
-    /// arguments provided individually.
-    ///
-    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
-    ///
-    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
-    #[wasm_bindgen(method, catch, js_name = call)]
-    pub fn call2<
-        Ret: JsGeneric,
-        Arg1: JsGeneric,
-        Arg2: JsGeneric,
-        F: JsFunction<Ret = Ret> + JsFunction1<Arg1 = Arg1> + JsFunction2<Arg2 = Arg2> = fn(
-            JsValue,
-            JsValue,
-        ) -> JsValue,
-    >(
-        this: &Function<F>,
-        context: &JsValue,
-        arg1: &Arg1,
-        arg2: &Arg2,
-    ) -> Result<Ret, JsValue>;
-
-    // Next major: Deprecate, and separately provide provide impl
-    /// The `call()` method calls a function with a given this value and
-    /// arguments provided individually.
-    ///
-    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
-    ///
-    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
-    #[wasm_bindgen(method, catch, js_name = call)]
-    pub fn call3<
-        Ret: JsGeneric,
-        Arg1: JsGeneric,
-        Arg2: JsGeneric,
-        Arg3: JsGeneric,
-        F: JsFunction<Ret = Ret> + JsFunction3<Arg1 = Arg1, Arg2 = Arg2, Arg3 = Arg3> = fn(
-            JsValue,
-            JsValue,
-            JsValue,
-        ) -> JsValue,
-    >(
-        this: &Function<F>,
-        context: &JsValue,
-        arg1: &Arg1,
-        arg2: &Arg2,
-        arg3: &Arg3,
-    ) -> Result<Ret, JsValue>;
-
-    // Next major: Deprecate, and separately provide provide impl
-    /// The `call()` method calls a function with a given this value and
-    /// arguments provided individually.
-    ///
-    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
-    ///
-    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
-    #[wasm_bindgen(method, catch, js_name = call)]
-    pub fn call4<
-        Ret: JsGeneric,
-        Arg1: JsGeneric,
-        Arg2: JsGeneric,
-        Arg3: JsGeneric,
-        Arg4: JsGeneric,
-        F: JsFunction<Ret = Ret> + JsFunction4<Arg1 = Arg1, Arg2 = Arg2, Arg3 = Arg3, Arg4 = Arg4> = fn(
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-        ) -> JsValue,
-    >(
-        this: &Function<F>,
-        context: &JsValue,
-        arg1: &Arg1,
-        arg2: &Arg2,
-        arg3: &Arg3,
-        arg4: &Arg4,
-    ) -> Result<Ret, JsValue>;
-
-    // Next major: Deprecate, and separately provide provide impl
-    /// The `call()` method calls a function with a given this value and
-    /// arguments provided individually.
-    ///
-    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
-    ///
-    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
-    #[wasm_bindgen(method, catch, js_name = call)]
-    pub fn call5<
-        Ret: JsGeneric,
-        Arg1: JsGeneric,
-        Arg2: JsGeneric,
-        Arg3: JsGeneric,
-        Arg4: JsGeneric,
-        Arg5: JsGeneric,
-        F: JsFunction<Ret = Ret>
-            + JsFunction5<Arg1 = Arg1, Arg2 = Arg2, Arg3 = Arg3, Arg4 = Arg4, Arg5 = Arg5> = fn(
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-        ) -> JsValue,
-    >(
-        this: &Function<F>,
-        context: &JsValue,
-        arg1: &Arg1,
-        arg2: &Arg2,
-        arg3: &Arg3,
-        arg4: &Arg4,
-        arg5: &Arg5,
-    ) -> Result<Ret, JsValue>;
-
-    // Next major: Deprecate, and separately provide provide impl
-    /// The `call()` method calls a function with a given this value and
-    /// arguments provided individually.
-    ///
-    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
-    ///
-    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
-    #[wasm_bindgen(method, catch, js_name = call)]
-    pub fn call6<
-        Ret: JsGeneric,
-        Arg1: JsGeneric,
-        Arg2: JsGeneric,
-        Arg3: JsGeneric,
-        Arg4: JsGeneric,
-        Arg5: JsGeneric,
-        Arg6: JsGeneric,
-        F: JsFunction<Ret = Ret>
-            + JsFunction6<
-                Arg1 = Arg1,
-                Arg2 = Arg2,
-                Arg3 = Arg3,
-                Arg4 = Arg4,
-                Arg5 = Arg5,
-                Arg6 = Arg6,
-            > = fn(JsValue, JsValue, JsValue, JsValue, JsValue, JsValue) -> JsValue,
-    >(
-        this: &Function<F>,
-        context: &JsValue,
-        arg1: &Arg1,
-        arg2: &Arg2,
-        arg3: &Arg3,
-        arg4: &Arg4,
-        arg5: &Arg5,
-        arg6: &Arg6,
-    ) -> Result<Ret, JsValue>;
-
-    // Next major: Deprecate, and separately provide provide impl
-    /// The `call()` method calls a function with a given this value and
-    /// arguments provided individually.
-    ///
-    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
-    ///
-    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
-    #[wasm_bindgen(method, catch, js_name = call)]
-    pub fn call7<
-        Ret: JsGeneric,
-        Arg1: JsGeneric,
-        Arg2: JsGeneric,
-        Arg3: JsGeneric,
-        Arg4: JsGeneric,
-        Arg5: JsGeneric,
-        Arg6: JsGeneric,
-        Arg7: JsGeneric,
-        F: JsFunction<Ret = Ret>
-            + JsFunction7<
-                Arg1 = Arg1,
-                Arg2 = Arg2,
-                Arg3 = Arg3,
-                Arg4 = Arg4,
-                Arg5 = Arg5,
-                Arg6 = Arg6,
-                Arg7 = Arg7,
-            > = fn(
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-        ) -> JsValue,
-    >(
-        this: &Function<F>,
-        context: &JsValue,
-        arg1: &Arg1,
-        arg2: &Arg2,
-        arg3: &Arg3,
-        arg4: &Arg4,
-        arg5: &Arg5,
-        arg6: &Arg6,
-        arg7: &Arg7,
-    ) -> Result<Ret, JsValue>;
-
-    // Next major: Deprecate, and separately provide provide impl
-    /// The `call()` method calls a function with a given this value and
-    /// arguments provided individually.
-    ///
-    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
-    ///
-    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
-    #[wasm_bindgen(method, catch, js_name = call)]
-    pub fn call8<
-        Ret: JsGeneric,
-        Arg1: JsGeneric,
-        Arg2: JsGeneric,
-        Arg3: JsGeneric,
-        Arg4: JsGeneric,
-        Arg5: JsGeneric,
-        Arg6: JsGeneric,
-        Arg7: JsGeneric,
-        Arg8: JsGeneric,
-        F: JsFunction8<
-            Ret = Ret,
-            Arg1 = Arg1,
-            Arg2 = Arg2,
-            Arg3 = Arg3,
-            Arg4 = Arg4,
-            Arg5 = Arg5,
-            Arg6 = Arg6,
-            Arg7 = Arg7,
-            Arg8 = Arg8,
-        > = fn(
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-        ) -> JsValue,
-    >(
-        this: &Function<F>,
-        context: &JsValue,
-        arg1: &Arg1,
-        arg2: &Arg2,
-        arg3: &Arg3,
-        arg4: &Arg4,
-        arg5: &Arg5,
-        arg6: &Arg6,
-        arg7: &Arg7,
-        arg8: &Arg8,
-    ) -> Result<Ret, JsValue>;
-
-    /// The `call()` method calls a function with a given this value and
-    /// arguments provided individually.
-    ///
-    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
-    ///
-    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
-    #[deprecated]
-    #[allow(deprecated)]
-    #[wasm_bindgen(method, catch, js_name = call)]
-    pub fn call9<
-        Ret: JsGeneric,
-        Arg1: JsGeneric,
-        Arg2: JsGeneric,
-        Arg3: JsGeneric,
-        Arg4: JsGeneric,
-        Arg5: JsGeneric,
-        Arg6: JsGeneric,
-        Arg7: JsGeneric,
-        Arg8: JsGeneric,
-        F: JsFunction8<
-            Ret = Ret,
-            Arg1 = Arg1,
-            Arg2 = Arg2,
-            Arg3 = Arg3,
-            Arg4 = Arg4,
-            Arg5 = Arg5,
-            Arg6 = Arg6,
-            Arg7 = Arg7,
-            Arg8 = Arg8,
-        > = fn(
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-            JsValue,
-        ) -> JsValue,
-    >(
-        this: &Function<F>,
-        context: &JsValue,
-        arg1: &Arg1,
-        arg2: &Arg2,
-        arg3: &Arg3,
-        arg4: &Arg4,
-        arg5: &Arg5,
-        arg6: &Arg6,
-        arg7: &Arg7,
-        arg8: &Arg8,
-        arg9: &JsValue,
-    ) -> Result<Ret, JsValue>;
-
     /// The `bind()` method creates a new function that, when called, has its this keyword set to the provided value,
     /// with a given sequence of arguments preceding any provided when the new function is called.
     ///
@@ -4942,6 +4602,283 @@ impl<T: JsFunction> UpcastFrom<Function<T>> for JsNullable<Object> {}
 // The fn signature UpcastFrom impls already encode correct variance (covariant return, contravariant args).
 impl<T: JsFunction, U: JsFunction> UpcastFrom<Function<T>> for Function<U> where U: UpcastFrom<T> {}
 
+// Invoke `Function.prototype.apply` / `Function.prototype.call` directly rather than
+// doing a property lookup (`this.apply` / `this.call`) on the receiver, so callable
+// `Proxy` objects with wildcard `get` traps and functions with custom `.call`/`.apply`
+// properties still invoke their `[[Call]]` internal method.
+mod function_prototype {
+    use super::*;
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(catch, js_namespace = ["Function", "prototype", "apply"], js_name = call)]
+        pub(super) fn apply<T: JsFunction = fn() -> JsValue>(
+            this: &Function<T>,
+            context: &JsValue,
+            args: &Array,
+        ) -> Result<<T as JsFunction>::Ret, JsValue>;
+
+        #[wasm_bindgen(catch, js_namespace = ["Function", "prototype", "call"], js_name = call)]
+        pub(super) fn call0<Ret: JsGeneric, F: JsFunction<Ret = Ret> = fn() -> JsValue>(
+            this: &Function<F>,
+            context: &JsValue,
+        ) -> Result<Ret, JsValue>;
+
+        #[wasm_bindgen(catch, js_namespace = ["Function", "prototype", "call"], js_name = call)]
+        pub(super) fn call1<
+            Ret: JsGeneric,
+            Arg1: JsGeneric,
+            F: JsFunction<Ret = Ret> + JsFunction1<Arg1 = Arg1> = fn(JsValue) -> JsValue,
+        >(
+            this: &Function<F>,
+            context: &JsValue,
+            arg1: &Arg1,
+        ) -> Result<Ret, JsValue>;
+
+        #[wasm_bindgen(catch, js_namespace = ["Function", "prototype", "call"], js_name = call)]
+        pub(super) fn call2<
+            Ret: JsGeneric,
+            Arg1: JsGeneric,
+            Arg2: JsGeneric,
+            F: JsFunction<Ret = Ret> + JsFunction1<Arg1 = Arg1> + JsFunction2<Arg2 = Arg2> = fn(
+                JsValue,
+                JsValue,
+            ) -> JsValue,
+        >(
+            this: &Function<F>,
+            context: &JsValue,
+            arg1: &Arg1,
+            arg2: &Arg2,
+        ) -> Result<Ret, JsValue>;
+
+        #[wasm_bindgen(catch, js_namespace = ["Function", "prototype", "call"], js_name = call)]
+        pub(super) fn call3<
+            Ret: JsGeneric,
+            Arg1: JsGeneric,
+            Arg2: JsGeneric,
+            Arg3: JsGeneric,
+            F: JsFunction<Ret = Ret> + JsFunction3<Arg1 = Arg1, Arg2 = Arg2, Arg3 = Arg3> = fn(
+                JsValue,
+                JsValue,
+                JsValue,
+            ) -> JsValue,
+        >(
+            this: &Function<F>,
+            context: &JsValue,
+            arg1: &Arg1,
+            arg2: &Arg2,
+            arg3: &Arg3,
+        ) -> Result<Ret, JsValue>;
+
+        #[wasm_bindgen(catch, js_namespace = ["Function", "prototype", "call"], js_name = call)]
+        pub(super) fn call4<
+            Ret: JsGeneric,
+            Arg1: JsGeneric,
+            Arg2: JsGeneric,
+            Arg3: JsGeneric,
+            Arg4: JsGeneric,
+            F: JsFunction<Ret = Ret>
+                + JsFunction4<Arg1 = Arg1, Arg2 = Arg2, Arg3 = Arg3, Arg4 = Arg4> = fn(
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+            ) -> JsValue,
+        >(
+            this: &Function<F>,
+            context: &JsValue,
+            arg1: &Arg1,
+            arg2: &Arg2,
+            arg3: &Arg3,
+            arg4: &Arg4,
+        ) -> Result<Ret, JsValue>;
+
+        #[wasm_bindgen(catch, js_namespace = ["Function", "prototype", "call"], js_name = call)]
+        pub(super) fn call5<
+            Ret: JsGeneric,
+            Arg1: JsGeneric,
+            Arg2: JsGeneric,
+            Arg3: JsGeneric,
+            Arg4: JsGeneric,
+            Arg5: JsGeneric,
+            F: JsFunction<Ret = Ret>
+                + JsFunction5<Arg1 = Arg1, Arg2 = Arg2, Arg3 = Arg3, Arg4 = Arg4, Arg5 = Arg5> = fn(
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+            ) -> JsValue,
+        >(
+            this: &Function<F>,
+            context: &JsValue,
+            arg1: &Arg1,
+            arg2: &Arg2,
+            arg3: &Arg3,
+            arg4: &Arg4,
+            arg5: &Arg5,
+        ) -> Result<Ret, JsValue>;
+
+        #[wasm_bindgen(catch, js_namespace = ["Function", "prototype", "call"], js_name = call)]
+        pub(super) fn call6<
+            Ret: JsGeneric,
+            Arg1: JsGeneric,
+            Arg2: JsGeneric,
+            Arg3: JsGeneric,
+            Arg4: JsGeneric,
+            Arg5: JsGeneric,
+            Arg6: JsGeneric,
+            F: JsFunction<Ret = Ret>
+                + JsFunction6<
+                    Arg1 = Arg1,
+                    Arg2 = Arg2,
+                    Arg3 = Arg3,
+                    Arg4 = Arg4,
+                    Arg5 = Arg5,
+                    Arg6 = Arg6,
+                > = fn(JsValue, JsValue, JsValue, JsValue, JsValue, JsValue) -> JsValue,
+        >(
+            this: &Function<F>,
+            context: &JsValue,
+            arg1: &Arg1,
+            arg2: &Arg2,
+            arg3: &Arg3,
+            arg4: &Arg4,
+            arg5: &Arg5,
+            arg6: &Arg6,
+        ) -> Result<Ret, JsValue>;
+
+        #[wasm_bindgen(catch, js_namespace = ["Function", "prototype", "call"], js_name = call)]
+        pub(super) fn call7<
+            Ret: JsGeneric,
+            Arg1: JsGeneric,
+            Arg2: JsGeneric,
+            Arg3: JsGeneric,
+            Arg4: JsGeneric,
+            Arg5: JsGeneric,
+            Arg6: JsGeneric,
+            Arg7: JsGeneric,
+            F: JsFunction<Ret = Ret>
+                + JsFunction7<
+                    Arg1 = Arg1,
+                    Arg2 = Arg2,
+                    Arg3 = Arg3,
+                    Arg4 = Arg4,
+                    Arg5 = Arg5,
+                    Arg6 = Arg6,
+                    Arg7 = Arg7,
+                > = fn(
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+            ) -> JsValue,
+        >(
+            this: &Function<F>,
+            context: &JsValue,
+            arg1: &Arg1,
+            arg2: &Arg2,
+            arg3: &Arg3,
+            arg4: &Arg4,
+            arg5: &Arg5,
+            arg6: &Arg6,
+            arg7: &Arg7,
+        ) -> Result<Ret, JsValue>;
+
+        #[wasm_bindgen(catch, js_namespace = ["Function", "prototype", "call"], js_name = call)]
+        pub(super) fn call8<
+            Ret: JsGeneric,
+            Arg1: JsGeneric,
+            Arg2: JsGeneric,
+            Arg3: JsGeneric,
+            Arg4: JsGeneric,
+            Arg5: JsGeneric,
+            Arg6: JsGeneric,
+            Arg7: JsGeneric,
+            Arg8: JsGeneric,
+            F: JsFunction8<
+                Ret = Ret,
+                Arg1 = Arg1,
+                Arg2 = Arg2,
+                Arg3 = Arg3,
+                Arg4 = Arg4,
+                Arg5 = Arg5,
+                Arg6 = Arg6,
+                Arg7 = Arg7,
+                Arg8 = Arg8,
+            > = fn(
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+            ) -> JsValue,
+        >(
+            this: &Function<F>,
+            context: &JsValue,
+            arg1: &Arg1,
+            arg2: &Arg2,
+            arg3: &Arg3,
+            arg4: &Arg4,
+            arg5: &Arg5,
+            arg6: &Arg6,
+            arg7: &Arg7,
+            arg8: &Arg8,
+        ) -> Result<Ret, JsValue>;
+
+        #[wasm_bindgen(catch, js_namespace = ["Function", "prototype", "call"], js_name = call)]
+        pub(super) fn call9<
+            Ret: JsGeneric,
+            Arg1: JsGeneric,
+            Arg2: JsGeneric,
+            Arg3: JsGeneric,
+            Arg4: JsGeneric,
+            Arg5: JsGeneric,
+            Arg6: JsGeneric,
+            Arg7: JsGeneric,
+            Arg8: JsGeneric,
+            F: JsFunction8<
+                Ret = Ret,
+                Arg1 = Arg1,
+                Arg2 = Arg2,
+                Arg3 = Arg3,
+                Arg4 = Arg4,
+                Arg5 = Arg5,
+                Arg6 = Arg6,
+                Arg7 = Arg7,
+                Arg8 = Arg8,
+            > = fn(
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+                JsValue,
+            ) -> JsValue,
+        >(
+            this: &Function<F>,
+            context: &JsValue,
+            arg1: &Arg1,
+            arg2: &Arg2,
+            arg3: &Arg3,
+            arg4: &Arg4,
+            arg5: &Arg5,
+            arg6: &Arg6,
+            arg7: &Arg7,
+            arg8: &Arg8,
+            arg9: &JsValue,
+        ) -> Result<Ret, JsValue>;
+    }
+}
+
 // len() method for Function<T> using JsFunction::ARITY
 impl<T: JsFunction> Function<T> {
     /// Get the static arity of this function type.
@@ -4953,6 +4890,311 @@ impl<T: JsFunction> Function<T> {
     /// Returns true if this is a zero-argument function.
     pub fn is_empty(&self) -> bool {
         T::ARITY == 0
+    }
+
+    /// The `apply()` method calls a function with a given this value, and arguments provided as an array
+    /// (or an array-like object).
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/apply)
+    #[inline]
+    pub fn apply(&self, context: &JsValue, args: &Array) -> Result<<T as JsFunction>::Ret, JsValue>
+    where
+        <T as JsFunction>::Ret: wasm_bindgen::__rt::marker::ErasableGeneric<Repr = JsValue>,
+    {
+        function_prototype::apply(self, context, args)
+    }
+}
+
+impl<Ret: JsGeneric, F: JsFunction<Ret = Ret>> Function<F> {
+    // Next major: Deprecate, and separately provide impl
+    /// The `call()` method calls a function with a given this value and
+    /// arguments provided individually.
+    ///
+    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
+    #[inline]
+    pub fn call0(&self, context: &JsValue) -> Result<Ret, JsValue> {
+        function_prototype::call0(self, context)
+    }
+}
+
+impl<Ret: JsGeneric, Arg1: JsGeneric, F: JsFunction<Ret = Ret> + JsFunction1<Arg1 = Arg1>>
+    Function<F>
+{
+    /// The `call()` method calls a function with a given this value and
+    /// arguments provided individually.
+    ///
+    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
+    #[inline]
+    pub fn call1(&self, context: &JsValue, arg1: &Arg1) -> Result<Ret, JsValue> {
+        function_prototype::call1(self, context, arg1)
+    }
+}
+
+impl<
+        Ret: JsGeneric,
+        Arg1: JsGeneric,
+        Arg2: JsGeneric,
+        F: JsFunction<Ret = Ret> + JsFunction1<Arg1 = Arg1> + JsFunction2<Arg2 = Arg2>,
+    > Function<F>
+{
+    /// The `call()` method calls a function with a given this value and
+    /// arguments provided individually.
+    ///
+    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
+    #[inline]
+    pub fn call2(&self, context: &JsValue, arg1: &Arg1, arg2: &Arg2) -> Result<Ret, JsValue> {
+        function_prototype::call2(self, context, arg1, arg2)
+    }
+}
+
+impl<
+        Ret: JsGeneric,
+        Arg1: JsGeneric,
+        Arg2: JsGeneric,
+        Arg3: JsGeneric,
+        F: JsFunction<Ret = Ret> + JsFunction3<Arg1 = Arg1, Arg2 = Arg2, Arg3 = Arg3>,
+    > Function<F>
+{
+    /// The `call()` method calls a function with a given this value and
+    /// arguments provided individually.
+    ///
+    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
+    #[inline]
+    pub fn call3(
+        &self,
+        context: &JsValue,
+        arg1: &Arg1,
+        arg2: &Arg2,
+        arg3: &Arg3,
+    ) -> Result<Ret, JsValue> {
+        function_prototype::call3(self, context, arg1, arg2, arg3)
+    }
+}
+
+impl<
+        Ret: JsGeneric,
+        Arg1: JsGeneric,
+        Arg2: JsGeneric,
+        Arg3: JsGeneric,
+        Arg4: JsGeneric,
+        F: JsFunction<Ret = Ret> + JsFunction4<Arg1 = Arg1, Arg2 = Arg2, Arg3 = Arg3, Arg4 = Arg4>,
+    > Function<F>
+{
+    /// The `call()` method calls a function with a given this value and
+    /// arguments provided individually.
+    ///
+    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
+    #[inline]
+    pub fn call4(
+        &self,
+        context: &JsValue,
+        arg1: &Arg1,
+        arg2: &Arg2,
+        arg3: &Arg3,
+        arg4: &Arg4,
+    ) -> Result<Ret, JsValue> {
+        function_prototype::call4(self, context, arg1, arg2, arg3, arg4)
+    }
+}
+
+impl<
+        Ret: JsGeneric,
+        Arg1: JsGeneric,
+        Arg2: JsGeneric,
+        Arg3: JsGeneric,
+        Arg4: JsGeneric,
+        Arg5: JsGeneric,
+        F: JsFunction<Ret = Ret>
+            + JsFunction5<Arg1 = Arg1, Arg2 = Arg2, Arg3 = Arg3, Arg4 = Arg4, Arg5 = Arg5>,
+    > Function<F>
+{
+    /// The `call()` method calls a function with a given this value and
+    /// arguments provided individually.
+    ///
+    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
+    #[inline]
+    pub fn call5(
+        &self,
+        context: &JsValue,
+        arg1: &Arg1,
+        arg2: &Arg2,
+        arg3: &Arg3,
+        arg4: &Arg4,
+        arg5: &Arg5,
+    ) -> Result<Ret, JsValue> {
+        function_prototype::call5(self, context, arg1, arg2, arg3, arg4, arg5)
+    }
+}
+
+impl<
+        Ret: JsGeneric,
+        Arg1: JsGeneric,
+        Arg2: JsGeneric,
+        Arg3: JsGeneric,
+        Arg4: JsGeneric,
+        Arg5: JsGeneric,
+        Arg6: JsGeneric,
+        F: JsFunction<Ret = Ret>
+            + JsFunction6<
+                Arg1 = Arg1,
+                Arg2 = Arg2,
+                Arg3 = Arg3,
+                Arg4 = Arg4,
+                Arg5 = Arg5,
+                Arg6 = Arg6,
+            >,
+    > Function<F>
+{
+    /// The `call()` method calls a function with a given this value and
+    /// arguments provided individually.
+    ///
+    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
+    #[inline]
+    pub fn call6(
+        &self,
+        context: &JsValue,
+        arg1: &Arg1,
+        arg2: &Arg2,
+        arg3: &Arg3,
+        arg4: &Arg4,
+        arg5: &Arg5,
+        arg6: &Arg6,
+    ) -> Result<Ret, JsValue> {
+        function_prototype::call6(self, context, arg1, arg2, arg3, arg4, arg5, arg6)
+    }
+}
+
+impl<
+        Ret: JsGeneric,
+        Arg1: JsGeneric,
+        Arg2: JsGeneric,
+        Arg3: JsGeneric,
+        Arg4: JsGeneric,
+        Arg5: JsGeneric,
+        Arg6: JsGeneric,
+        Arg7: JsGeneric,
+        F: JsFunction<Ret = Ret>
+            + JsFunction7<
+                Arg1 = Arg1,
+                Arg2 = Arg2,
+                Arg3 = Arg3,
+                Arg4 = Arg4,
+                Arg5 = Arg5,
+                Arg6 = Arg6,
+                Arg7 = Arg7,
+            >,
+    > Function<F>
+{
+    /// The `call()` method calls a function with a given this value and
+    /// arguments provided individually.
+    ///
+    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    pub fn call7(
+        &self,
+        context: &JsValue,
+        arg1: &Arg1,
+        arg2: &Arg2,
+        arg3: &Arg3,
+        arg4: &Arg4,
+        arg5: &Arg5,
+        arg6: &Arg6,
+        arg7: &Arg7,
+    ) -> Result<Ret, JsValue> {
+        function_prototype::call7(self, context, arg1, arg2, arg3, arg4, arg5, arg6, arg7)
+    }
+}
+
+impl<
+        Ret: JsGeneric,
+        Arg1: JsGeneric,
+        Arg2: JsGeneric,
+        Arg3: JsGeneric,
+        Arg4: JsGeneric,
+        Arg5: JsGeneric,
+        Arg6: JsGeneric,
+        Arg7: JsGeneric,
+        Arg8: JsGeneric,
+        F: JsFunction8<
+            Ret = Ret,
+            Arg1 = Arg1,
+            Arg2 = Arg2,
+            Arg3 = Arg3,
+            Arg4 = Arg4,
+            Arg5 = Arg5,
+            Arg6 = Arg6,
+            Arg7 = Arg7,
+            Arg8 = Arg8,
+        >,
+    > Function<F>
+{
+    /// The `call()` method calls a function with a given this value and
+    /// arguments provided individually.
+    ///
+    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    pub fn call8(
+        &self,
+        context: &JsValue,
+        arg1: &Arg1,
+        arg2: &Arg2,
+        arg3: &Arg3,
+        arg4: &Arg4,
+        arg5: &Arg5,
+        arg6: &Arg6,
+        arg7: &Arg7,
+        arg8: &Arg8,
+    ) -> Result<Ret, JsValue> {
+        function_prototype::call8(
+            self, context, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8,
+        )
+    }
+
+    /// The `call()` method calls a function with a given this value and
+    /// arguments provided individually.
+    ///
+    /// **Note: Use [`call()`](Function::call) to get exact arity and also checked generic type casting.**
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/call)
+    #[deprecated]
+    #[allow(deprecated, clippy::too_many_arguments)]
+    #[inline]
+    pub fn call9(
+        &self,
+        context: &JsValue,
+        arg1: &Arg1,
+        arg2: &Arg2,
+        arg3: &Arg3,
+        arg4: &Arg4,
+        arg5: &Arg5,
+        arg6: &Arg6,
+        arg7: &Arg7,
+        arg8: &Arg8,
+        arg9: &JsValue,
+    ) -> Result<Ret, JsValue> {
+        function_prototype::call9(
+            self, context, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9,
+        )
     }
 }
 
