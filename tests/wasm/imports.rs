@@ -211,10 +211,20 @@ fn exn_caught_i64() {
 #[wasm_bindgen_test]
 async fn exn_caught_jsvalue_does_not_leak_externref() {
     let initial = wasm_bindgen::externref_heap_live_count();
+    // Drop each result explicitly so the final measurement happens after all
+    // owned error values are released.
     for _ in 0..10 {
-        assert!(exceptions_throw_jsvalue().is_err());
-        assert!(exceptions_throw_imported_type().is_err());
-        assert!(JsFuture::from(exceptions_throw_promise()).await.is_err());
+        let jsvalue = exceptions_throw_jsvalue();
+        assert!(jsvalue.is_err());
+        drop(jsvalue);
+
+        let imported_type = exceptions_throw_imported_type();
+        assert!(imported_type.is_err());
+        drop(imported_type);
+
+        let promise = JsFuture::from(exceptions_throw_promise()).await;
+        assert!(promise.is_err());
+        drop(promise);
     }
     assert_eq!(wasm_bindgen::externref_heap_live_count(), initial);
 }
