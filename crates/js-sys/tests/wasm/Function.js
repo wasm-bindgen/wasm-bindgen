@@ -37,3 +37,14 @@ exports.invoke_for_each_callback = function(callback, items) {
         callback(item, index);
     });
 };
+// Simulates a callable Proxy (such as an RPC stub method proxy) whose `get`
+// trap intercepts `.call` and `.apply` rather than returning Function.prototype.*
+exports.proxy_function_with_poisoned_call = function() {
+    return new Proxy(function(a, b) {
+        return (this && this.base ? this.base : 0) + (a || 0) + (b || 0);
+    }, {
+        get(_target, prop) {
+            throw new Error(`unexpected property access: ${String(prop)}`);
+        }
+    });
+};

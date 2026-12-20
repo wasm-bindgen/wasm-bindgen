@@ -310,6 +310,37 @@ macro_rules! closures {
 
                 js_val
             }
+
+            fn into_js_function_assert_unwind_safe(self) -> JsValue {
+                use alloc::rc::Rc;
+                use crate::__rt::WasmRefCell;
+
+                struct Cleanup<C>(Rc<WasmRefCell<Option<C>>>);
+                impl<C> Drop for Cleanup<C> {
+                    fn drop(&mut self) {
+                        debug_assert_eq!(Rc::strong_count(&self.0), 1);
+                        let option_closure = self.0.borrow_mut().take();
+                        debug_assert!(option_closure.is_some());
+                        drop(option_closure);
+                    }
+                }
+
+                let rc1 = Rc::new(WasmRefCell::new(None));
+                let cleanup = Cleanup(rc1.clone());
+
+                let closure = Closure::once_assert_unwind_safe(closures!(@closure $FnArgs $($var)* {
+                    let _cleanup = cleanup;
+                    self($($var),*)
+                }));
+
+                let js_val = closure.as_ref().clone();
+
+                *rc1.borrow_mut() = Some(closure);
+                debug_assert_eq!(Rc::strong_count(&rc1), 2);
+                drop(rc1);
+
+                js_val
+            }
         }
     };
 

@@ -895,3 +895,44 @@ async fn catch_rejects_sync_throws() {
     assert_eq!(t.echo(&2.5, false).await.unwrap(), 2.5);
     assert_eq!(message(t.echo(&"x".to_string(), true)).await, "sync");
 }
+
+#[wasm_bindgen_test]
+async fn js_future_from_thenable() {
+    use js_sys::futures::JsFuture;
+
+    // Resolving custom thenable that is NOT `instanceof Promise`.
+    let resolve_then: Function = Function::new_with_args("resolve", "resolve(42)");
+    let thenable = Object::new();
+    Reflect::set(&thenable, &JsString::from("then"), &resolve_then).unwrap();
+    let val: JsValue = thenable.into();
+    assert!(!val.is_instance_of::<Promise>());
+    assert_eq!(JsFuture::from_thenable(&val).await.unwrap(), 42);
+
+    // Rejecting custom thenable that is NOT `instanceof Promise`.
+    let reject_then: Function = Function::new_with_args("_resolve, reject", "reject('boom')");
+    let rejecting = Object::new();
+    Reflect::set(&rejecting, &JsString::from("then"), &reject_then).unwrap();
+    let val: JsValue = rejecting.into();
+    assert!(!val.is_instance_of::<Promise>());
+    assert_eq!(JsFuture::from_thenable(&val).await.unwrap_err(), "boom");
+
+    // Native Promise and plain non-thenable value both work.
+    let native: JsValue = Promise::resolve(&JsValue::from(99)).into();
+    assert_eq!(JsFuture::from_thenable(&native).await.unwrap(), 99);
+    assert_eq!(JsFuture::from_thenable(&JsValue::from(7)).await.unwrap(), 7);
+}
+
+#[wasm_bindgen_test]
+async fn future_to_promise_assert_unwind_safe_accepts_non_unwind_safe() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    let cell = Rc::new(RefCell::new(41u32));
+    let cell_clone = cell.clone();
+    let p = js_sys::futures::future_to_promise_assert_unwind_safe(async move {
+        *cell_clone.borrow_mut() += 1;
+        Ok(JsValue::from(*cell_clone.borrow()))
+    });
+    assert_eq!(js_sys::futures::JsFuture::from(p).await.unwrap(), 42);
+    assert_eq!(*cell.borrow(), 42);
+}

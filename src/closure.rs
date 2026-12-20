@@ -707,6 +707,18 @@ where
     {
         fn_once.into_js_function()
     }
+
+    /// Like [`once_into_js`](Self::once_into_js), but catches panics without
+    /// requiring `MaybeUnwindSafe`.
+    ///
+    /// **Safety: Unwind safety is assumed when using this function, like using
+    /// `AssertUnwindSafe(...)`, this must be verified explicitly.**
+    pub fn once_into_js_assert_unwind_safe<F, A, R>(fn_once: F) -> JsValue
+    where
+        F: WasmClosureFnOnceAbort<T, A, R>,
+    {
+        fn_once.into_js_function_assert_unwind_safe()
+    }
 }
 
 /// A trait for converting an `FnOnce(A...) -> R` into a `FnMut(A...) -> R` that
@@ -725,6 +737,8 @@ pub trait WasmClosureFnOnceAbort<FnMut: ?Sized, A, R>: 'static {
     fn into_fn_mut(self) -> Box<FnMut>;
 
     fn into_js_function(self) -> JsValue;
+
+    fn into_js_function_assert_unwind_safe(self) -> JsValue;
 }
 
 impl<T: ?Sized> AsRef<JsValue> for ScopedClosure<'_, T> {

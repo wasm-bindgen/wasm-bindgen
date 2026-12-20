@@ -891,3 +891,32 @@ fn name_is_a_string() {
     let name: String = MAX.with(|max| max.name());
     assert_eq!(name, "max");
 }
+
+#[wasm_bindgen(module = "tests/wasm/Function.js")]
+extern "C" {
+    fn proxy_function_with_poisoned_call() -> Function;
+}
+
+#[wasm_bindgen_test]
+fn call_and_apply_on_proxy_without_property_lookup() {
+    let f = proxy_function_with_poisoned_call();
+    let ctx = Object::new();
+    Reflect::set(&ctx, &JsString::from("base"), &JsValue::from(10)).unwrap();
+
+    assert_eq!(f.call0(&ctx).unwrap(), 10);
+    assert_eq!(f.call1(&ctx, &JsValue::from(5)).unwrap(), 15);
+    assert_eq!(
+        f.call2(&ctx, &JsValue::from(5), &JsValue::from(7)).unwrap(),
+        22
+    );
+    assert_eq!(
+        f.call(&ctx, (&JsValue::from(3), &JsValue::from(4)))
+            .unwrap(),
+        17
+    );
+
+    let args: Array<JsValue> = Array::new();
+    args.push(&JsValue::from(20));
+    args.push(&JsValue::from(30));
+    assert_eq!(f.apply(&ctx, &args).unwrap(), 60);
+}
