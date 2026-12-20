@@ -5,6 +5,17 @@
 
 ### Added
 
+* Added `--source-map`, which writes a source map of the Wasm file built from
+  its DWARF, with the scopes of inlined calls, and `--source-map-url` to set
+  the URL recorded in its `sourceMappingURL` custom section.
+  [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
+
+* Added `--source-map-variables`, which with `--source-map` also lists each
+  function's parameters and variables in the source map's scopes, with how to
+  read their values in a paused frame, so Chrome's developer tools can show
+  them. Only full DWARF (`debug = 2`) describes variables.
+  [#5530](https://github.com/wasm-bindgen/wasm-bindgen/pull/5530)
+
 * `wasm_bindgen::handler::set_on_abort` now fires on Emscripten: the generated
   glue hooks `Module.onAbort` at startup (wrapping an embedder-provided one,
   which still runs afterwards) and calls the registered handler from it on
@@ -51,7 +62,30 @@
   handled in wasm there, and traps now go through `abort()`.
   [#5457](https://github.com/wasm-bindgen/wasm-bindgen/pull/5457)
 
+* Added the experimental `js_sys::BufferSourceLike` marker trait for
+  TypeScript's `BufferSource` (`ArrayBuffer | ArrayBufferView`) as an
+  `experimental_generic_mono` argument bound, implemented for `&[u8]`,
+  `Vec<u8>`, `ArrayBuffer`, `DataView` and every typed array, owned and
+  borrowed. Each crosses as itself, and `Option<impl BufferSourceLike>` works
+  under the same bound.
+  [#5444](https://github.com/wasm-bindgen/wasm-bindgen/pull/5444)
+
+* Added an experimental `js_sys` marker trait per typed array, named
+  `<TypedArray>Like` (`Uint8ArrayLike`, `Float32ArrayLike`, ...), as the
+  `experimental_generic_mono` argument bound for a parameter declared as
+  that one typed array. Each is implemented for the handle, owned and
+  borrowed, and for the slice and `Vec` of the element type that crosses as
+  that array (`&[u8]` and `Vec<u8>` for `Uint8ArrayLike`), and not for the
+  `ArrayBuffer`, `DataView` or other typed arrays that `BufferSourceLike`
+  also takes. `Uint8ClampedArrayLike` and `Float16ArrayLike` take the handle
+  alone. `Option<impl Uint8ArrayLike>` works as it does under
+  `BufferSourceLike`.
+  [#5444](https://github.com/wasm-bindgen/wasm-bindgen/pull/5444)
+
 ### Changed
+
+* CLI MSRV bumped from 1.86 to 1.88, which `walrus` 0.29 requires.
+  [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
 
 * Stabilized the `js_sys::Temporal` bindings and `Date::to_temporal_instant`,
   previously behind `js_sys_unstable_apis`, now that Temporal is Stage 4 and
@@ -140,6 +174,57 @@
   [#5468](https://github.com/wasm-bindgen/wasm-bindgen/pull/5468)
 
 ### Fixed
+
+* Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and
+  `--split-debug-info` write now has location lists and local indices that
+  match the emitted code, and an `if` with an empty `else` is written without
+  the `else`. A `DW_AT_high_pc` in code the linker removed keeps its
+  fixed-width form, so `wasm-opt -g` no longer aborts with "compile unit size
+  was incorrect" when it updates that DWARF.
+  [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
+
+* With `panic=unwind`, an exception thrown by a JS import without `catch`
+  now drops the locals of the Rust frames it unwinds through. Imported
+  functions and statics, the conversion of a `JsValue` to an exported class,
+  and the calls into JS of `experimental_generic_mono` imports and of
+  internal conversions such as `JsValue::from` for strings are now
+  `extern "C-unwind"` with `panic=unwind`; with `panic=abort` these imports
+  stay `extern "C"`. A `"C"` call is treated as unable to unwind, so imported
+  functions and `experimental_generic_mono` imports skipped that cleanup in
+  optimized builds, and since rust-lang/rust#166841 (nightlies from
+  2026-12-12) imported functions did in unoptimized builds too.
+  [#5529](https://github.com/wasm-bindgen/wasm-bindgen/pull/5529)
+
+* Dropping a pending `JsFuture` now releases the waker it was last polled
+  with. The promise's callbacks keep the future's state alive until the
+  promise settles, so a promise that never settles used to keep that waker,
+  and the task and runtime behind it, alive forever.
+  [#5509](https://github.com/wasm-bindgen/wasm-bindgen/pull/5509)
+
+* Dropping a pending `JsFuture` now hands its promise callbacks to the JS GC,
+  so they and the future's state are freed with a promise that never settles
+  instead of being kept forever. `Closure::into_js_value` no longer requires
+  `T: WasmClosure`, as nothing in it does.
+  [#5510](https://github.com/wasm-bindgen/wasm-bindgen/pull/5510)
+
+* A `catch` import declared as an `async fn` now returns a synchronous throw
+  from the JS function as `Err`, like a rejection, instead of failing on the
+  missing promise.
+  [#5506](https://github.com/wasm-bindgen/wasm-bindgen/pull/5506)
+
+* The browser test runner serves `.mjs` assets with a `text/javascript`
+  `Content-Type`, so module scripts imported by browser tests are accepted
+  under the browser's strict MIME type checking.
+  [#5499](https://github.com/wasm-bindgen/wasm-bindgen/issues/5499)
+
+* On Emscripten with `-Cpanic=abort`, a JavaScript exception thrown by an
+  import without `#[wasm_bindgen(catch)]` now aborts instead of propagating
+  through Rust frames that can't unwind: it is passed to Emscripten's
+  `abort()`, so `Module.onAbort` receives the original error, a `set_on_abort`
+  handler fires and the caller gets a `RuntimeError`. Emscripten's own
+  `ExitStatus` and `'unwind'` exceptions still propagate, and `panic=unwind`
+  builds are unchanged.
+  [#5494](https://github.com/wasm-bindgen/wasm-bindgen/pull/5494)
 
 * Value async iterables in WebIDL (`async iterable<V>`) now only generate a
   `values()` method, matching the WebIDL spec. Previously, they also generated

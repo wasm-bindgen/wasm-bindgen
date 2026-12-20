@@ -5130,6 +5130,157 @@ fn emscripten_user_imports_are_prefixed() {
 }
 
 #[test]
+fn emscripten_end_to_end_panic_abort_js_exception_aborts() {
+    if !require_emcc("emscripten_end_to_end_panic_abort_js_exception_aborts") {
+        return;
+    }
+
+    let mut project = Project::new("emscripten_end_to_end_panic_abort_js_exception_aborts");
+    project.target("wasm32-unknown-emscripten");
+    project
+        .file(
+            "Cargo.toml",
+            &format!(
+                r#"
+                [package]
+                name = "emscripten_end_to_end_panic_abort_js_exception_aborts"
+                version = "0.0.0"
+                edition = "2021"
+
+                [dependencies]
+                wasm-bindgen = {{ path = "{root}" }}
+
+                [workspace]
+                "#,
+                root = REPO_ROOT.display(),
+            ),
+        )
+        .file(
+            ".cargo/config.toml",
+            r#"
+            [target.wasm32-unknown-emscripten]
+            rustflags = [
+              "-Cpanic=abort",
+              "-Cllvm-args=-enable-emscripten-cxx-exceptions=0",
+              "-Crelocation-model=static",
+              "-Clink-arg=-sWASM_BINDGEN",
+              "-Clink-arg=-sMODULARIZE",
+              "-Clink-arg=-sEXPORT_ES6",
+            ]
+            "#,
+        )
+        .file(
+            "src/main.rs",
+            r#"
+            use wasm_bindgen::prelude::*;
+
+            #[wasm_bindgen]
+            extern "C" {
+                #[wasm_bindgen(js_name = "jsThrows")]
+                fn js_throws(); // no `catch`
+                #[wasm_bindgen(js_name = "jsOnAbort")]
+                fn js_on_abort();
+            }
+
+            #[wasm_bindgen]
+            pub fn do_the_thing() {
+                js_throws();
+            }
+
+            #[wasm_bindgen]
+            pub fn exit_now() {
+                std::process::exit(3);
+            }
+
+            fn on_abort() {
+                js_on_abort();
+            }
+
+            pub fn main() {
+                wasm_bindgen::handler::set_on_abort(on_abort);
+            }
+            "#,
+        );
+
+    // emcc resolves `wasm-bindgen` from PATH: put this workspace's CLI first.
+    project.cargo_cmd.env("PATH", path_with_workspace_cli());
+
+    let wasm = project.build();
+    let js = wasm.with_extension("js");
+    assert!(
+        js.is_file(),
+        "emcc should emit {} next to the wasm",
+        js.display()
+    );
+
+    let out_dir = project.root.join("pkg");
+    fs::create_dir_all(&out_dir).unwrap();
+    fs::copy(
+        &js,
+        out_dir.join("emscripten_end_to_end_panic_abort_js_exception_aborts.js"),
+    )
+    .unwrap();
+    fs::copy(
+        &wasm,
+        out_dir.join("emscripten_end_to_end_panic_abort_js_exception_aborts.wasm"),
+    )
+    .unwrap();
+    fs::write(out_dir.join("package.json"), r#"{ "type": "module" }"#).unwrap();
+    fs::write(
+        out_dir.join("run.mjs"),
+        r#"
+        import Module from './emscripten_end_to_end_panic_abort_js_exception_aborts.js';
+        const mode = process.argv[2];
+        const original = new Error("oops!");
+        let m, abortCause, handlerCalls = 0;
+        globalThis.jsOnAbort = () => { handlerCalls++; };
+        globalThis.jsThrows = () => {
+            // Emscripten's control flow exceptions are not errors.
+            if (mode === 'exit') m.exit_now();
+            if (mode === 'unwind') throw 'unwind';
+            throw original;
+        };
+        m = await Module({
+            onAbort(what) {
+                abortCause = what;
+            }
+        });
+        // Emscripten's abort() runs onAbort and then traps, so the call
+        // itself always throws.
+        let err;
+        try { m.do_the_thing(); } catch (e) { err = e; }
+        console.log("threw RuntimeError", err instanceof WebAssembly.RuntimeError);
+        console.log("threw ExitStatus", err?.name === 'ExitStatus' && err.status === 3);
+        console.log("threw unwind", err === 'unwind');
+        console.log("onAbort got original", abortCause === original);
+        console.log("set_on_abort calls", handlerCalls);
+        // exit() sets the exit code.
+        process.exitCode = 0;
+        "#,
+    )
+    .unwrap();
+
+    for (mode, threw, aborted) in [
+        ("throw", "threw RuntimeError true", true),
+        ("exit", "threw ExitStatus true", false),
+        ("unwind", "threw unwind true", false),
+    ] {
+        Command::new("node")
+            .arg("run.mjs")
+            .arg(mode)
+            .current_dir(&out_dir)
+            .assert()
+            .success()
+            .stdout(str::contains(threw))
+            .stdout(str::contains(format!("onAbort got original {aborted}")))
+            .stdout(str::contains(format!(
+                "set_on_abort calls {}",
+                u32::from(aborted)
+            )));
+    }
+}
+
+#[test]
 fn generated_paths_survive_shadowed_core_alloc_std() {
     let mut project = Project::new("generated_paths_survive_shadowed_core_alloc_std");
     project.dep("wasm-bindgen-futures = { path = '{root}/crates/futures' }");
@@ -5423,6 +5574,323 @@ fn split_debug_info() {
     let main = fs::read(out_dir.join("split_debug_info_bg.wasm")).unwrap();
     assert!(!out_dir.join("split_debug_info_bg.debug.wasm").exists());
     assert_eq!(external_debug_info(&main), None);
+}
+
+#[test]
+fn source_map() {
+    /// Get the data of each custom section called `name` in a Wasm module.
+    fn custom_sections(wasm: &[u8], name: &str) -> Vec<Vec<u8>> {
+        wasmparser::Parser::new(0)
+            .parse_all(wasm)
+            .filter_map(|payload| match payload.unwrap() {
+                Payload::CustomSection(s) if s.name() == name => Some(s.data().to_vec()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn has_dwarf(wasm: &[u8]) -> bool {
+        wasmparser::Parser::new(0).parse_all(wasm).any(|payload| {
+            matches!(payload.unwrap(), Payload::CustomSection(s) if s.name().starts_with(".debug_"))
+        })
+    }
+
+    /// Get the range of the code section of a Wasm module, and its contents.
+    fn code_section(wasm: &[u8]) -> (std::ops::Range<usize>, Vec<u8>) {
+        wasmparser::Parser::new(0)
+            .parse_all(wasm)
+            .find_map(|payload| match payload.unwrap() {
+                Payload::CodeSectionStart { range, .. } => {
+                    Some((range.clone(), wasm[range].to_vec()))
+                }
+                _ => None,
+            })
+            .expect("no code section")
+    }
+
+    fn name_string(s: &str) -> Vec<u8> {
+        assert!(s.len() < 128);
+        let mut bytes = vec![s.len() as u8];
+        bytes.extend_from_slice(s.as_bytes());
+        bytes
+    }
+
+    /// Decode the call sites in the `ranges` of a Wasm source map: the
+    /// source index and 0-based line and column of each.
+    fn call_sites(map: &serde_json::Value) -> Vec<(usize, u64, u64)> {
+        let mut out = Vec::new();
+        for range in map["ranges"].as_array().unwrap() {
+            for item in range.as_str().unwrap().split(',') {
+                let Some(item) = item.strip_prefix('I') else {
+                    continue;
+                };
+                let (mut values, mut value, mut shift) = (Vec::new(), 0u64, 0);
+                for c in item.bytes() {
+                    let digit = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+                        .iter()
+                        .position(|&b| b == c)
+                        .unwrap() as u64;
+                    value |= (digit & 31) << shift;
+                    shift += 5;
+                    if digit & 32 == 0 {
+                        values.push(value);
+                        (value, shift) = (0, 0);
+                    }
+                }
+                out.push((values[0] as usize, values[1], values[2]));
+            }
+        }
+        out
+    }
+
+    /// Decode the names of the variables (`D` items) in a source's scopes:
+    /// signed name indices, each relative to the previous variable's.
+    fn variable_names(scopes: &str, names: &[serde_json::Value]) -> Vec<String> {
+        let (mut out, mut index) = (Vec::new(), 0i64);
+        for item in scopes.split(',') {
+            let Some(item) = item.strip_prefix('D') else {
+                continue;
+            };
+            let (mut value, mut shift) = (0i64, 0);
+            for c in item.bytes() {
+                let digit = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+                    .iter()
+                    .position(|&b| b == c)
+                    .unwrap() as i64;
+                value |= (digit & 31) << shift;
+                shift += 5;
+                if digit & 32 == 0 {
+                    index += if value & 1 == 1 {
+                        -(value >> 1)
+                    } else {
+                        value >> 1
+                    };
+                    out.push(names[index as usize].as_str().unwrap().to_string());
+                    (value, shift) = (0, 0);
+                }
+            }
+        }
+        out
+    }
+
+    /// Decode the mappings of a Wasm source map into module offsets and, for
+    /// each, the source index and 0-based line it maps to, if any.
+    fn mappings(map: &serde_json::Value) -> Vec<(u64, Option<(usize, u64)>)> {
+        let mut fields = [0i64; 4];
+        let mut out = Vec::new();
+        for segment in map["mappings"].as_str().unwrap().split(',') {
+            let (mut values, mut value, mut shift) = (Vec::new(), 0i64, 0);
+            for c in segment.bytes() {
+                let digit = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+                    .iter()
+                    .position(|&b| b == c)
+                    .unwrap() as i64;
+                value |= (digit & 31) << shift;
+                shift += 5;
+                if digit & 32 == 0 {
+                    values.push(if value & 1 == 1 {
+                        -(value >> 1)
+                    } else {
+                        value >> 1
+                    });
+                    (value, shift) = (0, 0);
+                }
+            }
+            for (field, delta) in fields.iter_mut().zip(&values) {
+                *field += delta;
+            }
+            let location = (values.len() >= 4).then(|| (fields[1] as usize, fields[2] as u64));
+            out.push((fields[0] as u64, location));
+        }
+        out
+    }
+
+    let lib = r#"
+            use wasm_bindgen::prelude::*;
+
+            #[inline(always)]
+            fn double(a: u32) -> u32 {
+                a.wrapping_mul(2)
+            }
+
+            #[wasm_bindgen]
+            pub fn add(a: u32, b: u32) -> u32 {
+                double(a).wrapping_add(b)
+            }
+        "#;
+    let line = |text: &str| lib.lines().position(|line| line.contains(text)).unwrap() as u64;
+    let mut project = Project::new("source_map");
+    project.file("src/lib.rs", lib);
+
+    // `--source-map` writes the map beside the module, records its name in
+    // the module, and leaves the DWARF out.
+    let out_dir = project.wasm_bindgen("--target web --source-map").unwrap();
+    let main = fs::read(out_dir.join("source_map_bg.wasm")).unwrap();
+    wasmparser::validate(&main).unwrap();
+    assert!(
+        !has_dwarf(&main),
+        "main module must not contain DWARF sections"
+    );
+    assert_eq!(
+        custom_sections(&main, "sourceMappingURL"),
+        [name_string("source_map_bg.wasm.map")]
+    );
+    let map: serde_json::Value =
+        serde_json::from_slice(&fs::read(out_dir.join("source_map_bg.wasm.map")).unwrap()).unwrap();
+    assert_eq!(map["version"], 3);
+
+    // Every mapping is in the code section or at its end, and some code maps
+    // to the line that declares `add`.
+    let (code, _) = code_section(&main);
+    let sources = map["sources"].as_array().unwrap();
+    let lib_rs = sources
+        .iter()
+        .position(|source| source.as_str().unwrap().ends_with("src/lib.rs"))
+        .expect("`src/lib.rs` is a source");
+    let mappings = mappings(&map);
+    assert!(mappings
+        .iter()
+        .all(|&(offset, _)| (code.start..=code.end).contains(&(offset as usize))));
+    assert!(mappings
+        .iter()
+        .any(|&(_, location)| location == Some((lib_rs, line("pub fn add")))));
+
+    // The scopes name both functions, and `add`'s range has the call of
+    // `double` inlined into it, at `double(a)` in `add`.
+    let names = map["names"].as_array().unwrap();
+    for name in ["source_map::add", "source_map::double"] {
+        assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
+    }
+    assert!(map["scopes"][lib_rs].is_string());
+    let column = |text: &str| lib.lines().find_map(|l| l.find(text)).unwrap() as u64;
+    let calls: Vec<_> = call_sites(&map)
+        .into_iter()
+        .filter_map(|(source, line, column)| (source == lib_rs).then_some((line, column)))
+        .collect();
+    let call = (line("double(a)"), column("double(a)"));
+    assert!(calls.contains(&call), "{call:?} in {calls:?}");
+
+    // Without `--source-map-variables`, the scopes list no variables (`D`
+    // items) and the ranges bind none (`G` items).
+    let items = |s: &serde_json::Value| -> Vec<char> {
+        s.as_str()
+            .unwrap()
+            .split(',')
+            .filter_map(|item| item.chars().next())
+            .collect()
+    };
+    let has_variables = |map: &serde_json::Value| {
+        let scopes = map["scopes"].as_array().unwrap();
+        let ranges = map["ranges"].as_array().unwrap();
+        scopes
+            .iter()
+            .filter(|s| s.is_string())
+            .any(|s| items(s).contains(&'D'))
+            || ranges.iter().any(|r| items(r).contains(&'G'))
+    };
+    assert!(!has_variables(&map));
+
+    // With it, from the dev profile's full DWARF, the scopes list `add`'s `a`
+    // and `b`, and the ranges bind them to expressions that read them in a
+    // paused frame. The module is the same either way.
+    let out_dir = project
+        .wasm_bindgen("--target web --source-map --source-map-variables")
+        .unwrap();
+    let with_variables = fs::read(out_dir.join("source_map_bg.wasm")).unwrap();
+    assert_eq!(code_section(&main).1, code_section(&with_variables).1);
+    let map: serde_json::Value =
+        serde_json::from_slice(&fs::read(out_dir.join("source_map_bg.wasm.map")).unwrap()).unwrap();
+    assert!(has_variables(&map));
+    let lib_rs = map["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|source| source.as_str().unwrap().ends_with("src/lib.rs"))
+        .expect("`src/lib.rs` is a source");
+    let names = map["names"].as_array().unwrap();
+    let variables = variable_names(map["scopes"][lib_rs].as_str().unwrap(), names);
+    for name in ["a", "b"] {
+        assert!(
+            variables.iter().any(|v| v == name),
+            "{name} in {variables:?}"
+        );
+    }
+    assert!(names
+        .iter()
+        .any(|n| n.as_str().unwrap().contains("locals[")));
+
+    // `--source-map-variables` requires `--source-map`.
+    assert!(project
+        .wasm_bindgen("--target web --source-map-variables")
+        .is_err());
+
+    // The map describes the same code as the module built with the DWARF.
+    let out_dir = project.wasm_bindgen("--target web --keep-debug").unwrap();
+    let with_dwarf = fs::read(out_dir.join("source_map_bg.wasm")).unwrap();
+    assert_eq!(code_section(&main).1, code_section(&with_dwarf).1);
+
+    // With `--keep-debug`, the module keeps its DWARF as well.
+    let out_dir = project
+        .wasm_bindgen("--target web --source-map --keep-debug")
+        .unwrap();
+    let main = fs::read(out_dir.join("source_map_bg.wasm")).unwrap();
+    assert!(has_dwarf(&main));
+    assert!(out_dir.join("source_map_bg.wasm.map").is_file());
+    assert_eq!(custom_sections(&main, "sourceMappingURL").len(), 1);
+
+    // With `--split-debug-info`, the module points at both files.
+    let out_dir = project
+        .wasm_bindgen("--target web --source-map --split-debug-info")
+        .unwrap();
+    let main = fs::read(out_dir.join("source_map_bg.wasm")).unwrap();
+    assert!(!has_dwarf(&main));
+    assert!(has_dwarf(
+        &fs::read(out_dir.join("source_map_bg.debug.wasm")).unwrap()
+    ));
+    assert_eq!(
+        custom_sections(&main, "external_debug_info"),
+        [name_string("source_map_bg.debug.wasm")]
+    );
+    assert_eq!(
+        custom_sections(&main, "sourceMappingURL"),
+        [name_string("source_map_bg.wasm.map")]
+    );
+
+    // `--source-map-url` changes the recorded URL, not the file name.
+    let url = "http://localhost:5173/app_bg.wasm.map";
+    let out_dir = project
+        .wasm_bindgen(&format!("--target web --source-map --source-map-url {url}"))
+        .unwrap();
+    let main = fs::read(out_dir.join("source_map_bg.wasm")).unwrap();
+    assert!(out_dir.join("source_map_bg.wasm.map").is_file());
+    assert_eq!(
+        custom_sections(&main, "sourceMappingURL"),
+        [name_string(url)]
+    );
+
+    // `--source-map-url` requires `--source-map`.
+    assert!(project
+        .wasm_bindgen("--target web --source-map-url http://localhost/app.wasm.map")
+        .is_err());
+
+    // Without DWARF, the map is still written, with no mappings.
+    let mut module = ModuleConfig::new().parse_file(project.build()).unwrap();
+    let no_dwarf = project.root.join("no_dwarf.wasm");
+    module.emit_wasm_file(&no_dwarf).unwrap();
+    let out_dir = run_wasm_bindgen(
+        &no_dwarf,
+        &project.root.join("pkg-no-dwarf"),
+        "--target web --source-map",
+    )
+    .unwrap();
+    let main = fs::read(out_dir.join("no_dwarf_bg.wasm")).unwrap();
+    assert_eq!(
+        custom_sections(&main, "sourceMappingURL"),
+        [name_string("no_dwarf_bg.wasm.map")]
+    );
+    let map: serde_json::Value =
+        serde_json::from_slice(&fs::read(out_dir.join("no_dwarf_bg.wasm.map")).unwrap()).unwrap();
+    assert_eq!(map["mappings"], "");
 }
 
 /// Look up an executable on `PATH`. Used so the test can opportunistically

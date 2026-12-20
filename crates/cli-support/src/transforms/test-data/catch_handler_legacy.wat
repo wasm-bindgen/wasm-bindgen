@@ -23,14 +23,12 @@
       i32.load
       if ;; label = @2
         unreachable
-      else
       end
     catch 0
       i32.const 1048576
       i32.load
       if ;; label = @2
         unreachable
-      else
       end
       local.set 2
       call $__externref_table_alloc
@@ -45,7 +43,6 @@
       i32.load
       if ;; label = @2
         unreachable
-      else
       end
       rethrow 0 (;@1;)
     end

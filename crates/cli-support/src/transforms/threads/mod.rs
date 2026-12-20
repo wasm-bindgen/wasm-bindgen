@@ -100,7 +100,7 @@ pub fn run(module: &mut Module) -> Result<Option<ThreadCount>, Error> {
     let temp_stack =
         (base + u64::from(static_data_pages * PAGE_SIZE)) & !u64::from(static_data_align - 1);
 
-    const _: () = assert!(DEFAULT_THREAD_STACK_SIZE % PAGE_SIZE == 0);
+    const _: () = assert!(DEFAULT_THREAD_STACK_SIZE.is_multiple_of(PAGE_SIZE));
 
     let stack = Stack {
         pointer: wasm_conventions::get_stack_pointer(module)
