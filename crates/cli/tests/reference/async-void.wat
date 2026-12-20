@@ -22,7 +22,7 @@
   (import "./reference_test_bg.js" "__wbg___wbindgen_is_undefined_be5b34249ff1fc15" (func (;2;) (type 4)))
   (import "./reference_test_bg.js" "__wbg___wbindgen_throw_4c88d8bf264fd984" (func (;3;) (type 13)))
   (import "./reference_test_bg.js" "__wbg__wbg_cb_unref_09736879a3f67559" (func (;4;) (type 5)))
-  (import "./reference_test_bg.js" "__wbg_call_a410eb4b59ed5965" (func (;5;) (type 0)))
+  (import "./reference_test_bg.js" "__wbg_call_e8b2d9b6f04cf696" (func (;5;) (type 0)))
   (import "./reference_test_bg.js" "__wbg_new_typed_e09da9dae6ee5935" (func (;6;) (type 11)))
   (import "./reference_test_bg.js" "__wbg_queueMicrotask_1e8503a8a690f0a3" (func (;7;) (type 3)))
   (import "./reference_test_bg.js" "__wbg_queueMicrotask_4a1a4d8dd332373b" (func (;8;) (type 5)))

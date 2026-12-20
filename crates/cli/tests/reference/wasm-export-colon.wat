@@ -38,7 +38,7 @@
   (import "./reference_test_bg.js" "__wbg___wbindgen_string_get_7ce8eee7fd327545" (func (;8;) (type 10)))
   (import "./reference_test_bg.js" "__wbg___wbindgen_throw_4c88d8bf264fd984" (func (;9;) (type 20)))
   (import "./reference_test_bg.js" "__wbg__wbg_cb_unref_09736879a3f67559" (func (;10;) (type 8)))
-  (import "./reference_test_bg.js" "__wbg_call_a410eb4b59ed5965" (func (;11;) (type 0)))
+  (import "./reference_test_bg.js" "__wbg_call_e8b2d9b6f04cf696" (func (;11;) (type 0)))
   (import "./reference_test_bg.js" "__wbg_constructor_0e8dfad2469cbbe0" (func (;12;) (type 5)))
   (import "./reference_test_bg.js" "__wbg_error_bb0b7d1c81102853" (func (;13;) (type 20)))
   (import "./reference_test_bg.js" "__wbg_forEach_fb24ab6301b250ee" (func (;14;) (type 4)))

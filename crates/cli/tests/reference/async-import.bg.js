@@ -46,8 +46,8 @@ export function __wbg_async_unit_3b3c57d3af03c991() {
     const ret = async_unit();
     return ret;
 }
-export function __wbg_call_a410eb4b59ed5965() { return handleError(function (arg0, arg1, arg2) {
-    const ret = arg0.call(arg1, arg2);
+export function __wbg_call_e8b2d9b6f04cf696() { return handleError(function (arg0, arg1, arg2) {
+    const ret = Function.prototype.call.call(arg0, arg1, arg2);
     return ret;
 }, arguments); }
 export function __wbg_new_typed_e09da9dae6ee5935(arg0, arg1) {
