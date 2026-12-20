@@ -920,6 +920,16 @@ async fn js_future_from_thenable() {
     let native: JsValue = Promise::resolve(&JsValue::from(99)).into();
     assert_eq!(JsFuture::from_thenable(&native).await.unwrap(), 99);
     assert_eq!(JsFuture::from_thenable(&JsValue::from(7)).await.unwrap(), 7);
+
+    // Typed variant returns the concrete resolution type directly.
+    let typed_then: Function = Function::new_with_args("resolve", "resolve(123)");
+    let typed_thenable = Object::new();
+    Reflect::set(&typed_thenable, &JsString::from("then"), &typed_then).unwrap();
+    let typed_val: JsValue = typed_thenable.into();
+    let num: Number = JsFuture::<Number, JsValue>::from_thenable_typed(&typed_val)
+        .await
+        .unwrap();
+    assert_eq!(num.value_of(), 123.0);
 }
 
 #[wasm_bindgen_test]

@@ -5,6 +5,18 @@
 
 ### Added
 
+* Added `js_sys::futures::JsFuture::from_thenable` and
+  `JsFuture::from_thenable_typed` (re-exported via `wasm_bindgen_futures::JsFuture`)
+  to assimilate custom JavaScript thenables that are not `instanceof Promise`
+  via `Promise.resolve()`.
+  [#5539](https://github.com/wasm-bindgen/wasm-bindgen/pull/5539)
+
+* Added `js_sys::futures::future_to_promise_assert_unwind_safe` (re-exported by
+  `wasm-bindgen-futures`) and `wasm_bindgen::closure::Closure::once_into_js_assert_unwind_safe`
+  for `panic = "unwind"` builds when futures or one-shot closures capture
+  `!UnwindSafe` state while still catching panics at the JS boundary.
+  [#5539](https://github.com/wasm-bindgen/wasm-bindgen/pull/5539)
+
 * Added `--source-map`, which writes a source map of the Wasm file built from
   its DWARF, with the scopes of inlined calls, and `--source-map-url` to set
   the URL recorded in its `sourceMappingURL` custom section.
@@ -83,6 +95,15 @@
   [#5444](https://github.com/wasm-bindgen/wasm-bindgen/pull/5444)
 
 ### Changed
+
+* `js_sys::Function::apply`, `Function::call0`–`call9`, and `Function::call`
+  now invoke `Function.prototype.apply.call` / `Function.prototype.call.call`
+  rather than doing `.apply` / `.call` property lookups on the receiver, so
+  callable `Proxy` objects with wildcard `get` traps (such as RPC stub method
+  proxies) and functions with custom `.call`/`.apply` properties still invoke
+  `[[Call]]`. This changes the generated glue and import hashes for those calls
+  and moves `Ret`/`ArgN`/`F` bounds onto the inherent `impl` blocks.
+  [#5539](https://github.com/wasm-bindgen/wasm-bindgen/pull/5539)
 
 * CLI MSRV bumped from 1.86 to 1.88, which `walrus` 0.29 requires.
   [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
