@@ -702,7 +702,12 @@ impl FromWasmAbi for JsValue {
 
     #[inline]
     unsafe fn drop_abi(js: u32) {
-        drop(JsValue::_new(js));
+        // Exceptional paths can receive a zero-filled ABI value rather than an
+        // owned heap slot. Lower slots are borrowed stack slots or shared fixed
+        // slots and must not be released.
+        if js >= crate::externref_statics_end() {
+            drop(JsValue::_new(js));
+        }
     }
 }
 
