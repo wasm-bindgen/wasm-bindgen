@@ -24,14 +24,15 @@ use std::boxed::Box;
 use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::io;
-use std::os::fd::{AsRawFd, RawFd};
+use std::os::fd::RawFd;
 use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::Instant;
 use std::vec::Vec;
 
-use ::tokio::runtime::{Builder, Id, LocalEventLoop};
+use ::tokio::runtime::event_loop::LocalEventLoop;
+use ::tokio::runtime::{Builder, Id};
 use ::tokio::task::JoinHandle;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
@@ -222,7 +223,7 @@ impl Host {
                 move || hold.work_available()
             })
             .build_local_event_loop(Default::default())?;
-        let epfd = rt.event_fd().map(|fd| fd.as_raw_fd());
+        let epfd = rt.event_fd();
         let host = Rc::new_cyclic(|this| Host {
             this: this.clone(),
             id: rt.handle().id(),

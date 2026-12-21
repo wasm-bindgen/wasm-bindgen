@@ -3716,7 +3716,7 @@ fn path_with_workspace_cli() -> std::ffi::OsString {
 ///
 /// The `experimental_tokio` export is the runtime coverage for the tokio
 /// attribute: the harness in `tests/wasm32-emscripten` only checks the
-/// generated library. The tokio `[patch]`es mirror the workspace ones.
+/// generated library.
 #[test]
 fn emscripten_end_to_end() {
     if !require_emcc("emscripten_end_to_end") {
@@ -3740,9 +3740,6 @@ fn emscripten_end_to_end() {
                 wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
                 js-sys = {{ path = "{root}/crates/js-sys" }}
                 tokio = {{ version = "1", default-features = false, features = ["rt", "time"] }}
-
-                [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }}
 
                 [workspace]
                 "#,
@@ -4412,9 +4409,6 @@ fn run_emscripten_tokio_exit_runtime(name: &str, main_rs: &str, run_mjs: &str) {
                 js-sys = {{ path = "{root}/crates/js-sys" }}
                 tokio = {{ version = "1", default-features = false, features = ["rt", "time"] }}
 
-                [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }}
-
                 [workspace]
                 "#,
                 root = REPO_ROOT.display(),
@@ -4439,10 +4433,7 @@ fn run_emscripten_tokio_exit_runtime(name: &str, main_rs: &str, run_mjs: &str) {
             ]
             "#,
         )
-        .file(
-            "src/main.rs",
-            main_rs,
-        );
+        .file("src/main.rs", main_rs);
 
     project.cargo_cmd.env("PATH", path_with_workspace_cli());
 
@@ -4506,9 +4497,6 @@ fn emscripten_end_to_end_tokio_net() {
                 wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
                 js-sys = {{ path = "{root}/crates/js-sys" }}
                 tokio = {{ version = "1", default-features = false, features = ["rt", "time", "net", "io-util"] }}
-
-                [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }}
 
                 [workspace]
                 "#,
@@ -4727,13 +4715,6 @@ fn emscripten_unwind_end_to_end(name: &str, dialect: EhDialect) {
                 wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
                 js-sys = {{ path = "{root}/crates/js-sys" }}
                 tokio = {{ version = "1", default-features = false, features = ["rt"] }}
-
-                # The workspace's `.cargo/config.toml` sets
-                # `--cfg=wasm_bindgen_unstable_tokio` for this target, which
-                # makes wasm-bindgen-futures depend on the emscripten tokio
-                # patchset; mirror the workspace `[patch]`es so it resolves.
-                [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }}
 
                 [workspace]
                 "#,
@@ -5260,11 +5241,6 @@ fn emscripten_jspi_end_to_end(name: &str, reentrant: bool) {
                 wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
                 js-sys = {{ path = "{root}/crates/js-sys" }}
 
-                # The workspace `.cargo/config.toml` applies here too and
-                # enables the tokio cfg, so its patches are needed as well.
-                [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }}
-
                 [workspace]
                 "#,
                 root = REPO_ROOT.display(),
@@ -5478,9 +5454,6 @@ fn emscripten_jspi_tokio_project(name: &str) -> Option<(PathBuf, &'static [&'sta
                 wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
                 js-sys = {{ path = "{root}/crates/js-sys" }}
                 tokio = {{ version = "1", default-features = false, features = ["rt", "time"] }}
-
-                [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }}
 
                 [workspace]
                 "#,

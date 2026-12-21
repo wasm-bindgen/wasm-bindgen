@@ -127,7 +127,8 @@
 
 * **Breaking (experimental):** the experimental
   `#[wasm_bindgen(experimental_tokio)]` support moves to Tokio's host-driven
-  `LocalEventLoop` (tokio#8479), which leaves the host to the embedder: the
+  `LocalEventLoop`, released in Tokio 1.55, so the Tokio patchset is no
+  longer needed. It leaves the host to the embedder: the
   glue now registers the loop with Emscripten's host loop itself, and lives
   in `js_sys::futures::tokio`, re-exported as `wasm_bindgen_futures::tokio`.
   `EventLoop::from_local(rt)` becomes `EventLoop::from_builder(&mut builder)`,

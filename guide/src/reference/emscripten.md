@@ -296,16 +296,8 @@ The support is unstable and gated behind `--cfg wasm_bindgen_unstable_tokio`.
 The cfg makes `js-sys` depend on Tokio and expose the runtime glue; without it nothing Tokio-related is compiled or linked, and the
 attribute is a compile error (as it is on any other target).
 
-Until the Tokio side lands upstream ([tokio#8479], and [tokio#8920] for
-asynchronous name lookup), Tokio comes from a patchset, together with its own
-`--cfg tokio_unstable`:
-
-```toml
-# Cargo.toml
-[patch.crates-io]
-tokio = { git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }
-tokio-macros = { git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }
-```
+It needs Tokio 1.55 or later, whose host-driven event loops ([tokio#8479])
+are behind its own `--cfg tokio_unstable`:
 
 ```toml
 # .cargo/config.toml
@@ -332,18 +324,7 @@ This needs Emscripten 6.0.12 or later, for its epoll readiness listeners
 ([emscripten#27547]), and Tokio's `net` feature needs the link flag
 `-sNODERAWSOCKETS` under Node. A multiplexed host additionally needs the
 listener callbacks delivered as a microtask of the task that made the reactor
-ready, which Emscripten 7.0.1 does. Tokio resolves names through
-`emscripten_dns_lookup_promise` ([emscripten#27881]), which is not in a
-release yet. The `7.0.5-cf.emscripten` tag of [guybedford/emscripten][emscripten-cf]
-is Emscripten 7.0.5 plus that change; with `emcc` 7.0.5 (emsdk, Homebrew, ...)
-already on `PATH`, use its checkout as the frontend over that toolchain:
-
-```sh
-git clone --depth 1 --branch 7.0.5-cf.emscripten https://github.com/guybedford/emscripten
-(cd emscripten && ./bootstrap.py)
-printf "LLVM_ROOT = '%s'\nBINARYEN_ROOT = '%s'\n" "$(em-config LLVM_ROOT)" "$(em-config BINARYEN_ROOT)" > emscripten/.emscripten
-export PATH=$PWD/emscripten:$PATH
-```
+ready, which Emscripten 7.0.1 does.
 
 On an Emscripten older than 6.0.12, timers, `tokio::spawn` and the sync
 primitives still work when linked with
@@ -352,10 +333,7 @@ is not enabled anywhere in the build: with it the event loop has a reactor to
 register, and building it aborts.
 
 [tokio#8479]: https://github.com/tokio-rs/tokio/pull/8479
-[tokio#8920]: https://github.com/tokio-rs/tokio/pull/8920
 [emscripten#27547]: https://github.com/emscripten-core/emscripten/pull/27547
-[emscripten#27881]: https://github.com/emscripten-core/emscripten/pull/27881
-[emscripten-cf]: https://github.com/guybedford/emscripten/tree/7.0.5-cf.emscripten
 [guybedford/emscripten]: https://github.com/guybedford/emscripten/tree/6.0.10-cf.emscripten
 
 ## JSPI
@@ -481,15 +459,7 @@ JSPI ones above: the JSPI toolchain setup, and Node 25 or newer (Node 24 with
 `--experimental-wasm-jspi`) to run. That toolchain is Emscripten 6.0.10, so
 it predates the readiness listeners: link with
 `-Clink-arg=-sERROR_ON_UNDEFINED_SYMBOLS=0`, and leave Tokio's `net` feature
-off, as an `experimental_tokio` export without `jspi` aborts with it.
-Crates:
-
-```toml
-# Cargo.toml
-[patch.crates-io]
-tokio = { git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }
-tokio-macros = { git = "https://github.com/guybedford/tokio", tag = "1.54.2-cf.emscripten" }
-```
+off, as an `experimental_tokio` export without `jspi` aborts with it:
 
 ```toml
 # .cargo/config.toml
