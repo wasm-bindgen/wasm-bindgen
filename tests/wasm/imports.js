@@ -54,6 +54,7 @@ exports.exceptions_throw = function() {
 exports.exceptions_throw2 = function() {
   throw new Error('error2');
 };
+exports.return_null = () => null;
 exports.test_exception_propagates = function() {
   assert.throws(wasm.exceptions_propagate, /error!/);
 };

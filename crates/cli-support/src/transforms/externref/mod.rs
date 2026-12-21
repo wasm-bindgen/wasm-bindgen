@@ -27,6 +27,9 @@ use walrus::{ExportId, ImportId, InstrLocId, TypeId};
 // must be kept in sync with src/lib.rs and EXTERNREF_HEAP_START
 const DEFAULT_MIN: u64 = 1024;
 
+/// The fixed table slot holding `null`.
+const NULL_SLOT: i32 = INITIAL_HEAP_OFFSET as i32 + 1;
+
 /// State of the externref pass, used to collect information while bindings are
 /// generated and used eventually to actually execute the entire pass.
 pub struct Context {
@@ -545,12 +548,27 @@ impl Transform<'_> {
                 // Imports are the opposite, we have any externref on the stack
                 // and convert it to an i32 by allocating space for it and
                 // storing it there.
-                body.local_set(scratch_externref)
-                    .call(self.heap_alloc()?)
-                    .local_tee(scratch_i32)
-                    .local_get(scratch_externref)
-                    .table_set(self.table)
-                    .local_get(scratch_i32);
+                //
+                // A null reference takes the fixed `null` slot instead, which
+                // is never freed. That is also what a `catch` import hands
+                // back after a caught exception, where Rust discards the
+                // return value without ever taking ownership of a slot.
+                let heap_alloc = self.heap_alloc()?;
+                let table = self.table;
+                body.local_tee(scratch_externref).ref_is_null().if_else(
+                    ValType::I32,
+                    |null| {
+                        null.i32_const(NULL_SLOT);
+                    },
+                    |value| {
+                        value
+                            .call(heap_alloc)
+                            .local_tee(scratch_i32)
+                            .local_get(scratch_externref)
+                            .table_set(table)
+                            .local_get(scratch_i32);
+                    },
+                );
             }
         }
 

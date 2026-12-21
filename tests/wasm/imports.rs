@@ -30,6 +30,13 @@ extern "C" {
     fn exceptions_throw_imported_type() -> Result<StaticMethodCheck, JsValue>;
     #[wasm_bindgen(catch, js_name = exceptions_throw2)]
     fn exceptions_throw_promise() -> js_sys::Promise;
+    #[wasm_bindgen(catch, js_name = exceptions_throw2)]
+    async fn exceptions_throw_async() -> Result<(), JsValue>;
+    #[wasm_bindgen(catch, js_name = exceptions_throw2)]
+    fn exceptions_throw_delegating_abi() -> Result<DelegatingAbi, JsValue>;
+    fn return_null() -> JsValue;
+    #[wasm_bindgen(catch, js_name = return_null)]
+    fn return_null_catch() -> Result<JsValue, JsValue>;
     fn test_exception_propagates();
 
     fn assert_valid_error(val: JsValue);
@@ -207,7 +214,23 @@ fn exn_caught_i64() {
     assert_valid_error(exceptions_throw_u64().unwrap_err());
 }
 
-#[cfg(target_feature = "reference-types")]
+/// A type whose ABI is a `JsValue` handle without being an imported type.
+struct DelegatingAbi(#[allow(dead_code)] JsValue);
+
+impl wasm_bindgen::describe::WasmDescribe for DelegatingAbi {
+    fn describe() {
+        JsValue::describe()
+    }
+}
+
+impl wasm_bindgen::convert::FromWasmAbi for DelegatingAbi {
+    type Abi = <JsValue as wasm_bindgen::convert::FromWasmAbi>::Abi;
+
+    unsafe fn from_abi(js: Self::Abi) -> Self {
+        DelegatingAbi(JsValue::from_abi(js))
+    }
+}
+
 #[wasm_bindgen_test]
 async fn exn_caught_jsvalue_does_not_leak_externref() {
     let initial = wasm_bindgen::externref_heap_live_count();
@@ -225,8 +248,22 @@ async fn exn_caught_jsvalue_does_not_leak_externref() {
         let promise = JsFuture::from(exceptions_throw_promise()).await;
         assert!(promise.is_err());
         drop(promise);
+
+        let async_unit = exceptions_throw_async().await;
+        assert!(async_unit.is_err());
+        drop(async_unit);
+
+        let delegating_abi = exceptions_throw_delegating_abi();
+        assert!(delegating_abi.is_err());
+        drop(delegating_abi);
     }
     assert_eq!(wasm_bindgen::externref_heap_live_count(), initial);
+}
+
+#[wasm_bindgen_test]
+fn null_return() {
+    assert!(return_null().is_null());
+    assert!(return_null_catch().unwrap().is_null());
 }
 
 #[wasm_bindgen_test]
