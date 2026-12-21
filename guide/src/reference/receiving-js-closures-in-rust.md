@@ -1,8 +1,8 @@
 # Receiving JavaScript Closures in Exported Rust Functions
 
-You can use the `js-sys` crate to access JavaScript's `Function` type, and
-invoke that function via `Function.prototype.apply` and
-`Function.prototype.call`.
+When JavaScript passes a callback to an exported Rust function, accept it as a
+`js_sys::Function`. A bare Rust function pointer such as `fn(u32)` is not a
+JavaScript function object and cannot receive that callback.
 
 For example, we can wrap a `Vec<u32>` in a new type, export it to JavaScript,
 and invoke a JavaScript closure on each member of the `Vec`:
@@ -27,5 +27,6 @@ impl VecU32 {
 }
 ```
 
-Since Rust has no function overloading, the `call#` method also requires a
-number representing the amount of arguments passed to the JavaScript closure.
+In `f.call1(&this, &x)`, `this` is the JavaScript receiver and `x` is the one
+argument passed to the callback. The `1` in the method name counts the callback
+arguments, not the receiver.
