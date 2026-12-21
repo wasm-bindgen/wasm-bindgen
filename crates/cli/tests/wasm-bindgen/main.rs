@@ -3739,7 +3739,7 @@ fn emscripten_end_to_end() {
                 wasm-bindgen = {{ path = "{root}" }}
                 wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
                 js-sys = {{ path = "{root}/crates/js-sys" }}
-                tokio = {{ version = "1", default-features = false, features = ["rt", "time"] }}
+                tokio = {{ version = "1.55", default-features = false, features = ["rt", "time"] }}
 
                 [workspace]
                 "#,
@@ -4407,7 +4407,7 @@ fn run_emscripten_tokio_exit_runtime(name: &str, main_rs: &str, run_mjs: &str) {
                 wasm-bindgen = {{ path = "{root}" }}
                 wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
                 js-sys = {{ path = "{root}/crates/js-sys" }}
-                tokio = {{ version = "1", default-features = false, features = ["rt", "time"] }}
+                tokio = {{ version = "1.55", default-features = false, features = ["rt", "time"] }}
 
                 [workspace]
                 "#,
@@ -4496,7 +4496,7 @@ fn emscripten_end_to_end_tokio_net() {
                 wasm-bindgen = {{ path = "{root}" }}
                 wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
                 js-sys = {{ path = "{root}/crates/js-sys" }}
-                tokio = {{ version = "1", default-features = false, features = ["rt", "time", "net", "io-util"] }}
+                tokio = {{ version = "1.55", default-features = false, features = ["rt", "time", "net", "io-util"] }}
 
                 [workspace]
                 "#,
@@ -4714,7 +4714,7 @@ fn emscripten_unwind_end_to_end(name: &str, dialect: EhDialect) {
                 wasm-bindgen = {{ path = "{root}" }}
                 wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
                 js-sys = {{ path = "{root}/crates/js-sys" }}
-                tokio = {{ version = "1", default-features = false, features = ["rt"] }}
+                tokio = {{ version = "1.55", default-features = false, features = ["rt"] }}
 
                 [workspace]
                 "#,
@@ -5453,7 +5453,7 @@ fn emscripten_jspi_tokio_project(name: &str) -> Option<(PathBuf, &'static [&'sta
                 wasm-bindgen = {{ path = "{root}" }}
                 wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
                 js-sys = {{ path = "{root}/crates/js-sys" }}
-                tokio = {{ version = "1", default-features = false, features = ["rt", "time"] }}
+                tokio = {{ version = "1.55", default-features = false, features = ["rt", "time"] }}
 
                 [workspace]
                 "#,

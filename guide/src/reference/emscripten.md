@@ -297,7 +297,14 @@ The cfg makes `js-sys` depend on Tokio and expose the runtime glue; without it n
 attribute is a compile error (as it is on any other target).
 
 It needs Tokio 1.55 or later, whose host-driven event loops ([tokio#8479])
-are behind its own `--cfg tokio_unstable`:
+are behind its own `--cfg tokio_unstable`. `js-sys` sets no minimum on Tokio,
+so require it in your own manifest:
+
+```toml
+# Cargo.toml
+[dependencies]
+tokio = { version = "1.55", default-features = false, features = ["rt", "time"] }
+```
 
 ```toml
 # .cargo/config.toml
