@@ -13,15 +13,16 @@ cargo install -f wasm-bindgen-cli
 ## Usage
 
 ```
-wasm-bindgen [options] ./target/wasm32-unknown-unknown/release/crate.wasm
+wasm-bindgen --out-dir pkg ./target/wasm32-unknown-unknown/release/crate.wasm
 ```
 
 ## Options
 
 ### `--out-dir DIR`
 
-The target directory to emit the JavaScript bindings, TypeScript definitions,
-processed `.wasm` binary, etc...
+This required option specifies where to write the generated files. For example,
+the command above writes the JavaScript bindings, TypeScript declarations, and
+processed WebAssembly binary to the `pkg` directory.
 
 ### `--target`
 
