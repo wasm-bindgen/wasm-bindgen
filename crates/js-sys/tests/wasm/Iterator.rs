@@ -25,6 +25,35 @@ extern "C" {
     fn get_throwing_iterator() -> Iterator<JsString>;
 }
 
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(extends = Iterator)]
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    type Entries;
+
+    #[wasm_bindgen(extends = AsyncIterator)]
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    type AsyncEntries;
+}
+
+#[wasm_bindgen_test]
+fn iterators_compare_by_identity() {
+    let naturals = get_naturals();
+    assert_eq!(naturals, naturals.clone());
+    assert_ne!(naturals, get_naturals());
+
+    let entries: Entries = get_naturals().unchecked_into();
+    assert_eq!(entries, entries.clone());
+    assert_ne!(entries, get_naturals().unchecked_into::<Entries>());
+
+    let pages: AsyncIterator = Object::new().unchecked_into();
+    assert_eq!(pages, pages.clone());
+    assert_ne!(pages, Object::new().unchecked_into::<AsyncIterator>());
+
+    let pages: AsyncEntries = pages.unchecked_into();
+    assert_eq!(pages, pages.clone());
+}
+
 #[wasm_bindgen_test]
 fn try_iter_handles_iteration_protocol() {
     assert_eq!(
