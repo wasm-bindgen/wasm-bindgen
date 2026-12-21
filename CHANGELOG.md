@@ -137,37 +137,29 @@
   the value as its `cause`. `unchecked_into` remains the unchecked cast.
   [#5446](https://github.com/wasm-bindgen/wasm-bindgen/pull/5446)
 
-* The experimental `#[wasm_bindgen(experimental_tokio)]` support targets the
-  hosted event loop of the current Tokio patchset (`1.54.1-cf.emscripten`),
-  which ticks itself from host callbacks and needs Emscripten 6.0.12 or
-  later. The mio patch is no longer needed. A `jspi, experimental_tokio`
-  export no longer admits a second invocation while one is parked, and
-  `--cfg tokio_unstable_jspi_hooks` is gone.
-  [#5466](https://github.com/wasm-bindgen/wasm-bindgen/pull/5466)
-
 * **Breaking (experimental):** the experimental
   `#[wasm_bindgen(experimental_tokio)]` support moves to Tokio's host-driven
-  `LocalEventLoop`, released in Tokio 1.55, so the Tokio patchset is no
-  longer needed. It leaves the host to the embedder: the
-  glue now registers the loop with Emscripten's host loop itself, and lives
-  in `js_sys::futures::tokio`, re-exported as `wasm_bindgen_futures::tokio`.
-  `EventLoop::from_local(rt)` becomes `EventLoop::from_builder(&mut builder)`,
-  which takes the builder's `on_work_available`, and the `Runtime` re-export
-  is gone. A JavaScript exception thrown through a tick aborts with either
-  panic strategy, a loop may be dropped inside another loop's tick, and
-  `--cfg wasm_bindgen_unstable_tokio` is a compile error with threads.
-  [#5485](https://github.com/wasm-bindgen/wasm-bindgen/pull/5485)
-
-* **Breaking (experimental):** `wasm_bindgen_futures::tokio` is reduced to one
-  type, `EventLoop`, a hosted event loop held by every root and task on it.
-  `schedule` becomes `EventLoop::current().schedule`, `schedule_isolated`
-  becomes `EventLoop::new().schedule`, `try_set_ambient` becomes
-  `EventLoop::from_local(rt).set_ambient()`, and `with_ambient` is removed
-  (`EventLoop::ambient()` returns the ambient loop). `EventLoop::spawn` keeps
+  `LocalEventLoop`, released in Tokio 1.55 behind `--cfg tokio_unstable`. It
+  needs Emscripten 6.0.12 or later, and the Tokio and mio patches and
+  `--cfg tokio_unstable_jspi_hooks` are gone. The glue registers the loop
+  with Emscripten's host loop itself, and lives in `js_sys::futures::tokio`,
+  re-exported as `wasm_bindgen_futures::tokio`, as one type: `EventLoop`, a
+  hosted event loop held by every root and task on it. `schedule` becomes
+  `EventLoop::current().schedule`, `schedule_isolated` becomes
+  `EventLoop::new().schedule`, `try_set_ambient(rt)` becomes
+  `EventLoop::from_builder(&mut builder)?.set_ambient()`, `with_ambient` is
+  removed (`EventLoop::ambient()` returns the ambient loop), and the
+  `LocalEventLoop` and `Runtime` re-exports are gone. `EventLoop::spawn` keeps
   an isolated loop alive past its root, for work such as a `ctx.waitUntil`,
   and `EventLoop::enter` roots the `experimental_tokio` exports it calls on a
-  host-owned loop, such as one per Durable Object instance.
-  [#5467](https://github.com/wasm-bindgen/wasm-bindgen/pull/5467)
+  host-owned loop, such as one per Durable Object instance. A `jspi,
+  experimental_tokio` export no longer admits a second invocation while one
+  is parked, a JavaScript exception thrown through a tick aborts with either
+  panic strategy, a loop may be dropped inside another loop's tick, and
+  `--cfg wasm_bindgen_unstable_tokio` is a compile error with threads.
+  [#5466](https://github.com/wasm-bindgen/wasm-bindgen/pull/5466),
+  [#5467](https://github.com/wasm-bindgen/wasm-bindgen/pull/5467),
+  [#5485](https://github.com/wasm-bindgen/wasm-bindgen/pull/5485)
 
 * Awaiting a `js_sys::Promise<T, E>` converts the rejection reason through
   `E: From<JsValue>` rather than `E: FromWasmAbi`, as a `catch` import's
