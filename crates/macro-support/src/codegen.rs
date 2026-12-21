@@ -5582,6 +5582,8 @@ impl ToTokens for ast::Enum {
                 }
 
                 #[inline]
+                // Discriminants and the hole are integers, exact as `f64`
+                #[allow(clippy::float_cmp)]
                 unsafe fn try_from_abi(js: f64) -> #wasm_bindgen::__rt::core::result::Result<Self, &'static str> {
                     #wasm_bindgen::__rt::core::result::Result::Ok(
                         #(#abi_clauses else)* {
@@ -5594,6 +5596,7 @@ impl ToTokens for ast::Enum {
             #[automatically_derived]
             impl #wasm_bindgen::convert::OptionFromWasmAbi for #enum_name {
                 #[inline]
+                #[allow(clippy::float_cmp)]
                 fn is_none(val: &Self::Abi) -> bool { *val == #hole as f64 }
             }
 
