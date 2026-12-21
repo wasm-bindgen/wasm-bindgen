@@ -42,8 +42,9 @@ wasm-bindgen = { path = "../..", version = "=0.2.130", default-features = false 
 
 # Unstable: only built under `--cfg wasm_bindgen_unstable_tokio`, where it
 # needs the host-driven event loops of tokio 1.55 on Emscripten 6.0.12 or
-# later. The requirement stays open so that it resolves against
-# whichever tokio the rest of the dependency graph selects.
+# later. Cargo resolves a cfg-gated dependency for every consumer on every
+# target, so the requirement has no floor: a graph holding tokio below one
+# (a `~1.47` LTS pin) would fail to resolve without ever building this.
 [target.'cfg(all(target_os = "emscripten", wasm_bindgen_unstable_tokio))'.dependencies]
 tokio = { version = "1", features = ["rt", "time"], default-features = false }
 

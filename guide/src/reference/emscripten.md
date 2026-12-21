@@ -263,7 +263,7 @@ in the same module.
 ## Tokio
 
 > **Experimental.** This depends on Tokio's host-driven event loops, which
-> have not yet shipped in a Tokio release, and is subject to change.
+> are unstable in Tokio (`--cfg tokio_unstable`), and is subject to change.
 
 An exported `async fn` marked `#[wasm_bindgen(experimental_tokio)]` is driven
 as a root on a Tokio event-loop runtime instead of the `wasm-bindgen-futures`
