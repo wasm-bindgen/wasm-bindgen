@@ -141,6 +141,20 @@ struct Args {
     )]
     generate_reset_state: bool,
     #[arg(
+        long = "experimental-pre-init",
+        value_name = "EXPORT",
+        help = "Run the function the module exports as EXPORT at build time, in Node, and keep \
+                the state it leaves (experimental)"
+    )]
+    pre_init: Option<String>,
+    #[arg(
+        long = "experimental-pre-init-at-runtime",
+        requires = "pre_init",
+        help = "Run the --experimental-pre-init function in the start function instead of at \
+                build time"
+    )]
+    pre_init_at_runtime: bool,
+    #[arg(
         long = "force-enable-abort-handler",
         help = "Enable abort handler even if building with panic=abort. Does nothing when panic=unwind."
     )]
@@ -234,6 +248,14 @@ fn rmain(args: &Args) -> Result<Output, Error> {
         .reset_state_function(args.generate_reset_state)
         .force_enable_abort_handler(args.force_enable_abort_handler);
 
+    if let Some(ref export) = args.pre_init {
+        let mode = if args.pre_init_at_runtime {
+            wasm_bindgen_cli_support::PreInitMode::Runtime
+        } else {
+            wasm_bindgen_cli_support::PreInitMode::Snapshot
+        };
+        b.pre_init(export, mode);
+    }
     if let Some(ref url) = args.debug_info_url {
         b.debug_info_url(url);
     }

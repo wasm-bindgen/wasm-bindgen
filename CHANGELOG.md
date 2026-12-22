@@ -5,6 +5,17 @@
 
 ### Added
 
+* Added experimental build-time pre-initialization. Each export listed with
+  `--experimental-pre-init <export>`, or in a `__wasm_bindgen_pre_init` custom
+  section that a crate writes, runs once at build time, and the memory and
+  mutable globals it leaves are written back into the module, so its work is
+  already done when the module loads. The functions run first in the start
+  function (on Emscripten, from a `__wbindgen_pre_init` export the glue calls
+  before it), with JS imports trapping, so they behave the same without the
+  snapshot. After the snapshot the call is removed, so code only they used
+  can be dropped.
+  [#5552](https://github.com/wasm-bindgen/wasm-bindgen/pull/5552)
+
 ### Changed
 
 ### Fixed

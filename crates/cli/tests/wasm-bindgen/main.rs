@@ -7455,3 +7455,163 @@ fn schema_mismatch_error_names_input_file() {
         "error should name the running binary, got: {err}"
     );
 }
+
+const PRE_INIT_LIB: &str = r#"
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+    use wasm_bindgen::prelude::*;
+
+    static RUNS: AtomicU32 = AtomicU32::new(0);
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    static SAW_START: AtomicBool = AtomicBool::new(false);
+    static TABLE: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_namespace = console)]
+        fn log(data: &str);
+    }
+
+    #[no_mangle]
+    pub extern "C" fn init() {
+        RUNS.fetch_add(1, Ordering::SeqCst);
+        SAW_START.store(STARTED.load(Ordering::SeqCst), Ordering::SeqCst);
+        TABLE.get_or_init(|| (0..100).map(|i| i * i).collect());
+        if cfg!(feature = "call_js") {
+            log("from init");
+        }
+    }
+
+    #[wasm_bindgen(start)]
+    fn start() {
+        STARTED.store(true, Ordering::SeqCst);
+    }
+
+    #[wasm_bindgen]
+    pub fn report() -> String {
+        format!(
+            "{} {} {}",
+            RUNS.load(Ordering::SeqCst),
+            SAW_START.load(Ordering::SeqCst),
+            TABLE.get().map(|t| t[12]).unwrap_or(0)
+        )
+    }
+"#;
+
+fn pre_init_project(name: &str, call_js: bool) -> Project {
+    let mut project = Project::new(name);
+    project.file("src/lib.rs", PRE_INIT_LIB).file(
+        "Cargo.toml",
+        &format!(
+            "
+                [package]
+                name = \"{name}\"
+                authors = []
+                version = \"1.0.0\"
+                edition = '2021'
+
+                [dependencies]
+                wasm-bindgen = {{ path = '{}' }}
+
+                [features]
+                default = [{}]
+                call_js = []
+
+                [lib]
+                crate-type = ['cdylib']
+
+                [workspace]
+            ",
+            REPO_ROOT.display(),
+            if call_js { "\"call_js\"" } else { "" },
+        ),
+    );
+    project
+}
+
+fn run_report(out_dir: &Path, name: &str) -> std::process::Output {
+    Command::new("node")
+        .arg("-e")
+        .arg(format!("console.log(require('./{name}.js').report())"))
+        .current_dir(out_dir)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn pre_init_snapshot_and_runtime_agree() {
+    let name = "pre_init_snapshot_and_runtime_agree";
+    let mut project = pre_init_project(name, false);
+    for args in [
+        "--target nodejs --experimental-pre-init init",
+        "--target nodejs --experimental-pre-init init --experimental-pre-init-at-runtime",
+    ] {
+        let out_dir = project.wasm_bindgen(args).unwrap();
+        let wasm = fs::read(out_dir.join(format!("{name}_bg.wasm"))).unwrap();
+        let exports = wasmparser::Parser::new(0)
+            .parse_all(&wasm)
+            .filter_map(|p| match p.unwrap() {
+                wasmparser::Payload::ExportSection(r) => Some(
+                    r.into_iter()
+                        .map(|e| e.unwrap().name.to_string())
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            })
+            .flatten()
+            .collect::<Vec<_>>();
+        assert!(!exports.iter().any(|e| e == "init"), "{args}: {exports:?}");
+        assert!(
+            !exports.iter().any(|e| e.starts_with("__wbindgen_pre_init")),
+            "{args}: {exports:?}"
+        );
+        // It ran once, before the start function, in both modes.
+        let output = run_report(&out_dir, name);
+        assert!(output.status.success(), "{args}: {output:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "1 false 144\n",
+            "{args}"
+        );
+    }
+}
+
+#[test]
+fn pre_init_calling_js_fails_in_both_modes() {
+    let name = "pre_init_calling_js_fails_in_both_modes";
+    let mut project = pre_init_project(name, true);
+    let err = project
+        .wasm_bindgen("--target nodejs --experimental-pre-init init")
+        .unwrap_err();
+    assert!(
+        format!("{err:?}").contains("pre-init called JavaScript"),
+        "{err:?}"
+    );
+    let out_dir = project
+        .wasm_bindgen(
+            "--target nodejs --experimental-pre-init init --experimental-pre-init-at-runtime",
+        )
+        .unwrap();
+    let output = run_report(&out_dir, name);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("pre-init called an import"),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn pre_init_without_the_export_changes_nothing() {
+    let name = "pre_init_without_the_export_changes_nothing";
+    let mut project = pre_init_project(name, false);
+    let plain = project.wasm_bindgen("--target nodejs").unwrap();
+    let with_flag = project
+        .wasm_bindgen("--target nodejs --experimental-pre-init missing")
+        .unwrap();
+    for file in [format!("{name}_bg.wasm"), format!("{name}.js")] {
+        assert_eq!(
+            fs::read(plain.join(&file)).unwrap(),
+            fs::read(with_flag.join(&file)).unwrap(),
+            "{file}"
+        );
+    }
+}
