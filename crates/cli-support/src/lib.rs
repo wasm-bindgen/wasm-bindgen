@@ -18,6 +18,8 @@ pub(crate) const STRING_CONSTANTS_MODULE: &str = "wasm:js/string-constants";
 /// Must be kept in sync with `src/rt/mod.rs` of the `wasm-bindgen` crate.
 pub(crate) const INITIAL_HEAP_OFFSET: usize = 1024;
 pub(crate) const INITIAL_HEAP_VALUES: &[&str] = &["undefined", "null", "true", "false"];
+/// The fixed handle of `null`, its position in `INITIAL_HEAP_VALUES`.
+pub(crate) const NULL_HANDLE: usize = INITIAL_HEAP_OFFSET + 1;
 
 mod decode;
 mod descriptor;
@@ -46,6 +48,9 @@ pub struct Bindgen {
     keep_debug: bool,
     split_debug_info: bool,
     debug_info_url: Option<String>,
+    source_map: bool,
+    source_map_url: Option<String>,
+    source_map_variables: bool,
     remove_name_section: bool,
     remove_producers_section: bool,
     omit_default_module_path: bool,
@@ -65,6 +70,8 @@ pub struct Output {
     stem: String,
     split_debug_info: bool,
     debug_info_url: Option<String>,
+    source_map: bool,
+    source_map_url: Option<String>,
     generated: Generated,
 }
 
@@ -128,6 +135,9 @@ impl Bindgen {
             keep_debug: false,
             split_debug_info: false,
             debug_info_url: None,
+            source_map: false,
+            source_map_url: None,
+            source_map_variables: false,
             remove_name_section: false,
             remove_producers_section: false,
             emit_start: true,
@@ -311,6 +321,34 @@ impl Bindgen {
         self
     }
 
+    /// Writes a source map of the Wasm file, built from its DWARF, with the
+    /// scopes of inlined calls. The Wasm file keeps its DWARF only with
+    /// `keep_debug` or `split_debug_info`.
+    ///
+    /// Only [`Output::emit`] writes the map. A module emitted another way,
+    /// such as with `emit_wasm` on [`Output::wasm_mut`], gets no map, and no
+    /// DWARF unless `keep_debug` or `split_debug_info` is set.
+    pub fn source_map(&mut self, source_map: bool) -> &mut Bindgen {
+        self.source_map = source_map;
+        self
+    }
+
+    pub fn source_map_url(&mut self, url: &str) -> &mut Bindgen {
+        self.source_map_url = Some(url.to_string());
+        self
+    }
+
+    /// With `source_map`, also describes each function's parameters and
+    /// variables in the map's scopes, with the expressions that read their
+    /// values in a paused frame, so Chrome's developer tools can show them.
+    /// Only full DWARF (`debug = 2`) describes variables, and they make the
+    /// map larger. It applies when the input is parsed, so not to a module
+    /// given to [`Bindgen::input_module`].
+    pub fn source_map_variables(&mut self, source_map_variables: bool) -> &mut Bindgen {
+        self.source_map_variables = source_map_variables;
+        self
+    }
+
     pub fn remove_name_section(&mut self, remove: bool) -> &mut Bindgen {
         self.remove_name_section = remove;
         self
@@ -382,6 +420,12 @@ impl Bindgen {
     pub fn generate_output(&mut self) -> Result<Output, Error> {
         if self.debug_info_url.is_some() && !self.split_debug_info {
             bail!("cannot specify `debug_info_url` without `split_debug_info`");
+        }
+        if self.source_map_url.is_some() && !self.source_map {
+            bail!("cannot specify `source_map_url` without `source_map`");
+        }
+        if self.source_map_variables && !self.source_map {
+            bail!("cannot specify `source_map_variables` without `source_map`");
         }
         let mut module = match self.input {
             Input::None => bail!("must have an input by now"),
@@ -653,6 +697,8 @@ impl Bindgen {
             stem: stem.to_string(),
             split_debug_info: self.split_debug_info,
             debug_info_url: self.debug_info_url.clone(),
+            source_map: self.source_map,
+            source_map_url: self.source_map_url.clone(),
             generated,
         })
     }
@@ -667,6 +713,8 @@ impl Bindgen {
             // validation!
             .strict_validate(false)
             .generate_dwarf(self.keep_debug || self.split_debug_info)
+            .generate_source_map(self.source_map)
+            .source_map_variables(self.source_map_variables)
             .generate_name_section(!self.remove_name_section)
             .generate_producers_section(!self.remove_producers_section)
             .parse(bytes)
@@ -859,7 +907,30 @@ impl Output {
         let wasm_path = out_dir.join(&wasm_name).with_extension("wasm");
         fs::create_dir_all(out_dir)?;
 
-        let wasm_bytes = self.module.emit_wasm();
+        let wasm_bytes = if self.source_map {
+            let map_name = format!("{wasm_name}.wasm.map");
+            let url = self.source_map_url.as_deref().unwrap_or(&map_name);
+            let (wasm_bytes, map) = self.module.emit_wasm_with_source_map(url);
+            let map = map.context("the module wasn't parsed with `generate_source_map`")?;
+            // The mappings come from the line tables. `borrow` reads the
+            // section's data without gimli's `Section` trait.
+            let mut has_line_tables = false;
+            let debug_line = &self.module.debug.dwarf.debug_line;
+            debug_line.borrow(|data| has_line_tables = !data.is_empty());
+            if !has_line_tables {
+                eprintln!(
+                    "warning: the source map `{map_name}` is empty because the Wasm file \
+                     has no DWARF line tables. Set `debug` in the Cargo profile, for \
+                     example `debug = \"limited\"`."
+                );
+            }
+            let map_path = out_dir.join(&map_name);
+            fs::write(&map_path, map)
+                .with_context(|| format!("failed to write `{}`", map_path.display()))?;
+            wasm_bytes
+        } else {
+            self.module.emit_wasm()
+        };
         let wasm_bytes = if self.split_debug_info {
             let debug_name = format!("{wasm_name}.debug.wasm");
             let url = self.debug_info_url.as_deref().unwrap_or(&debug_name);

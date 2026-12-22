@@ -289,11 +289,10 @@ const F64_NULL_SENTINEL: &str = "Number.MAX_SAFE_INTEGER - 1";
 /// `None` and `Nullable::Null` over the small-integer ABI.
 const U32_OPTION_SENTINEL: &str = "0xFFFFFF";
 const U32_NULL_SENTINEL: &str = "0xFFFFFE";
-/// The handle of `null`. A slice with a null pointer carries a JS handle in
-/// its length, as an interned string does, and `0` is `undefined`, so
-/// `Nullable::Null` is this length and the cached-string reader needs no
-/// change.
-const NULL_HANDLE: usize = super::INITIAL_HEAP_OFFSET + 1;
+// A slice with a null pointer carries a JS handle in its length, as an
+// interned string does, and `0` is `undefined`, so `Nullable::Null` is this
+// length and the cached-string reader needs no change.
+use crate::NULL_HANDLE;
 
 /// Identifiers a function body references without going through `Context`:
 /// JS globals and fixed module-scope names of the glue. Arguments never take

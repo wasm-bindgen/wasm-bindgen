@@ -759,7 +759,7 @@ impl<'src> FirstPassRecord<'src> {
             if wbg_generic || unstable_flag {
                 first_pass.options.next_unstable.set(true);
             }
-            let ret_ty = signature.orig.ret.to_wbg_type(first_pass);
+            let ret_ty = crate::wbg_type::return_to_wbg_type(&signature.orig.ret, first_pass);
             first_pass.options.next_unstable.set(saved);
             let catch = force_throws
                 || throws(signature.orig.attrs)
@@ -1324,6 +1324,14 @@ pub fn get_cfg_features(options: &Options, features: &BTreeSet<String>) -> Optio
     }
 }
 
+/// The type of what returns nothing
+pub fn undefined() -> weedle::types::Type<'static> {
+    weedle::types::Type::Single(SingleType::NonAny(NonAnyType::Undefined(MayBeNull {
+        type_: weedle::term::Undefined,
+        q_mark: None,
+    })))
+}
+
 pub fn nullable(mut ty: weedle::types::Type) -> weedle::types::Type {
     use weedle::types::Type;
 
@@ -1338,10 +1346,13 @@ pub fn nullable(mut ty: weedle::types::Type) -> weedle::types::Type {
         Type::Single(SingleType::NonAny(NonAnyType::Boolean(mb))) => make_nullable(mb),
         Type::Single(SingleType::NonAny(NonAnyType::Byte(mb))) => make_nullable(mb),
         Type::Single(SingleType::NonAny(NonAnyType::Octet(mb))) => make_nullable(mb),
+        Type::Single(SingleType::NonAny(NonAnyType::Bigint(mb))) => make_nullable(mb),
+        Type::Single(SingleType::NonAny(NonAnyType::Undefined(mb))) => make_nullable(mb),
         Type::Single(SingleType::NonAny(NonAnyType::ByteString(mb))) => make_nullable(mb),
         Type::Single(SingleType::NonAny(NonAnyType::DOMString(mb))) => make_nullable(mb),
         Type::Single(SingleType::NonAny(NonAnyType::USVString(mb))) => make_nullable(mb),
         Type::Single(SingleType::NonAny(NonAnyType::Sequence(mb))) => make_nullable(mb),
+        Type::Single(SingleType::NonAny(NonAnyType::AsyncSequence(mb))) => make_nullable(mb),
         Type::Single(SingleType::NonAny(NonAnyType::Object(mb))) => make_nullable(mb),
         Type::Single(SingleType::NonAny(NonAnyType::Symbol(mb))) => make_nullable(mb),
         Type::Single(SingleType::NonAny(NonAnyType::Error(mb))) => make_nullable(mb),

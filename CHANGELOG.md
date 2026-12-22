@@ -11,6 +11,23 @@
   in TypeScript. An enum of integers alone is still a C-style enum.
   [#5514](https://github.com/wasm-bindgen/wasm-bindgen/pull/5514)
 
+* Added `wasm_bindgen::ExportedClass`, which every exported struct
+  implements: its `js_class()` returns the JS class the struct is exported
+  as, so Rust can pass the class to JS or change it, such as its prototype
+  chain.
+  [#5536](https://github.com/wasm-bindgen/wasm-bindgen/pull/5536)
+
+* Added `--source-map`, which writes a source map of the Wasm file built from
+  its DWARF, with the scopes of inlined calls, and `--source-map-url` to set
+  the URL recorded in its `sourceMappingURL` custom section.
+  [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
+
+* Added `--source-map-variables`, which with `--source-map` also lists each
+  function's parameters and variables in the source map's scopes, with how to
+  read their values in a paused frame, so Chrome's developer tools can show
+  them. Only full DWARF (`debug = 2`) describes variables.
+  [#5530](https://github.com/wasm-bindgen/wasm-bindgen/pull/5530)
+
 * `wasm_bindgen::handler::set_on_abort` now fires on Emscripten: the generated
   glue hooks `Module.onAbort` at startup (wrapping an embedder-provided one,
   which still runs afterwards) and calls the registered handler from it on
@@ -77,7 +94,20 @@
   `BufferSourceLike`.
   [#5444](https://github.com/wasm-bindgen/wasm-bindgen/pull/5444)
 
+* `js_sys::Iterator` and `js_sys::AsyncIterator` implement `PartialEq` and
+  `Eq`, comparing by identity as `Generator` and the other js-sys types do,
+  so an imported type that `extends` one can derive them.
+  [#5538](https://github.com/wasm-bindgen/wasm-bindgen/pull/5538)
+
+* `#[wasm_bindgen(readonly)]` can now be placed on an exported struct to mark
+  all of its `pub` fields read-only, instead of repeating the attribute on
+  each field.
+  [#4754](https://github.com/wasm-bindgen/wasm-bindgen/issues/4754)
+
 ### Changed
+
+* CLI MSRV bumped from 1.86 to 1.88, which `walrus` 0.29 requires.
+  [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
 
 * Stabilized the `js_sys::Temporal` bindings and `Date::to_temporal_instant`,
   previously behind `js_sys_unstable_apis`, now that Temporal is Stage 4 and
@@ -116,6 +146,19 @@
   export no longer admits a second invocation while one is parked, and
   `--cfg tokio_unstable_jspi_hooks` is gone.
   [#5466](https://github.com/wasm-bindgen/wasm-bindgen/pull/5466)
+
+* **Breaking (experimental):** the experimental
+  `#[wasm_bindgen(experimental_tokio)]` support moves to Tokio's host-driven
+  `LocalEventLoop`, released in Tokio 1.55, so the Tokio patchset is no
+  longer needed. It leaves the host to the embedder: the
+  glue now registers the loop with Emscripten's host loop itself, and lives
+  in `js_sys::futures::tokio`, re-exported as `wasm_bindgen_futures::tokio`.
+  `EventLoop::from_local(rt)` becomes `EventLoop::from_builder(&mut builder)`,
+  which takes the builder's `on_work_available`, and the `Runtime` re-export
+  is gone. A JavaScript exception thrown through a tick aborts with either
+  panic strategy, a loop may be dropped inside another loop's tick, and
+  `--cfg wasm_bindgen_unstable_tokio` is a compile error with threads.
+  [#5485](https://github.com/wasm-bindgen/wasm-bindgen/pull/5485)
 
 * **Breaking (experimental):** `wasm_bindgen_futures::tokio` is reduced to one
   type, `EventLoop`, a hosted event loop held by every root and task on it.
@@ -167,6 +210,26 @@
 
 ### Fixed
 
+* Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and
+  `--split-debug-info` write now has location lists and local indices that
+  match the emitted code, and an `if` with an empty `else` is written without
+  the `else`. A `DW_AT_high_pc` in code the linker removed keeps its
+  fixed-width form, so `wasm-opt -g` no longer aborts with "compile unit size
+  was incorrect" when it updates that DWARF.
+  [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
+
+* With `panic=unwind`, an exception thrown by a JS import without `catch`
+  now drops the locals of the Rust frames it unwinds through. Imported
+  functions and statics, the conversion of a `JsValue` to an exported class,
+  and the calls into JS of `experimental_generic_mono` imports and of
+  internal conversions such as `JsValue::from` for strings are now
+  `extern "C-unwind"` with `panic=unwind`; with `panic=abort` these imports
+  stay `extern "C"`. A `"C"` call is treated as unable to unwind, so imported
+  functions and `experimental_generic_mono` imports skipped that cleanup in
+  optimized builds, and since rust-lang/rust#166841 (nightlies from
+  2026-12-12) imported functions did in unoptimized builds too.
+  [#5529](https://github.com/wasm-bindgen/wasm-bindgen/pull/5529)
+
 * Dropping a pending `JsFuture` now releases the waker it was last polled
   with. The promise's callbacks keep the future's state alive until the
   promise settles, so a promise that never settles used to keep that waker,
@@ -184,6 +247,11 @@
   missing promise.
   [#5506](https://github.com/wasm-bindgen/wasm-bindgen/pull/5506)
 
+* The browser test runner serves `.mjs` assets with a `text/javascript`
+  `Content-Type`, so module scripts imported by browser tests are accepted
+  under the browser's strict MIME type checking.
+  [#5499](https://github.com/wasm-bindgen/wasm-bindgen/issues/5499)
+
 * On Emscripten with `-Cpanic=abort`, a JavaScript exception thrown by an
   import without `#[wasm_bindgen(catch)]` now aborts instead of propagating
   through Rust frames that can't unwind: it is passed to Emscripten's
@@ -192,6 +260,13 @@
   `ExitStatus` and `'unwind'` exceptions still propagate, and `panic=unwind`
   builds are unchanged.
   [#5494](https://github.com/wasm-bindgen/wasm-bindgen/pull/5494)
+
+* `#[wasm_bindgen(catch)]` imports returning a JS value no longer leak one
+  `externref` table slot each time JS throws, which affected `JsValue`,
+  imported types and the promise of an `async` import alike. A `null` import
+  return now takes the fixed `null` slot rather than a new one, and a caught
+  exception leaves `null` in place of the discarded return value.
+  [#5497](https://github.com/wasm-bindgen/wasm-bindgen/pull/5497)
 
 * Value async iterables in WebIDL (`async iterable<V>`) now only generate a
   `values()` method, matching the WebIDL spec. Previously, they also generated

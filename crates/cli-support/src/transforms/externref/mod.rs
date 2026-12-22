@@ -19,7 +19,7 @@ use anyhow::{anyhow, bail, Context as _, Error};
 use std::collections::{HashMap, HashSet};
 
 use crate::wasm_conventions;
-use crate::{INITIAL_HEAP_OFFSET, INITIAL_HEAP_VALUES};
+use crate::{INITIAL_HEAP_OFFSET, INITIAL_HEAP_VALUES, NULL_HANDLE};
 use walrus::{ir::*, RefType};
 use walrus::{ConstExpr, FunctionId, GlobalId, Module, TableId, ValType};
 use walrus::{ExportId, ImportId, InstrLocId, TypeId};
@@ -545,12 +545,27 @@ impl Transform<'_> {
                 // Imports are the opposite, we have any externref on the stack
                 // and convert it to an i32 by allocating space for it and
                 // storing it there.
-                body.local_set(scratch_externref)
-                    .call(self.heap_alloc()?)
-                    .local_tee(scratch_i32)
-                    .local_get(scratch_externref)
-                    .table_set(self.table)
-                    .local_get(scratch_i32);
+                //
+                // A null reference takes the fixed `null` slot instead, which
+                // is never freed. That is also what a `catch` import hands
+                // back after a caught exception, where Rust discards the
+                // return value without ever taking ownership of a slot.
+                let heap_alloc = self.heap_alloc()?;
+                let table = self.table;
+                body.local_tee(scratch_externref).ref_is_null().if_else(
+                    ValType::I32,
+                    |null| {
+                        null.i32_const(NULL_HANDLE as i32);
+                    },
+                    |value| {
+                        value
+                            .call(heap_alloc)
+                            .local_tee(scratch_i32)
+                            .local_get(scratch_externref)
+                            .table_set(table)
+                            .local_get(scratch_i32);
+                    },
+                );
             }
         }
 

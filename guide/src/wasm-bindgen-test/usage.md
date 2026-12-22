@@ -39,8 +39,8 @@ fn all_targets() {
 Writing tests is the same as normal Rust `#[test]`s, except we are using the
 `#[wasm_bindgen_test]` attribute.
 
-One other difference is that the tests **must** be in the root of the crate, or
-within a `pub mod`. Putting them inside a private module will not work.
+Tests can be defined at the crate root or inside a module. The module does not
+need to be public.
 
 ## Execute Your Tests
 

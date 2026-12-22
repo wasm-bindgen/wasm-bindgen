@@ -49,7 +49,6 @@ use weedle::attribute::ExtendedAttributeList;
 use weedle::common::Identifier;
 use weedle::dictionary::DictionaryMember;
 use weedle::interface::AsyncIterableInterfaceMember;
-use weedle::Parse;
 
 /// Mark stable attributes that have unstable overrides with the same name.
 ///
@@ -132,13 +131,14 @@ impl Program {
     }
 }
 
-/// A parse error indicating where parsing failed
+/// A parse error indicating where parsing failed, as a byte offset into the
+/// source, and what was expected there
 #[derive(Debug)]
-pub struct WebIDLParseError(pub usize);
+pub struct WebIDLParseError(pub usize, pub weedle::Expected);
 
 impl fmt::Display for WebIDLParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "failed to parse webidl at byte position {}", self.0)
+        write!(f, "failed to parse webidl: expected {}", self.1)
     }
 }
 
@@ -158,19 +158,7 @@ impl ApiStability {
 }
 
 fn parse_source(source: &str) -> Result<Vec<weedle::Definition<'_>>> {
-    match weedle::Definitions::parse(source) {
-        Ok(("", parsed)) => Ok(parsed),
-
-        Ok((remaining, _))
-        | Err(weedle::Err::Error((remaining, _)))
-        | Err(weedle::Err::Failure((remaining, _))) => {
-            Err(WebIDLParseError(source.len() - remaining.len()).into())
-        }
-
-        Err(weedle::Err::Incomplete(needed)) => {
-            Err(anyhow::anyhow!("needed {needed:?} more bytes"))
-        }
-    }
+    weedle::parse(source).map_err(|error| WebIDLParseError(error.offset(), error.expected()).into())
 }
 
 /// Parse a string of WebIDL source text into a wasm-bindgen AST.
@@ -569,10 +557,10 @@ impl<'src> FirstPassRecord<'src> {
     ) -> Option<DictionaryField> {
         let unstable_override = match unstable {
             true => true,
-            false => is_type_unstable(&field.type_, unstable_types),
+            false => is_type_unstable(&field.type_.type_, unstable_types),
         };
 
-        let wbg_type = field.type_.to_wbg_type(self);
+        let wbg_type = field.type_.type_.to_wbg_type(self);
 
         // use argument position now as we're just binding setters
         // Unstable APIs always use typed generics; stable uses legacy by default.
@@ -1437,6 +1425,14 @@ pub fn generate(from: &Path, to: &Path, options: Options) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_parse_error() {
+        let err = parse_source("interface A {\n    attribute long x\n};").unwrap_err();
+        let err = err.downcast_ref::<WebIDLParseError>().unwrap();
+        assert_eq!(err.0, 35);
+        assert_eq!(err.to_string(), "failed to parse webidl: expected `;`");
+    }
 
     #[test]
     fn test_namespace_attribute() {
