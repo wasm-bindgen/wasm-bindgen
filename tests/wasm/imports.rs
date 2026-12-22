@@ -34,6 +34,7 @@ extern "C" {
     async fn exceptions_throw_async() -> Result<(), JsValue>;
     #[wasm_bindgen(catch, js_name = exceptions_throw2)]
     fn exceptions_throw_delegating_abi() -> Result<DelegatingAbi, JsValue>;
+    fn ignore_rejection(promise: &js_sys::Promise);
     fn return_null() -> JsValue;
     #[wasm_bindgen(catch, js_name = return_null)]
     fn return_null_catch() -> Result<JsValue, JsValue>;
@@ -235,7 +236,9 @@ impl wasm_bindgen::convert::FromWasmAbi for DelegatingAbi {
 async fn exn_caught_jsvalue_does_not_leak_externref() {
     let initial = wasm_bindgen::externref_heap_live_count();
     // Drop each result explicitly so the final measurement happens after all
-    // owned error values are released.
+    // owned error values are released. Nothing up to that measurement yields
+    // to the event loop, where work left over from earlier tests releases
+    // slots of its own.
     for _ in 0..10 {
         let jsvalue = exceptions_throw_jsvalue();
         assert!(jsvalue.is_err());
@@ -245,8 +248,8 @@ async fn exn_caught_jsvalue_does_not_leak_externref() {
         assert!(imported_type.is_err());
         drop(imported_type);
 
-        let promise = JsFuture::from(exceptions_throw_promise()).await;
-        assert!(promise.is_err());
+        let promise = exceptions_throw_promise();
+        ignore_rejection(&promise);
         drop(promise);
 
         let async_unit = exceptions_throw_async().await;
@@ -258,6 +261,8 @@ async fn exn_caught_jsvalue_does_not_leak_externref() {
         drop(delegating_abi);
     }
     assert_eq!(wasm_bindgen::externref_heap_live_count(), initial);
+
+    assert!(JsFuture::from(exceptions_throw_promise()).await.is_err());
 }
 
 #[wasm_bindgen_test]
