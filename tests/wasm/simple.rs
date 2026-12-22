@@ -307,3 +307,19 @@ fn externref_heap_live_count() {
     drop(y);
     assert_eq!(x, wasm_bindgen::externref_heap_live_count());
 }
+
+#[wasm_bindgen_test]
+fn short_strings_round_trip() {
+    for len in 0..=20 {
+        let ascii: String = ('a'..='z').cycle().take(len).collect();
+        assert_eq!(JsValue::from_str(&ascii).as_string().unwrap(), ascii);
+
+        for at in 0..len {
+            for special in ["\0", "\x7f", "\u{80}", "é", "\u{feff}", "🦀"] {
+                let mut s = ascii.clone();
+                s.replace_range(at..=at, special);
+                assert_eq!(JsValue::from_str(&s).as_string().unwrap(), s);
+            }
+        }
+    }
+}

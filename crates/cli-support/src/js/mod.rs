@@ -3587,6 +3587,10 @@ if (require('worker_threads').isMainThread) {{
     }
 
     fn expose_get_string_from_wasm(&mut self, memory: MemoryId) -> MemView {
+        // `TextDecoder` has a high fixed cost per call, so short ASCII strings are built directly.
+        // V8 concatenates to a flat string only below 13 characters; longer ones become ropes.
+        const MAX_INLINE_DECODE: u32 = 12;
+
         let mem = self.expose_uint8_memory(memory);
         self.expose_text_decoder(memory);
         let ret = MemView {
@@ -3604,6 +3608,22 @@ if (require('worker_threads').isMainThread) {{
                     "
                 function {ret}(ptr, len) {{
                     {ptr_fixup}
+                    if (len <= {MAX_INLINE_DECODE}) {{
+                        const mem = {mem_access};
+                        const end = ptr + len;
+                        let str = '';
+                        let i = ptr;
+                        for (; i + 4 <= end; i += 4) {{
+                            const a = mem[i], b = mem[i + 1], c = mem[i + 2], d = mem[i + 3];
+                            if ((a | b | c | d) > 0x7F) break;
+                            str += String.fromCharCode(a, b, c, d);
+                        }}
+                        for (; i < end; i++) {{
+                            if (mem[i] > 0x7F) break;
+                            str += String.fromCharCode(mem[i]);
+                        }}
+                        if (i === end) return str;
+                    }}
                     return decodeText({mem_access}.subarray(ptr, ptr + len));
                 }}
                 ",

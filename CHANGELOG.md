@@ -197,6 +197,10 @@
   so those uses need updating by hand.
   [#5468](https://github.com/wasm-bindgen/wasm-bindgen/pull/5468)
 
+* Strings of up to 12 ASCII characters passed from Rust to JS are now built in
+  the generated glue instead of with `TextDecoder`, whose fixed cost per call
+  dominates for short strings.
+
 ### Fixed
 
 * Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and
