@@ -33,6 +33,10 @@ mod multivalue;
 mod suggest;
 mod transforms;
 pub mod wasm2es6js;
+
+pub use transforms::pre_init::{
+    GlobalValue, NodeRunner, PreInitMode, PreInitRun, PreInitRunner, PreInitState,
+};
 mod wasm_conventions;
 mod wit;
 
@@ -64,6 +68,8 @@ pub struct Bindgen {
     generate_reset_state: bool,
     force_enable_abort_handler: bool,
     js_string_builtins: bool,
+    pre_init: Option<(String, PreInitMode)>,
+    pre_init_runner: Option<Box<dyn PreInitRunner>>,
 }
 
 pub struct Output {
@@ -151,6 +157,8 @@ impl Bindgen {
             generate_reset_state: false,
             force_enable_abort_handler: false,
             js_string_builtins: false,
+            pre_init: None,
+            pre_init_runner: None,
         }
     }
 
@@ -390,6 +398,23 @@ impl Bindgen {
     /// the JS glue.
     pub fn js_string_builtins(&mut self, js_string_builtins: bool) -> &mut Bindgen {
         self.js_string_builtins = js_string_builtins;
+        self
+    }
+
+    /// Runs the function the module exports as `export` before anything else
+    /// in its start sequence, once per instance. With
+    /// [`PreInitMode::Snapshot`] it runs at build time instead, and the module
+    /// starts from the memory and globals it left. The function may only run
+    /// Wasm code: a call to an import fails the build, or traps in
+    /// [`PreInitMode::Runtime`]. A module without the export is unchanged.
+    pub fn pre_init(&mut self, export: &str, mode: PreInitMode) -> &mut Bindgen {
+        self.pre_init = Some((export.to_string(), mode));
+        self
+    }
+
+    /// Runs the snapshot with `runner` instead of [`NodeRunner`].
+    pub fn pre_init_runner(&mut self, runner: Box<dyn PreInitRunner>) -> &mut Bindgen {
+        self.pre_init_runner = Some(runner);
         self
     }
 
@@ -657,6 +682,18 @@ impl Bindgen {
             emscripten_panic_abort,
         )?;
 
+        // Make the pre-init function part of the start sequence, before the
+        // JS generation decides how the start function is called.
+        let pre_init_plan = match &self.pre_init {
+            Some((export, mode)) => {
+                if self.mode.emscripten() || thread_count.is_some() {
+                    bail!("pre-init isn't supported with Emscripten or threads yet");
+                }
+                transforms::pre_init::wire(&mut module, export, *mode)?
+            }
+            None => None,
+        };
+
         // We've done a whole bunch of transformations to the Wasm module, many
         // of which leave "garbage" lying around, so let's prune out all our
         // unnecessary things here.
@@ -681,12 +718,21 @@ impl Bindgen {
             start,
             emscripten_extern_pre_js,
         } = cx.finalize(stem)?;
+        let npm_dependencies = cx.npm_dependencies.clone();
+        drop(cx);
+        if let Some(plan) = pre_init_plan.filter(|p| p.snapshot()) {
+            let runner = match &self.pre_init_runner {
+                Some(runner) => runner,
+                None => &(Box::new(NodeRunner::find()?) as Box<dyn PreInitRunner>),
+            };
+            transforms::pre_init::snapshot(&mut module, plan, &**runner)?;
+        }
         let generated = Generated {
             snippets: aux.snippets.clone(),
             local_modules: aux.local_modules.clone(),
             mode: self.mode.clone(),
             typescript: self.typescript,
-            npm_dependencies: cx.npm_dependencies.clone(),
+            npm_dependencies,
             js,
             ts,
             start,
