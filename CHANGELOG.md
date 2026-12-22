@@ -202,6 +202,9 @@
   so those uses need updating by hand.
   [#5468](https://github.com/wasm-bindgen/wasm-bindgen/pull/5468)
 
+* The `enable-interning` cache uses a faster hasher, and no longer hashes
+  strings that are longer than every interned one.
+
 ### Fixed
 
 * Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and

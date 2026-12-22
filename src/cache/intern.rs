@@ -4,39 +4,45 @@ cfg_if! {
     if #[cfg(feature = "enable-interning")] {
         use std::thread_local;
         use std::vec::Vec;
-        use std::cell::RefCell;
+        use std::cell::{Cell, RefCell};
         use std::collections::HashMap;
         use crate::JsValue;
+        use super::hasher::BuildFxHasher;
 
         // Keyed by bytes so both `&str` and `&[u8]` can probe without
         // allocating; every key is a valid UTF-8 string since insertion is
         // only via `intern(&str)`.
         struct Cache {
-            entries: RefCell<HashMap<Vec<u8>, JsValue>>,
+            entries: RefCell<HashMap<Vec<u8>, JsValue, BuildFxHasher>>,
+            // Length of the longest key ever interned, so that longer strings,
+            // which can't be in the cache, are never hashed.
+            max_len: Cell<usize>,
+        }
+
+        impl Cache {
+            fn get<T>(&self, key: &[u8], f: impl FnOnce(&JsValue) -> T) -> Option<T> {
+                if key.len() > self.max_len.get() {
+                    return None;
+                }
+                self.entries.borrow().get(key).map(f)
+            }
         }
 
         thread_local! {
             static CACHE: Cache = Cache {
-                entries: RefCell::new(HashMap::new()),
+                entries: RefCell::new(HashMap::default()),
+                max_len: Cell::new(0),
             };
         }
 
         /// This returns the raw index of the cached JsValue, so you must take care
         /// so that you don't use it after it is freed.
         pub(crate) fn unsafe_get_str(s: &str) -> Option<u32> {
-            CACHE.with(|cache| {
-                let cache = cache.entries.borrow();
-
-                cache.get(s.as_bytes()).map(|x| x.idx)
-            })
+            CACHE.with(|cache| cache.get(s.as_bytes(), |x| x.idx))
         }
 
         pub(crate) fn get_bytes(bytes: &[u8]) -> Option<JsValue> {
-            CACHE.with(|cache| {
-                let cache = cache.entries.borrow();
-
-                cache.get(bytes).cloned()
-            })
+            CACHE.with(|cache| cache.get(bytes, JsValue::clone))
         }
 
         fn intern_str(key: &str) {
@@ -49,6 +55,7 @@ cfg_if! {
                     // because it will try to look up the value in the cache first.
                     let value = JsValue::from(key);
                     entries.borrow_mut().insert(key.as_bytes().to_vec(), value);
+                    cache.max_len.set(cache.max_len.get().max(key.len()));
                 }
             })
         }

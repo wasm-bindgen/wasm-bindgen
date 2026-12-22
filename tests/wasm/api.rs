@@ -311,6 +311,34 @@ fn from_utf8_lossy_uses_intern_cache() {
     );
 }
 
+#[cfg(feature = "enable-interning")]
+#[wasm_bindgen_test]
+fn interned_strings_of_every_length() {
+    // Interned shortest first, so each length is looked up while it is still
+    // longer than every key, and again once it is cached.
+    let strings: Vec<String> = (0..40).map(|n| "é".repeat(n)).collect();
+    let check = |s: &String| assert_eq!(JsValue::from_str(s).as_string().as_ref(), Some(s));
+    for s in &strings {
+        check(s);
+        wasm_bindgen::intern(s);
+        check(s);
+    }
+    let live = wasm_bindgen::externref_heap_live_count();
+    for s in &strings {
+        wasm_bindgen::intern(s);
+    }
+    assert_eq!(wasm_bindgen::externref_heap_live_count(), live);
+    strings.iter().for_each(check);
+    for s in &strings {
+        wasm_bindgen::unintern(s);
+    }
+    assert_eq!(
+        wasm_bindgen::externref_heap_live_count(),
+        live - strings.len() as u32
+    );
+    strings.iter().for_each(check);
+}
+
 #[wasm_bindgen(module = "tests/wasm/api.js")]
 extern "C" {
     fn clone_borrowed_roundtrip();
