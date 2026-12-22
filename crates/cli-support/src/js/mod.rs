@@ -6427,6 +6427,13 @@ if (require('worker_threads').isMainThread) {{
                 let identifier = self.require_class_unwrap(class);
                 Ok(format!("{identifier}.__unwrap({})", args[0]))
             }
+
+            AuxImport::ExportedClass(class) => {
+                assert!(kind == AdapterJsImportKind::Normal);
+                assert!(!variadic);
+                assert!(args.is_empty());
+                Ok(self.require_class_reference(class))
+            }
         }
     }
 

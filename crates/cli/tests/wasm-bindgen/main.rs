@@ -3716,7 +3716,7 @@ fn path_with_workspace_cli() -> std::ffi::OsString {
 ///
 /// The `experimental_tokio` export is the runtime coverage for the tokio
 /// attribute: the harness in `tests/wasm32-emscripten` only checks the
-/// generated library. The tokio `[patch]`es mirror the workspace ones.
+/// generated library.
 #[test]
 fn emscripten_end_to_end() {
     if !require_emcc("emscripten_end_to_end") {
@@ -3739,10 +3739,7 @@ fn emscripten_end_to_end() {
                 wasm-bindgen = {{ path = "{root}" }}
                 wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
                 js-sys = {{ path = "{root}/crates/js-sys" }}
-                tokio = {{ version = "1", default-features = false, features = ["rt", "time"] }}
-
-                [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.1-cf.emscripten" }}
+                tokio = {{ version = "1.55", default-features = false, features = ["rt", "time"] }}
 
                 [workspace]
                 "#,
@@ -3858,6 +3855,114 @@ fn emscripten_end_to_end() {
             pub async fn tokio_sleep_spawn(ms: u32) -> u32 {
                 tokio::time::sleep(std::time::Duration::from_millis(ms as u64)).await;
                 tokio::spawn(async move { ms + 1 }).await.unwrap()
+            }
+
+            // Woken from host context while its loop is idle: only the
+            // promise settling can get the loop ticked.
+            #[wasm_bindgen(experimental_tokio)]
+            pub async fn tokio_host_wake(p: js_sys::Promise) -> u32 {
+                let v = wasm_bindgen_futures::JsFuture::from(p).await.unwrap();
+                v.as_f64().unwrap() as u32 + 1
+            }
+
+            // More ready tasks than one tick runs, next to a sibling that
+            // never stops yielding: the loop returns to the host between
+            // batches, so `host_turned` reports the host's own timer fired.
+            #[wasm_bindgen(experimental_tokio)]
+            pub async fn tokio_batches(host_turned: js_sys::Function) -> u32 {
+                let tasks: Vec<_> = (0..200).map(|i| tokio::spawn(async move { i })).collect();
+                let greedy = tokio::spawn(async {
+                    loop {
+                        tokio::task::yield_now().await;
+                    }
+                });
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                greedy.abort();
+                if !host_turned.call0(&JsValue::NULL).unwrap().is_truthy() {
+                    return 0;
+                }
+                let mut sum = 0;
+                for task in tasks {
+                    sum += task.await.unwrap();
+                }
+                sum
+            }
+
+            struct OnDrop(js_sys::Function);
+
+            impl Drop for OnDrop {
+                fn drop(&mut self) {
+                    self.0.call0(&JsValue::NULL).unwrap();
+                }
+            }
+
+            // A plain spawn does not hold its loop: the sibling is dropped
+            // with the isolated loop as the host tick that settled the root
+            // returns, and its timer is disarmed.
+            #[wasm_bindgen(experimental_tokio = "isolated")]
+            pub async fn tokio_isolated_cancels(cancelled: js_sys::Function) -> u32 {
+                let sibling = OnDrop(cancelled);
+                tokio::task::spawn_local(async move {
+                    let _sibling = sibling;
+                    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                });
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                5
+            }
+
+            // A loop let go of inside another loop's tick.
+            #[wasm_bindgen(experimental_tokio)]
+            pub async fn tokio_drops_loop_in_tick() -> u32 {
+                drop(EventLoop::new());
+                1
+            }
+
+            // A loop from a custom builder as the ambient one, which only
+            // the first to be set becomes.
+            #[wasm_bindgen]
+            pub fn tokio_set_ambient() -> bool {
+                let mut builder = tokio::runtime::Builder::new_current_thread();
+                let rt = EventLoop::from_builder(builder.enable_time()).unwrap();
+                rt.set_ambient().is_ok() && EventLoop::new().set_ambient().is_err()
+            }
+
+            // A runtime context the embedder leaves entered, as an
+            // `EnterGuard` held for the program's lifetime.
+            #[wasm_bindgen]
+            pub fn tokio_leak_enter_guard() {
+                let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+                std::mem::forget(rt.enter());
+                std::mem::forget(rt);
+            }
+
+            #[wasm_bindgen]
+            extern "C" {
+                #[wasm_bindgen(js_name = "jsThrowsNoCatch")]
+                fn js_throws_no_catch();
+            }
+
+            // A JS exception thrown while a tokio event loop tick polls a
+            // task: in the tick on the caller's stack, and in a host tick.
+            #[wasm_bindgen(experimental_tokio)]
+            pub async fn tokio_throws_in_first_poll() {
+                js_throws_no_catch();
+            }
+
+            #[wasm_bindgen(experimental_tokio)]
+            pub async fn tokio_throws_in_host_tick() {
+                tokio::task::yield_now().await;
+                js_throws_no_catch();
+            }
+
+            extern "C" {
+                fn emscripten_exit_with_live_runtime() -> !;
+            }
+
+            // Throws Emscripten's `'unwind'`, which keeps the runtime live.
+            #[wasm_bindgen(experimental_tokio)]
+            pub async fn tokio_unwinds_in_host_tick() {
+                tokio::task::yield_now().await;
+                unsafe { emscripten_exit_with_live_runtime() }
             }
 
             #[wasm_bindgen(experimental_tokio = "isolated")]
@@ -4024,7 +4129,17 @@ fn emscripten_end_to_end() {
             assert(polled, 'synchronous first poll');
             assert([1, 2].includes(await p), 'first poll result');
         }
-        assert(await m.tokio_isolated_ready() === 3, 'isolated root settling in its first poll');
+        {
+            // The caller's tick runs the root, so spawning it asks no host
+            // turn of an idle loop.
+            const setImmediate = globalThis.setImmediate;
+            let posted = 0;
+            globalThis.setImmediate = (...args) => { posted++; return setImmediate(...args); };
+            const p = m.tokio_isolated_ready();
+            globalThis.setImmediate = setImmediate;
+            assert(posted === 0, `host turns posted by a root settling in its first poll: ${posted}`);
+            assert(await p === 3, 'isolated root settling in its first poll');
+        }
 
         // A loop-extending task outlives its isolated root.
         {
@@ -4072,6 +4187,40 @@ fn emscripten_end_to_end() {
             assert((await Promise.all(nested)).join() === '2,2,1', 'nested schedules');
         }
 
+        // The loop is driven by the host: a wake from a promise while idle,
+        // and a host turn between the batches of a busy loop.
+        assert(await m.tokio_host_wake(new Promise((r) => setTimeout(() => r(6), 10))) === 7, 'host wake');
+        {
+            let turned = false;
+            setTimeout(() => { turned = true; }, 1);
+            assert(await m.tokio_batches(() => turned) === 19900, 'batches yield to the host');
+        }
+        {
+            let cancelled = false;
+            assert(await m.tokio_isolated_cancels(() => { cancelled = true; }) === 5, 'isolated root');
+            assert(cancelled, 'an isolated loop drops its other tasks as its root settles');
+        }
+
+        // A loop dropped inside another loop's tick shuts down in place.
+        assert(await m.tokio_drops_loop_in_tick() === 1, 'loop dropped in a tick');
+
+        const settles = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r('stalled'), 5000))]);
+        const later = (v) => new Promise((r) => setTimeout(() => r(v), 10));
+        {
+            const m2 = await Module({ print() {} });
+            assert(m2.tokio_set_ambient() === true, 'set_ambient takes the first loop only');
+            assert(await settles(m2.tokio_host_wake(later(6))) === 7, 'host wake on a custom ambient loop');
+            assert(await settles(m2.tokio_sleep_spawn(1)) === 2, 'timers on a custom ambient loop');
+        }
+
+        // Only a runtime being driven holds ticks back: one whose context
+        // is merely entered does not.
+        {
+            const m2 = await Module({ print() {} });
+            m2.tokio_leak_enter_guard();
+            assert(await settles(m2.tokio_host_wake(later(6))) === 7, 'host wake under an entered runtime context');
+        }
+
         // With `panic=abort` a panic goes through libc abort to emscripten's
         // abort(); `set_on_abort` is hooked into Module.onAbort, so it fires
         // here too, even though this build has no exception handling and no
@@ -4089,8 +4238,376 @@ fn emscripten_end_to_end() {
         try { m.panic_now(); } catch (_) {}
         assert(hookCalls === 1, `rust abort hook calls after a second abort ${hookCalls}`);
 
+        // A JS exception passing through a tokio event loop tick aborts.
+        // `panic=abort` runs no drops as it passes, which would leave the
+        // runtime entered and every later tick refused.
+        {
+            globalThis.jsThrowsNoCatch = () => { throw new TypeError('no catch'); };
+            const aborts = [];
+            const options = () => ({ print() {}, printErr() {}, onAbort(what) { aborts.push(what); } });
+            const m2 = await Module(options());
+            let err;
+            try { await m2.tokio_throws_in_first_poll(); } catch (e) { err = e; }
+            assert(err instanceof WebAssembly.RuntimeError, `a throw in the first poll aborts, got ${err}`);
+            assert(aborts.length === 1, `onAbort calls for the first poll: ${aborts.length}`);
+
+            const m3 = await Module(options());
+            aborts.length = 0;
+            const uncaught = new Promise((resolve) => process.once('uncaughtException', resolve));
+            m3.tokio_throws_in_host_tick();
+            err = await uncaught;
+            assert(err instanceof WebAssembly.RuntimeError, `a throw in a host tick aborts, got ${err}`);
+            assert(aborts.length === 1, `onAbort calls for the host tick: ${aborts.length}`);
+            // Emscripten fails the process for an exception out of a callback.
+            assert(process.exitCode === 1, `exit code after the abort: ${process.exitCode}`);
+            process.exitCode = 0;
+
+            // `'unwind'` through a tick aborts too: the runtime stays live, and
+            // the tick's guards are left held.
+            const m4 = await Module(options());
+            aborts.length = 0;
+            const unwound = new Promise((resolve) => process.once('uncaughtException', resolve));
+            m4.tokio_unwinds_in_host_tick();
+            err = await Promise.race([unwound, new Promise((r) => setTimeout(() => r('no abort'), 100))]);
+            assert(err instanceof WebAssembly.RuntimeError, `'unwind' in a host tick aborts, got ${err}`);
+            assert(aborts.length === 1, `onAbort calls for 'unwind': ${aborts.length}`);
+            process.exitCode = 0;
+        }
+
         console.log('ok');
         "#,
+    )
+    .unwrap();
+
+    Command::new("node")
+        .arg("run.mjs")
+        .current_dir(&out_dir)
+        .assert()
+        .success()
+        .stdout(str::contains("main ran"))
+        .stdout(str::contains("ok\n"));
+}
+
+/// A loop holds the Emscripten runtime while it has tasks, so with
+/// `-sEXIT_RUNTIME` a `main` that returns with work in flight doesn't exit
+/// under it, and the runtime exits once the loop goes idle.
+#[test]
+fn emscripten_end_to_end_tokio_keepalive() {
+    run_emscripten_tokio_exit_runtime(
+        "emscripten_end_to_end_tokio_keepalive",
+        r#"
+            use wasm_bindgen::prelude::*;
+            use wasm_bindgen_futures::tokio::EventLoop;
+
+            #[wasm_bindgen]
+            extern "C" {
+                #[wasm_bindgen(js_name = "lateWork")]
+                fn late_work() -> js_sys::Promise;
+                #[wasm_bindgen(js_name = "lateDone")]
+                fn late_done();
+            }
+
+            fn main() {
+                // Detached, and waiting on the host alone: no timer or
+                // descriptor of its own holds the runtime.
+                drop(EventLoop::current().spawn(async {
+                    wasm_bindgen_futures::JsFuture::from(late_work()).await.unwrap();
+                    late_done();
+                }));
+            }
+            "#,
+        r#"
+        import Module from './{name}.js';
+        const assert = (c, msg) => { if (!c) throw new Error('assertion failed: ' + msg); };
+        const turns = () => new Promise((r) => setTimeout(r, 20));
+
+        let release, done = false, exited;
+        globalThis.lateWork = () => new Promise((r) => { release = r; });
+        globalThis.lateDone = () => { done = true; };
+        await Module({ onExit(code) { exited = code; } });
+
+        await turns();
+        assert(release !== undefined && !done, 'main returned with the task in flight');
+        assert(exited === undefined, `the loop holds the runtime, exited with ${exited}`);
+
+        release();
+        await turns();
+        assert(done, 'the task ran after main returned');
+        assert(exited === 0, `the runtime exits once the loop is idle, got ${exited}`);
+
+        console.log('ok');
+        "#,
+    );
+}
+
+/// `std::process::exit` in a task polled by a host tick exits the program:
+/// Emscripten's `ExitStatus` passes through the tick.
+#[test]
+fn emscripten_end_to_end_tokio_exit_in_task() {
+    run_emscripten_tokio_exit_runtime(
+        "emscripten_end_to_end_tokio_exit_in_task",
+        r#"
+            use wasm_bindgen::prelude::*;
+            use wasm_bindgen_futures::tokio::EventLoop;
+
+            #[wasm_bindgen]
+            extern "C" {
+                #[wasm_bindgen(js_name = "exitLater")]
+                fn exit_later() -> js_sys::Promise;
+            }
+
+            fn main() {
+                drop(EventLoop::current().spawn(async {
+                    wasm_bindgen_futures::JsFuture::from(exit_later()).await.unwrap();
+                    std::process::exit(7);
+                }));
+            }
+            "#,
+        r#"
+        import Module from './{name}.js';
+        const assert = (c, msg) => { if (!c) throw new Error('assertion failed: ' + msg); };
+        let release, exited, aborted;
+        globalThis.exitLater = () => new Promise((r) => { release = r; });
+        const turns = () => new Promise((r) => setTimeout(r, 20));
+        await Module({ onExit(code) { exited = code; }, onAbort(what) { aborted = what; } });
+        await turns();
+        release();
+        await turns();
+        assert(aborted === undefined, `exit in a task aborted: ${aborted}`);
+        // The loop's tasks keep the runtime alive, so Emscripten halts
+        // without exiting it and `onExit` doesn't run.
+        assert(exited === undefined, `onExit with the runtime kept alive: ${exited}`);
+        assert(process.exitCode === 7, `process exit code: ${process.exitCode}`);
+        process.exitCode = 0;
+        console.log('ok');
+        "#,
+    );
+}
+
+/// Builds `main_rs` as an `experimental_tokio` program linked with
+/// `-sEXIT_RUNTIME` and runs `run_mjs` (a format string with `{name}`) on it.
+fn run_emscripten_tokio_exit_runtime(name: &str, main_rs: &str, run_mjs: &str) {
+    if !require_emcc(name) {
+        return;
+    }
+
+    let mut project = Project::new(name);
+    project.target("wasm32-unknown-emscripten");
+    project
+        .file(
+            "Cargo.toml",
+            &format!(
+                r#"
+                [package]
+                name = "{name}"
+                version = "0.0.0"
+                edition = "2021"
+
+                [dependencies]
+                wasm-bindgen = {{ path = "{root}" }}
+                wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
+                js-sys = {{ path = "{root}/crates/js-sys" }}
+                tokio = {{ version = "1.55", default-features = false, features = ["rt", "time"] }}
+
+                [workspace]
+                "#,
+                root = REPO_ROOT.display(),
+            ),
+        )
+        .file(
+            ".cargo/config.toml",
+            r#"
+            [target.wasm32-unknown-emscripten]
+            rustflags = [
+              "-Cpanic=abort",
+              "-Cllvm-args=-enable-emscripten-cxx-exceptions=0",
+              "-Crelocation-model=static",
+              "--cfg=wasm_bindgen_unstable_tokio",
+              "--cfg=tokio_unstable",
+              "-Clink-arg=-sWASM_BINDGEN",
+              "-Clink-arg=-Wno-experimental",
+              "-Clink-arg=-sERROR_ON_UNDEFINED_SYMBOLS=0",
+              "-Clink-arg=-sMODULARIZE",
+              "-Clink-arg=-sEXPORT_ES6",
+              "-Clink-arg=-sEXIT_RUNTIME",
+            ]
+            "#,
+        )
+        .file("src/main.rs", main_rs);
+
+    project.cargo_cmd.env("PATH", path_with_workspace_cli());
+
+    let wasm = project.build();
+    let js = wasm.with_extension("js");
+    let out_dir = project.root.join("pkg");
+    fs::create_dir_all(&out_dir).unwrap();
+    fs::copy(&js, out_dir.join(format!("{name}.js"))).unwrap();
+    fs::copy(&wasm, out_dir.join(format!("{name}.wasm"))).unwrap();
+    fs::write(out_dir.join("package.json"), r#"{ "type": "module" }"#).unwrap();
+    fs::write(out_dir.join("run.mjs"), run_mjs.replace("{name}", name)).unwrap();
+
+    Command::new("node")
+        .arg("run.mjs")
+        .current_dir(&out_dir)
+        .assert()
+        .success()
+        .stdout(str::contains("ok\n"));
+}
+
+/// Tokio's `net` on an `experimental_tokio` event loop. With the I/O driver
+/// the loop has a reactor, and is ticked by the readiness listener on its
+/// epoll descriptor rather than by `on_work_available`: every accept, read
+/// and write here completes on a host readiness callback. Needs an emcc
+/// with the epoll listeners (6.0.12) and `-sNODERAWSOCKETS`; skipped
+/// otherwise.
+#[test]
+fn emscripten_end_to_end_tokio_net() {
+    let name = "emscripten_end_to_end_tokio_net";
+    if !require_emcc(name) {
+        return;
+    }
+    let emcc = fs::canonicalize(which("emcc").unwrap()).unwrap();
+    let emscripten = emcc.parent().unwrap();
+    let has = |file: &str, needle: &str| {
+        fs::read_to_string(emscripten.join(file)).is_ok_and(|s| s.contains(needle))
+    };
+    if !has(
+        "system/include/emscripten/epoll.h",
+        "emscripten_epoll_listener_add",
+    ) || !has("src/settings.js", "NODERAWSOCKETS")
+    {
+        eprintln!("skipping {name}: `emcc` lacks the epoll listeners or NODERAWSOCKETS");
+        return;
+    }
+
+    let mut project = Project::new(name);
+    project.target("wasm32-unknown-emscripten");
+    project
+        .file(
+            "Cargo.toml",
+            &format!(
+                r#"
+                [package]
+                name = "{name}"
+                version = "0.0.0"
+                edition = "2021"
+
+                [dependencies]
+                wasm-bindgen = {{ path = "{root}" }}
+                wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
+                js-sys = {{ path = "{root}/crates/js-sys" }}
+                tokio = {{ version = "1.55", default-features = false, features = ["rt", "time", "net", "io-util"] }}
+
+                [workspace]
+                "#,
+                root = REPO_ROOT.display(),
+            ),
+        )
+        .file(
+            ".cargo/config.toml",
+            r#"
+            [target.wasm32-unknown-emscripten]
+            rustflags = [
+              "-Cpanic=abort",
+              "-Cllvm-args=-enable-emscripten-cxx-exceptions=0",
+              "-Crelocation-model=static",
+              "--cfg=wasm_bindgen_unstable_tokio",
+              "--cfg=tokio_unstable",
+              "-Clink-arg=-sWASM_BINDGEN",
+              "-Clink-arg=-Wno-experimental",
+              "-Clink-arg=-sNODERAWSOCKETS",
+              "-Clink-arg=-sMODULARIZE",
+              "-Clink-arg=-sEXPORT_ES6",
+            ]
+            "#,
+        )
+        .file(
+            "src/main.rs",
+            r#"
+            use std::net::SocketAddr;
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            use tokio::net::{TcpListener, TcpStream};
+            use wasm_bindgen::prelude::*;
+
+            async fn listen() -> (TcpListener, SocketAddr) {
+                let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
+                    .await
+                    .unwrap();
+                let addr = listener.local_addr().unwrap();
+                (listener, addr)
+            }
+
+            // A round trip between a server task and the root.
+            #[wasm_bindgen(experimental_tokio)]
+            pub async fn round_trip() -> String {
+                let (listener, addr) = listen().await;
+                let server = tokio::spawn(async move {
+                    let (mut sock, _) = listener.accept().await.unwrap();
+                    let mut buf = [0u8; 5];
+                    sock.read_exact(&mut buf).await.unwrap();
+                    sock.write_all(b"world").await.unwrap();
+                    String::from_utf8(buf.to_vec()).unwrap()
+                });
+                let mut sock = TcpStream::connect(addr).await.unwrap();
+                sock.write_all(b"hello").await.unwrap();
+                let mut buf = [0u8; 5];
+                sock.read_exact(&mut buf).await.unwrap();
+                format!("{} {}", server.await.unwrap(), String::from_utf8_lossy(&buf))
+            }
+
+            // A server whose client is a host socket, connecting once the
+            // loop is idle with no timer pending: only readiness ticks it.
+            #[wasm_bindgen(experimental_tokio = "isolated")]
+            pub async fn serve_once(listening: js_sys::Function) -> String {
+                let (listener, addr) = listen().await;
+                listening.call1(&JsValue::NULL, &addr.port().into()).unwrap();
+                let (mut sock, _) = listener.accept().await.unwrap();
+                let mut buf = Vec::new();
+                sock.read_to_end(&mut buf).await.unwrap();
+                String::from_utf8(buf).unwrap()
+            }
+
+            fn main() {
+                println!("main ran");
+            }
+            "#,
+        );
+
+    project.cargo_cmd.env("PATH", path_with_workspace_cli());
+
+    let wasm = project.build();
+    let js = wasm.with_extension("js");
+    let out_dir = project.root.join("pkg");
+    fs::create_dir_all(&out_dir).unwrap();
+    fs::copy(&js, out_dir.join(format!("{name}.js"))).unwrap();
+    fs::copy(&wasm, out_dir.join(format!("{name}.wasm"))).unwrap();
+    fs::write(out_dir.join("package.json"), r#"{ "type": "module" }"#).unwrap();
+    fs::write(
+        out_dir.join("run.mjs"),
+        format!(
+            r#"
+        import net from 'node:net';
+        import Module from './{name}.js';
+        const m = await Module();
+        const assert = (c, msg) => {{ if (!c) throw new Error('assertion failed: ' + msg); }};
+        // A loop that misses readiness leaves its sockets open and never exits.
+        const stalled = setTimeout(() => {{ console.error('the event loop stalled'); process.exit(1); }}, 20000);
+
+        assert(await m.round_trip() === 'hello world', 'round trip');
+        assert(await m.round_trip() === 'hello world', 'the ambient loop is reusable');
+
+        const served = m.serve_once((port) => {{
+            setTimeout(() => {{
+                const client = net.connect(port, '127.0.0.1');
+                client.on('connect', () => client.end('late'));
+            }}, 50);
+        }});
+        assert(await served === 'late', 'a host client');
+        clearTimeout(stalled);
+
+        console.log('ok');
+        "#
+        ),
     )
     .unwrap();
 
@@ -4197,13 +4714,7 @@ fn emscripten_unwind_end_to_end(name: &str, dialect: EhDialect) {
                 wasm-bindgen = {{ path = "{root}" }}
                 wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
                 js-sys = {{ path = "{root}/crates/js-sys" }}
-
-                # The workspace's `.cargo/config.toml` sets
-                # `--cfg=wasm_bindgen_unstable_tokio` for this target, which
-                # makes wasm-bindgen-futures depend on the emscripten tokio
-                # patchset; mirror the workspace `[patch]`es so it resolves.
-                [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.1-cf.emscripten" }}
+                tokio = {{ version = "1.55", default-features = false, features = ["rt"] }}
 
                 [workspace]
                 "#,
@@ -4283,6 +4794,19 @@ fn emscripten_unwind_end_to_end(name: &str, dialect: EhDialect) {
             #[wasm_bindgen]
             pub fn call_abort() {
                 std::process::abort()
+            }
+
+            // A JS exception thrown while a tokio event loop tick polls a
+            // task: in the tick on the caller's stack, and in a host tick.
+            #[wasm_bindgen(experimental_tokio)]
+            pub async fn tokio_throws_in_first_poll() {
+                js_throws_no_catch();
+            }
+
+            #[wasm_bindgen(experimental_tokio)]
+            pub async fn tokio_throws_in_host_tick() {
+                tokio::task::yield_now().await;
+                js_throws_no_catch();
             }
 
             #[wasm_bindgen]
@@ -4622,6 +5146,29 @@ fn emscripten_unwind_end_to_end(name: &str, dialect: EhDialect) {
             assert(nestedAborts.length === 1, `onAbort calls with an aborting handler: ${{nestedAborts.length}}`);
         }}
 
+        // A JS exception unwinding through a tokio event loop tick aborts:
+        // tokio's task harness drops the future without completing the
+        // task, so the loop would otherwise lose it silently.
+        {{
+            const m3 = await Module({{ printErr() {{}}, onAbort(what) {{ aborts.push(what); }} }});
+            aborts.length = 0;
+            let err;
+            try {{ await m3.tokio_throws_in_first_poll(); }} catch (e) {{ err = e; }}
+            assert(err instanceof WebAssembly.RuntimeError, `a throw in the first poll aborts, got ${{err}}`);
+            assert(aborts.length === 1, `onAbort calls for the first poll: ${{aborts.length}}`);
+
+            const m4 = await Module({{ printErr() {{}}, onAbort(what) {{ aborts.push(what); }} }});
+            aborts.length = 0;
+            const uncaught = new Promise((resolve) => process.once('uncaughtException', resolve));
+            m4.tokio_throws_in_host_tick();
+            err = await uncaught;
+            assert(err instanceof WebAssembly.RuntimeError, `a throw in a host tick aborts, got ${{err}}`);
+            assert(aborts.length === 1, `onAbort calls for the host tick: ${{aborts.length}}`);
+            // Emscripten fails the process for an exception out of a callback.
+            assert(process.exitCode === 1, `exit code after the abort: ${{process.exitCode}}`);
+            process.exitCode = 0;
+        }}
+
         console.log('ok');
         "#
         ),
@@ -4693,11 +5240,6 @@ fn emscripten_jspi_end_to_end(name: &str, reentrant: bool) {
                 wasm-bindgen = {{ path = "{root}" }}
                 wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
                 js-sys = {{ path = "{root}/crates/js-sys" }}
-
-                # The workspace `.cargo/config.toml` applies here too and
-                # enables the tokio cfg, so its patches are needed as well.
-                [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.1-cf.emscripten" }}
 
                 [workspace]
                 "#,
@@ -4911,10 +5453,7 @@ fn emscripten_jspi_tokio_project(name: &str) -> Option<(PathBuf, &'static [&'sta
                 wasm-bindgen = {{ path = "{root}" }}
                 wasm-bindgen-futures = {{ path = "{root}/crates/futures" }}
                 js-sys = {{ path = "{root}/crates/js-sys" }}
-                tokio = {{ version = "1", default-features = false, features = ["rt", "time"] }}
-
-                [patch.crates-io]
-                tokio = {{ git = "https://github.com/guybedford/tokio", tag = "1.54.1-cf.emscripten" }}
+                tokio = {{ version = "1.55", default-features = false, features = ["rt", "time"] }}
 
                 [workspace]
                 "#,
@@ -4988,6 +5527,13 @@ fn emscripten_jspi_tokio_project(name: &str) -> Option<(PathBuf, &'static [&'sta
                 tokio::spawn(async move { sleep_ms(ms) }).await.unwrap() + 4
             }
 
+            // (e) an event loop export, called while a `block_on` is parked.
+            #[wasm_bindgen(experimental_tokio)]
+            pub async fn hosted_sleep(ms: u32) -> u32 {
+                tokio::time::sleep(Duration::from_millis(ms as u64)).await;
+                ms + 5
+            }
+
             fn main() {
                 println!("main ran");
             }
@@ -5039,6 +5585,18 @@ fn emscripten_jspi_tokio_project(name: &str) -> Option<(PathBuf, &'static [&'sta
         assert(await m.block_on_promise(Promise.resolve(40)) === 42, 'jspi_block_on_promise in the root');
         assert(await m.task_suspends(5) === 8, 'a suspension inside task code');
         assert(await m.isolated_task_suspends(5) === 9, 'a suspension inside an isolated task');
+
+        // An event loop cannot tick while a `block_on` is parked on the
+        // thread: its ticks wait for the `block_on` to return.
+        {{
+            const order = [];
+            const settle = (name, p) => p.then((v) => {{ order.push(name); return v; }});
+            const parked = settle('parked', m.sleep_and_spawn(30));
+            const hosted = settle('hosted', m.hosted_sleep(1));
+            assert((await Promise.all([parked, hosted])).join() === '31,6', 'parked and hosted results');
+            assert(order.join() === 'parked,hosted', `hosted ticks wait for the park: ${{order}}`);
+            assert(await m.hosted_sleep(1) === 6, 'the event loop ticks again afterwards');
+        }}
 
         console.log('ok');
         "#
@@ -5574,6 +6132,323 @@ fn split_debug_info() {
     let main = fs::read(out_dir.join("split_debug_info_bg.wasm")).unwrap();
     assert!(!out_dir.join("split_debug_info_bg.debug.wasm").exists());
     assert_eq!(external_debug_info(&main), None);
+}
+
+#[test]
+fn source_map() {
+    /// Get the data of each custom section called `name` in a Wasm module.
+    fn custom_sections(wasm: &[u8], name: &str) -> Vec<Vec<u8>> {
+        wasmparser::Parser::new(0)
+            .parse_all(wasm)
+            .filter_map(|payload| match payload.unwrap() {
+                Payload::CustomSection(s) if s.name() == name => Some(s.data().to_vec()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn has_dwarf(wasm: &[u8]) -> bool {
+        wasmparser::Parser::new(0).parse_all(wasm).any(|payload| {
+            matches!(payload.unwrap(), Payload::CustomSection(s) if s.name().starts_with(".debug_"))
+        })
+    }
+
+    /// Get the range of the code section of a Wasm module, and its contents.
+    fn code_section(wasm: &[u8]) -> (std::ops::Range<usize>, Vec<u8>) {
+        wasmparser::Parser::new(0)
+            .parse_all(wasm)
+            .find_map(|payload| match payload.unwrap() {
+                Payload::CodeSectionStart { range, .. } => {
+                    Some((range.clone(), wasm[range].to_vec()))
+                }
+                _ => None,
+            })
+            .expect("no code section")
+    }
+
+    fn name_string(s: &str) -> Vec<u8> {
+        assert!(s.len() < 128);
+        let mut bytes = vec![s.len() as u8];
+        bytes.extend_from_slice(s.as_bytes());
+        bytes
+    }
+
+    /// Decode the call sites in the `ranges` of a Wasm source map: the
+    /// source index and 0-based line and column of each.
+    fn call_sites(map: &serde_json::Value) -> Vec<(usize, u64, u64)> {
+        let mut out = Vec::new();
+        for range in map["ranges"].as_array().unwrap() {
+            for item in range.as_str().unwrap().split(',') {
+                let Some(item) = item.strip_prefix('I') else {
+                    continue;
+                };
+                let (mut values, mut value, mut shift) = (Vec::new(), 0u64, 0);
+                for c in item.bytes() {
+                    let digit = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+                        .iter()
+                        .position(|&b| b == c)
+                        .unwrap() as u64;
+                    value |= (digit & 31) << shift;
+                    shift += 5;
+                    if digit & 32 == 0 {
+                        values.push(value);
+                        (value, shift) = (0, 0);
+                    }
+                }
+                out.push((values[0] as usize, values[1], values[2]));
+            }
+        }
+        out
+    }
+
+    /// Decode the names of the variables (`D` items) in a source's scopes:
+    /// signed name indices, each relative to the previous variable's.
+    fn variable_names(scopes: &str, names: &[serde_json::Value]) -> Vec<String> {
+        let (mut out, mut index) = (Vec::new(), 0i64);
+        for item in scopes.split(',') {
+            let Some(item) = item.strip_prefix('D') else {
+                continue;
+            };
+            let (mut value, mut shift) = (0i64, 0);
+            for c in item.bytes() {
+                let digit = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+                    .iter()
+                    .position(|&b| b == c)
+                    .unwrap() as i64;
+                value |= (digit & 31) << shift;
+                shift += 5;
+                if digit & 32 == 0 {
+                    index += if value & 1 == 1 {
+                        -(value >> 1)
+                    } else {
+                        value >> 1
+                    };
+                    out.push(names[index as usize].as_str().unwrap().to_string());
+                    (value, shift) = (0, 0);
+                }
+            }
+        }
+        out
+    }
+
+    /// Decode the mappings of a Wasm source map into module offsets and, for
+    /// each, the source index and 0-based line it maps to, if any.
+    fn mappings(map: &serde_json::Value) -> Vec<(u64, Option<(usize, u64)>)> {
+        let mut fields = [0i64; 4];
+        let mut out = Vec::new();
+        for segment in map["mappings"].as_str().unwrap().split(',') {
+            let (mut values, mut value, mut shift) = (Vec::new(), 0i64, 0);
+            for c in segment.bytes() {
+                let digit = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+                    .iter()
+                    .position(|&b| b == c)
+                    .unwrap() as i64;
+                value |= (digit & 31) << shift;
+                shift += 5;
+                if digit & 32 == 0 {
+                    values.push(if value & 1 == 1 {
+                        -(value >> 1)
+                    } else {
+                        value >> 1
+                    });
+                    (value, shift) = (0, 0);
+                }
+            }
+            for (field, delta) in fields.iter_mut().zip(&values) {
+                *field += delta;
+            }
+            let location = (values.len() >= 4).then(|| (fields[1] as usize, fields[2] as u64));
+            out.push((fields[0] as u64, location));
+        }
+        out
+    }
+
+    let lib = r#"
+            use wasm_bindgen::prelude::*;
+
+            #[inline(always)]
+            fn double(a: u32) -> u32 {
+                a.wrapping_mul(2)
+            }
+
+            #[wasm_bindgen]
+            pub fn add(a: u32, b: u32) -> u32 {
+                double(a).wrapping_add(b)
+            }
+        "#;
+    let line = |text: &str| lib.lines().position(|line| line.contains(text)).unwrap() as u64;
+    let mut project = Project::new("source_map");
+    project.file("src/lib.rs", lib);
+
+    // `--source-map` writes the map beside the module, records its name in
+    // the module, and leaves the DWARF out.
+    let out_dir = project.wasm_bindgen("--target web --source-map").unwrap();
+    let main = fs::read(out_dir.join("source_map_bg.wasm")).unwrap();
+    wasmparser::validate(&main).unwrap();
+    assert!(
+        !has_dwarf(&main),
+        "main module must not contain DWARF sections"
+    );
+    assert_eq!(
+        custom_sections(&main, "sourceMappingURL"),
+        [name_string("source_map_bg.wasm.map")]
+    );
+    let map: serde_json::Value =
+        serde_json::from_slice(&fs::read(out_dir.join("source_map_bg.wasm.map")).unwrap()).unwrap();
+    assert_eq!(map["version"], 3);
+
+    // Every mapping is in the code section or at its end, and some code maps
+    // to the line that declares `add`.
+    let (code, _) = code_section(&main);
+    let sources = map["sources"].as_array().unwrap();
+    let lib_rs = sources
+        .iter()
+        .position(|source| source.as_str().unwrap().ends_with("src/lib.rs"))
+        .expect("`src/lib.rs` is a source");
+    let mappings = mappings(&map);
+    assert!(mappings
+        .iter()
+        .all(|&(offset, _)| (code.start..=code.end).contains(&(offset as usize))));
+    assert!(mappings
+        .iter()
+        .any(|&(_, location)| location == Some((lib_rs, line("pub fn add")))));
+
+    // The scopes name both functions, and `add`'s range has the call of
+    // `double` inlined into it, at `double(a)` in `add`.
+    let names = map["names"].as_array().unwrap();
+    for name in ["source_map::add", "source_map::double"] {
+        assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
+    }
+    assert!(map["scopes"][lib_rs].is_string());
+    let column = |text: &str| lib.lines().find_map(|l| l.find(text)).unwrap() as u64;
+    let calls: Vec<_> = call_sites(&map)
+        .into_iter()
+        .filter_map(|(source, line, column)| (source == lib_rs).then_some((line, column)))
+        .collect();
+    let call = (line("double(a)"), column("double(a)"));
+    assert!(calls.contains(&call), "{call:?} in {calls:?}");
+
+    // Without `--source-map-variables`, the scopes list no variables (`D`
+    // items) and the ranges bind none (`G` items).
+    let items = |s: &serde_json::Value| -> Vec<char> {
+        s.as_str()
+            .unwrap()
+            .split(',')
+            .filter_map(|item| item.chars().next())
+            .collect()
+    };
+    let has_variables = |map: &serde_json::Value| {
+        let scopes = map["scopes"].as_array().unwrap();
+        let ranges = map["ranges"].as_array().unwrap();
+        scopes
+            .iter()
+            .filter(|s| s.is_string())
+            .any(|s| items(s).contains(&'D'))
+            || ranges.iter().any(|r| items(r).contains(&'G'))
+    };
+    assert!(!has_variables(&map));
+
+    // With it, from the dev profile's full DWARF, the scopes list `add`'s `a`
+    // and `b`, and the ranges bind them to expressions that read them in a
+    // paused frame. The module is the same either way.
+    let out_dir = project
+        .wasm_bindgen("--target web --source-map --source-map-variables")
+        .unwrap();
+    let with_variables = fs::read(out_dir.join("source_map_bg.wasm")).unwrap();
+    assert_eq!(code_section(&main).1, code_section(&with_variables).1);
+    let map: serde_json::Value =
+        serde_json::from_slice(&fs::read(out_dir.join("source_map_bg.wasm.map")).unwrap()).unwrap();
+    assert!(has_variables(&map));
+    let lib_rs = map["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|source| source.as_str().unwrap().ends_with("src/lib.rs"))
+        .expect("`src/lib.rs` is a source");
+    let names = map["names"].as_array().unwrap();
+    let variables = variable_names(map["scopes"][lib_rs].as_str().unwrap(), names);
+    for name in ["a", "b"] {
+        assert!(
+            variables.iter().any(|v| v == name),
+            "{name} in {variables:?}"
+        );
+    }
+    assert!(names
+        .iter()
+        .any(|n| n.as_str().unwrap().contains("locals[")));
+
+    // `--source-map-variables` requires `--source-map`.
+    assert!(project
+        .wasm_bindgen("--target web --source-map-variables")
+        .is_err());
+
+    // The map describes the same code as the module built with the DWARF.
+    let out_dir = project.wasm_bindgen("--target web --keep-debug").unwrap();
+    let with_dwarf = fs::read(out_dir.join("source_map_bg.wasm")).unwrap();
+    assert_eq!(code_section(&main).1, code_section(&with_dwarf).1);
+
+    // With `--keep-debug`, the module keeps its DWARF as well.
+    let out_dir = project
+        .wasm_bindgen("--target web --source-map --keep-debug")
+        .unwrap();
+    let main = fs::read(out_dir.join("source_map_bg.wasm")).unwrap();
+    assert!(has_dwarf(&main));
+    assert!(out_dir.join("source_map_bg.wasm.map").is_file());
+    assert_eq!(custom_sections(&main, "sourceMappingURL").len(), 1);
+
+    // With `--split-debug-info`, the module points at both files.
+    let out_dir = project
+        .wasm_bindgen("--target web --source-map --split-debug-info")
+        .unwrap();
+    let main = fs::read(out_dir.join("source_map_bg.wasm")).unwrap();
+    assert!(!has_dwarf(&main));
+    assert!(has_dwarf(
+        &fs::read(out_dir.join("source_map_bg.debug.wasm")).unwrap()
+    ));
+    assert_eq!(
+        custom_sections(&main, "external_debug_info"),
+        [name_string("source_map_bg.debug.wasm")]
+    );
+    assert_eq!(
+        custom_sections(&main, "sourceMappingURL"),
+        [name_string("source_map_bg.wasm.map")]
+    );
+
+    // `--source-map-url` changes the recorded URL, not the file name.
+    let url = "http://localhost:5173/app_bg.wasm.map";
+    let out_dir = project
+        .wasm_bindgen(&format!("--target web --source-map --source-map-url {url}"))
+        .unwrap();
+    let main = fs::read(out_dir.join("source_map_bg.wasm")).unwrap();
+    assert!(out_dir.join("source_map_bg.wasm.map").is_file());
+    assert_eq!(
+        custom_sections(&main, "sourceMappingURL"),
+        [name_string(url)]
+    );
+
+    // `--source-map-url` requires `--source-map`.
+    assert!(project
+        .wasm_bindgen("--target web --source-map-url http://localhost/app.wasm.map")
+        .is_err());
+
+    // Without DWARF, the map is still written, with no mappings.
+    let mut module = ModuleConfig::new().parse_file(project.build()).unwrap();
+    let no_dwarf = project.root.join("no_dwarf.wasm");
+    module.emit_wasm_file(&no_dwarf).unwrap();
+    let out_dir = run_wasm_bindgen(
+        &no_dwarf,
+        &project.root.join("pkg-no-dwarf"),
+        "--target web --source-map",
+    )
+    .unwrap();
+    let main = fs::read(out_dir.join("no_dwarf_bg.wasm")).unwrap();
+    assert_eq!(
+        custom_sections(&main, "sourceMappingURL"),
+        [name_string("no_dwarf_bg.wasm.map")]
+    );
+    let map: serde_json::Value =
+        serde_json::from_slice(&fs::read(out_dir.join("no_dwarf_bg.wasm.map")).unwrap()).unwrap();
+    assert_eq!(map["mappings"], "");
 }
 
 /// Look up an executable on `PATH`. Used so the test can opportunistically

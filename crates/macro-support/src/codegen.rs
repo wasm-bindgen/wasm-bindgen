@@ -443,6 +443,8 @@ impl ToTokens for ast::Struct {
         // only the wasm symbols carry the per-crate hash.
         let new_fn = Ident::new(&shared::new_function(&name_str), Span::call_site());
         let new_fn_symbol = crate::hash::crate_mangled_symbol(&shared::new_function(&name_str));
+        let class_fn = Ident::new(&shared::class_function(&name_str), Span::call_site());
+        let class_fn_symbol = crate::hash::crate_mangled_symbol(&shared::class_function(&name_str));
         let free_fn = Ident::new(&shared::free_function(&name_str), Span::call_site());
         let free_fn_symbol = crate::hash::crate_mangled_symbol(&shared::free_function(&name_str));
         let unwrap_fn = Ident::new(&shared::unwrap_function(&name_str), Span::call_site());
@@ -452,6 +454,15 @@ impl ToTokens for ast::Struct {
         let class_abi = quote! {
             #wasm_bindgen::__rt::WasmPtr<#wasm_bindgen::__rt::WasmRefCell<#name>>
         };
+        // `__unwrap` can throw, for example for `null` when the class is in
+        // an inheritance chain, or for a proxy whose prototype lookup throws.
+        let unwrap_import = throwing_import_block(
+            quote!(),
+            quote! {
+                #[link_name = #unwrap_fn_symbol]
+                fn #unwrap_fn(ptr: u32) -> #class_abi;
+            },
+        );
         (quote! {
             #[automatically_derived]
             impl #wasm_bindgen::__rt::marker::SupportsConstructor for #name {}
@@ -522,6 +533,28 @@ impl ToTokens for ast::Struct {
                     unsafe {
                         <#wasm_bindgen::JsValue as #wasm_bindgen::convert::FromWasmAbi>
                             ::from_abi(#new_fn(ptr))
+                    }
+                }
+            }
+
+            #[automatically_derived]
+            impl #wasm_bindgen::ExportedClass for #name {
+                fn js_class() -> #wasm_bindgen::JsValue {
+                    #[link(wasm_import_module = "__wbindgen_placeholder__")]
+                    #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
+                    extern "C" {
+                        #[link_name = #class_fn_symbol]
+                        fn #class_fn() -> u32;
+                    }
+
+                    #[cfg(not(all(target_family = "wasm", not(target_os = "wasi"))))]
+                    unsafe fn #class_fn() -> u32 {
+                        panic!("cannot get a JS class outside of the Wasm target")
+                    }
+
+                    unsafe {
+                        <#wasm_bindgen::JsValue as #wasm_bindgen::convert::FromWasmAbi>
+                            ::from_abi(#class_fn())
                     }
                 }
             }
@@ -626,12 +659,7 @@ impl ToTokens for ast::Struct {
             }
 
             const _: () = {
-                #[link(wasm_import_module = "__wbindgen_placeholder__")]
-                #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
-                extern "C" {
-                    #[link_name = #unwrap_fn_symbol]
-                    fn #unwrap_fn(ptr: u32) -> #class_abi;
-                }
+                #unwrap_import
 
                 #[cfg(not(all(target_family = "wasm", not(target_os = "wasi"))))]
                 unsafe fn #unwrap_fn(_: u32) -> #class_abi {
@@ -1225,7 +1253,7 @@ impl TryToTokens for ast::Export {
             (
                 quote! { #syn_ret },
                 quote! { #syn_ret },
-                quote! { #wasm_bindgen_futures::tokio::#block_on(async move { #ret.await }) },
+                quote! { #futures::tokio::#block_on(async move { #ret.await }) },
             )
         } else if self.function.r#async {
             if self.start.is_start() {
@@ -1301,7 +1329,7 @@ impl TryToTokens for ast::Export {
                 // `experimental_tokio = "isolated"` a fresh one held by this
                 // invocation. `schedule` ticks the loop before returning
                 // when safe. Off emscripten (or without the unstable cfg)
-                // `wasm_bindgen_futures::tokio` is a stub whose bound
+                // the `tokio` module is a stub whose bound
                 // reports the unsupported target at the attribute.
                 let promise = if ast::use_js_sys_futures() {
                     quote! { #js_sys::Promise }
@@ -1328,7 +1356,7 @@ impl TryToTokens for ast::Export {
                             let __wbg_fut = __wbg_fut
                                 .take()
                                 .expect("Promise executor invoked more than once");
-                            #wasm_bindgen_futures::tokio::EventLoop::#event_loop().schedule(__wbg_fut, move |__wbg_out| {
+                            #futures::tokio::EventLoop::#event_loop().schedule(__wbg_fut, move |__wbg_out| {
                                 match __wbg_out {
                                     ::core::result::Result::Ok(::core::result::Result::Ok(__wbg_val)) => {
                                         let _ = resolve.call(&#wasm_bindgen::JsValue::UNDEFINED, (&__wbg_val,));
@@ -4276,6 +4304,10 @@ impl ast::ImportFunction {
         // placed on the function's name rather than the `#[wasm_bindgen]`
         // attribute.
         let shim_wasm_bindgen = respan_path(wasm_bindgen, fn_span);
+        // `C-unwind`, as the CLI redirects calls to this shim to the JS
+        // binding, which can throw (see `throwing_import_block`). A Rust
+        // function needs no `cfg(panic)`: under `panic=abort`, calls to it get
+        // no landing pad.
         let shim = quote_spanned! { fn_span =>
             // Route through `__wbindgen_coverage!` rather than writing
             // `#[cfg_attr(wasm_bindgen_unstable_test_coverage, ..)]` here:
@@ -4285,7 +4317,7 @@ impl ast::ImportFunction {
             // needs the `allow_internal_unstable` that the macro carries.
             #shim_wasm_bindgen::__wbindgen_coverage! {
             #[inline(never)]
-            unsafe extern "C" fn breaks_if_inlined<#(#shim_generic_params),*>(
+            unsafe extern "C-unwind" fn breaks_if_inlined<#(#shim_generic_params),*>(
                 #(#shim_abi_args),*
             ) -> #shim_ret_ty
             #shim_where_clause
@@ -5757,12 +5789,11 @@ fn static_init(wasm_bindgen: &syn::Path, ty: &syn::Type, shim_name: &Ident) -> T
     let abi_ret = quote! {
         #wasm_bindgen::convert::WasmRet<<#ty as #wasm_bindgen::convert::FromWasmAbi>::Abi>
     };
+    // The JS evaluates the imported name or property path, which throws for a
+    // missing global or a throwing getter.
+    let import = throwing_import_block(quote!(), quote! { fn #shim_name() -> #abi_ret; });
     quote! {
-        #[link(wasm_import_module = "__wbindgen_placeholder__")]
-        #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
-        extern "C" {
-            fn #shim_name() -> #abi_ret;
-        }
+        #import
 
         #[cfg(not(all(target_family = "wasm", not(target_os = "wasi"))))]
         unsafe fn #shim_name() -> #abi_ret {
@@ -5866,13 +5897,12 @@ fn extern_fn(
     abi_argument_names: &[Ident],
     abi_ret: TokenStream,
 ) -> TokenStream {
+    let import = throwing_import_block(
+        quote! { #(#attrs)* },
+        quote! { fn #import_name(#(#abi_arguments),*) -> #abi_ret; },
+    );
     quote! {
-        #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
-        #(#attrs)*
-        #[link(wasm_import_module = "__wbindgen_placeholder__")]
-        extern "C" {
-            fn #import_name(#(#abi_arguments),*) -> #abi_ret;
-        }
+        #import
 
         #[cfg(not(all(target_family = "wasm", not(target_os = "wasi"))))]
         unsafe fn #import_name(#(#abi_arguments),*) -> #abi_ret {
@@ -5881,6 +5911,36 @@ fn extern_fn(
             )*
             panic!("cannot call wasm-bindgen imported functions on \
                     non-wasm targets");
+        }
+    }
+}
+
+/// The `extern` block on Wasm for `__wbindgen_placeholder__` imports whose JS
+/// can throw.
+///
+/// With `panic=unwind` it is `C-unwind`, so that an exception from JS unwinds
+/// through the Rust frames that called the import, dropping their locals.
+/// Unwinding out of a `"C"` call is undefined behavior, and such calls are
+/// treated as unable to unwind, so their callers lose that cleanup: in
+/// optimized builds, and since rust-lang/rust#166841 in unoptimized builds
+/// too. Otherwise it stays `"C"`, as older rustc, and any rustc with the
+/// `exception-handling` target feature, gives each call to a `C-unwind`
+/// import a landing pad that aborts under `panic=abort`, which adds
+/// exception handling instructions and turns a throw into a trap.
+fn throwing_import_block(attrs: TokenStream, items: TokenStream) -> TokenStream {
+    quote! {
+        #[cfg(all(target_family = "wasm", not(target_os = "wasi"), panic = "unwind"))]
+        #attrs
+        #[link(wasm_import_module = "__wbindgen_placeholder__")]
+        extern "C-unwind" {
+            #items
+        }
+
+        #[cfg(all(target_family = "wasm", not(target_os = "wasi"), not(panic = "unwind")))]
+        #attrs
+        #[link(wasm_import_module = "__wbindgen_placeholder__")]
+        extern "C" {
+            #items
         }
     }
 }
