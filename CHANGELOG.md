@@ -204,6 +204,7 @@
 
 * The `enable-interning` cache uses a faster hasher, and no longer hashes
   strings that are longer than every interned one.
+  [#5550](https://github.com/wasm-bindgen/wasm-bindgen/pull/5550)
 
 ### Fixed
 
