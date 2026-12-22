@@ -233,7 +233,7 @@ impl wasm_bindgen::convert::FromWasmAbi for DelegatingAbi {
 }
 
 #[wasm_bindgen_test]
-async fn exn_caught_jsvalue_does_not_leak_externref() {
+async fn exn_caught_does_not_leak_externref() {
     let initial = wasm_bindgen::externref_heap_live_count();
     // Drop each result explicitly so the final measurement happens after all
     // owned error values are released. Nothing up to that measurement yields

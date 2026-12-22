@@ -19,16 +19,13 @@ use anyhow::{anyhow, bail, Context as _, Error};
 use std::collections::{HashMap, HashSet};
 
 use crate::wasm_conventions;
-use crate::{INITIAL_HEAP_OFFSET, INITIAL_HEAP_VALUES};
+use crate::{INITIAL_HEAP_OFFSET, INITIAL_HEAP_VALUES, NULL_HANDLE};
 use walrus::{ir::*, RefType};
 use walrus::{ConstExpr, FunctionId, GlobalId, Module, TableId, ValType};
 use walrus::{ExportId, ImportId, InstrLocId, TypeId};
 
 // must be kept in sync with src/lib.rs and EXTERNREF_HEAP_START
 const DEFAULT_MIN: u64 = 1024;
-
-/// The fixed table slot holding `null`.
-const NULL_SLOT: i32 = INITIAL_HEAP_OFFSET as i32 + 1;
 
 /// State of the externref pass, used to collect information while bindings are
 /// generated and used eventually to actually execute the entire pass.
@@ -558,7 +555,7 @@ impl Transform<'_> {
                 body.local_tee(scratch_externref).ref_is_null().if_else(
                     ValType::I32,
                     |null| {
-                        null.i32_const(NULL_SLOT);
+                        null.i32_const(NULL_HANDLE as i32);
                     },
                     |value| {
                         value
