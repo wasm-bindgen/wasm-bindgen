@@ -250,6 +250,13 @@
   builds are unchanged.
   [#5494](https://github.com/wasm-bindgen/wasm-bindgen/pull/5494)
 
+* `#[wasm_bindgen(catch)]` imports returning a JS value no longer leak one
+  `externref` table slot each time JS throws, which affected `JsValue`,
+  imported types and the promise of an `async` import alike. A `null` import
+  return now takes the fixed `null` slot rather than a new one, and a caught
+  exception leaves `null` in place of the discarded return value.
+  [#5497](https://github.com/wasm-bindgen/wasm-bindgen/pull/5497)
+
 * Value async iterables in WebIDL (`async iterable<V>`) now only generate a
   `values()` method, matching the WebIDL spec. Previously, they also generated
   `entries()` and `keys()` methods, which do not exist at runtime

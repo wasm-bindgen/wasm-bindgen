@@ -4162,6 +4162,9 @@ if (require('worker_threads').isMainThread) {{
                 let add = self.expose_add_to_externref_table(table, alloc);
                 let add_name = add.to_string();
 
+                // The catch path returns `null` since, unlike `undefined`, a
+                // null reference takes no table slot for the return value that
+                // the caller then discards.
                 self.intrinsic(
                     "handle_error".into(),
                     "handleError".into(),
@@ -4174,6 +4177,7 @@ if (require('worker_threads').isMainThread) {{
                             }} catch (e) {{
                                 const idx = {add}(e);
                                 {store}(idx);
+                                return null;
                             }}
                         }}
                         "
@@ -5774,10 +5778,11 @@ if (require('worker_threads').isMainThread) {{
                 // literal, so we strip the keyword once at the end.
                 let code = if catch && !has_wasm_catch && !is_suspending {
                     self.expose_handle_error()?;
-                    // The catch path of `handleError` returns undefined, which
-                    // would trap converting to `i64` at the JS -> Wasm
-                    // boundary, so substitute a `0n` placeholder (the value is
-                    // discarded once the stored exception is checked).
+                    // The catch path of `handleError` returns `undefined` or
+                    // `null`, which would trap converting to `i64` at the
+                    // JS -> Wasm boundary, so substitute a `0n` placeholder
+                    // (the value is discarded once the stored exception is
+                    // checked).
                     let fallback = match self.module.imports.get(core).kind {
                         walrus::ImportKind::Function(f) => {
                             let ty = self.module.funcs.get(f).ty();

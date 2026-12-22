@@ -18,6 +18,8 @@ pub(crate) const STRING_CONSTANTS_MODULE: &str = "wasm:js/string-constants";
 /// Must be kept in sync with `src/rt/mod.rs` of the `wasm-bindgen` crate.
 pub(crate) const INITIAL_HEAP_OFFSET: usize = 1024;
 pub(crate) const INITIAL_HEAP_VALUES: &[&str] = &["undefined", "null", "true", "false"];
+/// The fixed handle of `null`, its position in `INITIAL_HEAP_VALUES`.
+pub(crate) const NULL_HANDLE: usize = INITIAL_HEAP_OFFSET + 1;
 
 mod decode;
 mod descriptor;
