@@ -210,10 +210,21 @@ impl<'a> ToWbgType<'a> for NonAnyType<'a> {
             NonAnyType::Boolean(t) => t.to_wbg_type(record),
             NonAnyType::Byte(t) => t.to_wbg_type(record),
             NonAnyType::Octet(t) => t.to_wbg_type(record),
+            NonAnyType::Bigint(t) => t.to_wbg_type(record),
+            // As the identifier it was until weedle made `undefined` a type:
+            // only what is returned converts it, with `return_to_wbg_type`.
+            NonAnyType::Undefined(_) => {
+                log::warn!("Unrecognized type: undefined");
+                WbgType::UnknownIdentifier("undefined")
+            }
             NonAnyType::ByteString(t) => t.to_wbg_type(record),
             NonAnyType::DOMString(t) => t.to_wbg_type(record),
             NonAnyType::USVString(t) => t.to_wbg_type(record),
             NonAnyType::Sequence(t) => t.to_wbg_type(record),
+            NonAnyType::AsyncSequence(_) => {
+                log::warn!("Unsupported type: async_sequence");
+                WbgType::UnknownIdentifier("async_sequence")
+            }
             NonAnyType::Object(t) => t.to_wbg_type(record),
             NonAnyType::Symbol(t) => t.to_wbg_type(record),
             NonAnyType::Error(t) => t.to_wbg_type(record),
@@ -269,7 +280,18 @@ impl<'a, T: ToWbgType<'a>> ToWbgType<'a> for MayBeNull<T> {
 
 impl<'a> ToWbgType<'a> for PromiseType<'a> {
     fn to_wbg_type(&self, record: &FirstPassRecord<'a>) -> WbgType<'a> {
-        WbgType::Promise(Box::new(self.generics.body.to_wbg_type(record)))
+        WbgType::Promise(Box::new(return_to_wbg_type(&self.generics.body, record)))
+    }
+}
+
+/// The type of what an operation returns or a promise resolves with, which
+/// may be `undefined`.
+pub(crate) fn return_to_wbg_type<'a>(ty: &Type<'a>, record: &FirstPassRecord<'a>) -> WbgType<'a> {
+    match ty {
+        Type::Single(SingleType::NonAny(NonAnyType::Undefined(t))) if t.q_mark.is_none() => {
+            t.type_.to_wbg_type(record)
+        }
+        _ => ty.to_wbg_type(record),
     }
 }
 
@@ -379,16 +401,8 @@ impl<'a> ToWbgType<'a> for ConstType<'a> {
             ConstType::Boolean(t) => t.to_wbg_type(record),
             ConstType::Byte(t) => t.to_wbg_type(record),
             ConstType::Octet(t) => t.to_wbg_type(record),
+            ConstType::Bigint(t) => t.to_wbg_type(record),
             ConstType::Identifier(t) => t.to_wbg_type(record),
-        }
-    }
-}
-
-impl<'a> ToWbgType<'a> for ReturnType<'a> {
-    fn to_wbg_type(&self, record: &FirstPassRecord<'a>) -> WbgType<'a> {
-        match self {
-            ReturnType::Undefined(t) => t.to_wbg_type(record),
-            ReturnType::Type(t) => t.to_wbg_type(record),
         }
     }
 }
@@ -460,9 +474,6 @@ impl<'a> ToWbgType<'a> for Identifier<'a> {
         } else if self.0 == "UUID" || self.0 == "URI" {
             // UUID and URI are DOMStrings in practice
             return WbgType::DomString;
-        } else if self.0 == "bigint" {
-            // WebIDL bigint maps to js_sys::BigInt
-            return WbgType::BigInt;
         } else if self.0 == "Date" {
             // WebIDL Date maps to js_sys::Date
             return WbgType::Date;
@@ -512,6 +523,7 @@ terms_to_wbg_type! {
     DOMString => DomString
     USVString => UsvString
     Any => Any
+    Bigint => BigInt
     Boolean => Boolean
     Byte => Byte
     Double => Double

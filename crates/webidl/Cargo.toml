@@ -16,7 +16,7 @@ proc-macro2 = "1.0"
 quote = '1.0'
 sourcefile = "0.2"
 syn = { version = '3.0', features = ['extra-traits', 'full'] }
-weedle = "0.13.1"
+weedle = { git = "https://github.com/wasm-bindgen/weedle", branch = "master" }
 
 [lints]
 workspace = true
