@@ -139,4 +139,22 @@ pub enum V {
     B = 0.5,
 }
 
+#[wasm_bindgen]
+pub enum W {
+    A = "a",
+    B = 1i32,
+}
+
+#[wasm_bindgen]
+pub enum X {
+    A = true,
+    B = 1foo,
+}
+
+#[wasm_bindgen]
+pub enum Y {
+    A(u32),
+    B = -0.5f64,
+}
+
 fn main() {}

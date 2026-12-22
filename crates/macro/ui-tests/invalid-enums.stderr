@@ -123,3 +123,21 @@ error: C-style enums with #[wasm_bindgen] may only have numeric literal values t
     |
 139 |     B = 0.5,
     |         ^^^
+
+error: numeric discriminants cannot have a suffix
+   --> ui-tests/invalid-enums.rs:145:9
+    |
+145 |     B = 1i32,
+    |         ^^^^
+
+error: numeric discriminants cannot have a suffix
+   --> ui-tests/invalid-enums.rs:151:9
+    |
+151 |     B = 1foo,
+    |         ^^^^
+
+error: numeric discriminants cannot have a suffix
+   --> ui-tests/invalid-enums.rs:157:10
+    |
+157 |     B = -0.5f64,
+    |          ^^^^^^

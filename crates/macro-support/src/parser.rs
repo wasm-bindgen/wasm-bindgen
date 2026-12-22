@@ -2767,6 +2767,9 @@ fn enum_literal(expr: &syn::Expr) -> Result<ast::EnumLiteral, Diagnostic> {
     let number = match lit {
         syn::Lit::Str(s) => return Ok(ast::EnumLiteral::String(s.value())),
         syn::Lit::Bool(b) => return Ok(ast::EnumLiteral::Boolean(b.value)),
+        syn::Lit::Int(_) | syn::Lit::Float(_) if !lit.suffix().is_empty() => {
+            bail_span!(lit, "numeric discriminants cannot have a suffix")
+        }
         syn::Lit::Int(int) => match int.base10_parse::<u64>() {
             // The integers a JS number holds exactly.
             Ok(value) if value < 1 << 53 => value as f64,
