@@ -200,6 +200,7 @@
 * Strings of up to 12 ASCII characters passed from Rust to JS are now built in
   the generated glue instead of with `TextDecoder`, whose fixed cost per call
   dominates for short strings.
+  [#5548](https://github.com/wasm-bindgen/wasm-bindgen/pull/5548)
 
 ### Fixed
 
