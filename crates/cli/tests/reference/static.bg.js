@@ -5,7 +5,7 @@ export function __wbg___wbindgen_throw_4c88d8bf264fd984(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
 }
 export function __wbg_static_accessor_NAMESPACE_OPTIONAL_b9bf8f551b93cb41() {
-    const ret = typeof test === 'undefined' ? undefined : test?.NAMESPACE_OPTIONAL;
+    const ret = (o => o == null ? undefined : o.NAMESPACE_OPTIONAL)(typeof test === 'undefined' ? undefined : test);
     return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
 }
 export function __wbg_static_accessor_NAMESPACE_PLAIN_a008a31c5522d406() {
@@ -13,7 +13,7 @@ export function __wbg_static_accessor_NAMESPACE_PLAIN_a008a31c5522d406() {
     return ret;
 }
 export function __wbg_static_accessor_NESTED_NAMESPACE_OPTIONAL_95bd855aa229802c() {
-    const ret = typeof test1 === 'undefined' ? undefined : test1?.test2?.NESTED_NAMESPACE_OPTIONAL;
+    const ret = (o => o == null ? undefined : o.NESTED_NAMESPACE_OPTIONAL)((o => o == null ? undefined : o.test2)(typeof test1 === 'undefined' ? undefined : test1));
     return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
 }
 export function __wbg_static_accessor_NESTED_NAMESPACE_PLAIN_96275dd6d61a36d2() {
