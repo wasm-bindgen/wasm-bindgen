@@ -504,6 +504,10 @@ impl Bindgen {
             .is_some()
             && matches!(self.mode, OutputMode::Emscripten);
 
+        // The pre-init exports a crate lists itself, for builds that can't
+        // pass `--experimental-pre-init`.
+        let listed_pre_init = transforms::pre_init::exports_from_section(&mut module)?;
+
         // Enable reference type transformations if the module is already using
         // it. `strip = true` drops the `target_features` section, in which case
         // the runtime's externref intrinsics show it was built with reference
@@ -694,14 +698,30 @@ impl Bindgen {
 
         // Make the pre-init function part of the start sequence, before the
         // JS generation decides how the start function is called.
+        let mut emscripten_pre_init = Vec::new();
         let pre_init_plan = match &self.pre_init {
-            Some((exports, mode)) => {
-                if self.mode.emscripten() || thread_count.is_some() {
-                    bail!("pre-init isn't supported with Emscripten or threads yet");
-                }
-                transforms::pre_init::wire(&mut module, exports, *mode)?
+            Some(_) if self.mode.emscripten() => {
+                bail!(
+                    "Emscripten builds take the pre-init exports from the `{}` section, not \
+                     `--experimental-pre-init`",
+                    transforms::pre_init::SECTION
+                );
             }
-            None => None,
+            Some(_) if thread_count.is_some() => {
+                bail!("pre-init isn't supported with threads yet");
+            }
+            None if thread_count.is_some() && !listed_pre_init.is_empty() => {
+                bail!("pre-init isn't supported with threads yet");
+            }
+            Some((exports, mode)) => transforms::pre_init::wire(&mut module, exports, *mode)?,
+            None if self.mode.emscripten() => {
+                emscripten_pre_init =
+                    transforms::pre_init::wire_emscripten(&mut module, &listed_pre_init)?;
+                None
+            }
+            None => {
+                transforms::pre_init::wire(&mut module, &listed_pre_init, PreInitMode::Runtime)?
+            }
         };
 
         // We've done a whole bunch of transformations to the Wasm module, many
@@ -721,6 +741,7 @@ impl Bindgen {
             .delete_typed::<wit::NonstandardWitSection>()
             .unwrap();
         let mut cx = js::Context::new(&mut module, self, &adapters, &aux)?;
+        cx.emscripten_pre_init = emscripten_pre_init;
         cx.generate()?;
         let js::FinalizedOutput {
             js,

@@ -113,6 +113,9 @@ pub struct Context<'a> {
     es_module_imports: String,
     intrinsics: Option<BTreeMap<Cow<'static, str>, Cow<'static, str>>>,
     emscripten_library: String,
+    /// The pre-init exports `transforms::pre_init::wire_emscripten` wired, in
+    /// the order they run.
+    pub emscripten_pre_init: Vec<String>,
     /// ESM `import { ... } from "..."` statements collected for the
     /// emscripten output mode. Written to a sidecar `library_bindgen.extern-pre.js`
     /// that emcc loads via `--extern-pre-js` so the imports land at module
@@ -411,6 +414,7 @@ impl<'a> Context<'a> {
             stack_pointer_shim_injected: false,
             qualified_to_identifier: Default::default(),
             emscripten_library: String::new(),
+            emscripten_pre_init: Vec::new(),
             emscripten_extern_pre_js: String::new(),
             adapter_deps: Default::default(),
             emscripten_global_deps: Default::default(),
@@ -1212,6 +1216,24 @@ impl<'a> Context<'a> {
         }
         imports.push_str("});\n\n");
 
+        // The import `transforms::pre_init::wire_emscripten` calls, with the
+        // 1-based index of the running function, when a pre-init function is
+        // about to call JS. `abort` prints the message, then traps.
+        if self
+            .module
+            .imports
+            .iter()
+            .any(|i| i.module == "env" && i.name == crate::transforms::pre_init::JS_CALL_IMPORT)
+        {
+            imports.push_str(&format!(
+                "addToLibrary({{\n  {}: (index) => abort(`pre-init: ${{{}[index - 1]}} called \
+                 JavaScript, but pre-init runs before the module starts, so it may only run \
+                 Wasm code`),\n}});\n\n",
+                crate::transforms::pre_init::JS_CALL_IMPORT,
+                serde_json::to_string(&self.emscripten_pre_init).expect("strings serialize"),
+            ));
+        }
+
         // Inject Imports
         for (id, def) in iter_by_import(&self.wasm_import_definitions, self.module) {
             let import = self.module.imports.get(*id);
@@ -1930,6 +1952,21 @@ if (require('worker_threads').isMainThread) {{
         } else {
             String::new()
         };
+        // Pre-init functions (`transforms::pre_init::wire_emscripten`) run
+        // before the start function.
+        let pre_init_logic = if self
+            .module
+            .exports
+            .iter()
+            .any(|e| e.name == crate::transforms::pre_init::RUN_EXPORT)
+        {
+            format!(
+                "{}();",
+                emscripten_mangle(crate::transforms::pre_init::RUN_EXPORT)
+            )
+        } else {
+            String::new()
+        };
         let start_logic = if needs_manual_start {
             format!("{}();", emscripten_mangle("__wbindgen_start"))
         } else {
@@ -1996,6 +2033,7 @@ if (require('worker_threads').isMainThread) {{
                 $initBindgen: () => {{
                     {abort_hook_logic}
                     {initialize_logic}
+                    {pre_init_logic}
                     {start_logic}
                     {classes_and_exports}
                 }}

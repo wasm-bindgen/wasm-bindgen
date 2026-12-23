@@ -27,12 +27,18 @@
 //! [`PreInitMode::Runtime`] the same rule holds: every call to an imported
 //! function traps while the function runs, so a module behaves the same way
 //! whether or not its build could take the snapshot.
+//!
+//! A crate can also list the exports in a [`SECTION`] custom section, which
+//! is how Emscripten builds get them: Emscripten's linker runs wasm-bindgen
+//! with arguments of its own. There, [`wire_emscripten`] wires them for the
+//! JS start sequence Emscripten has instead of a start function, and the
+//! snapshot is a step on the linker's final output.
 
 mod node;
 
 pub use node::NodeRunner;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{bail, Context, Error};
 use walrus::ir::{Call, ReturnCall, Value, VisitorMut};
@@ -48,6 +54,13 @@ pub const MEMORY_EXPORT: &str = "__wbindgen_pre_init_memory";
 /// The snapshot runner reads mutable global `N` through the export with this
 /// prefix and `N`, the global's position in `PreInitPlan::globals`.
 pub const GLOBAL_PREFIX: &str = "__wbindgen_pre_init_global_";
+
+/// The custom section a crate lists its pre-init exports in, each name
+/// followed by a NUL byte. The linker joins the entries of every crate.
+pub const SECTION: &str = "__wasm_bindgen_pre_init";
+/// The import an Emscripten module calls when its pre-init function is about
+/// to call one of wasm-bindgen's imports. The JS glue throws from it.
+pub const JS_CALL_IMPORT: &str = "__wbindgen_pre_init_js_call";
 
 /// How `Bindgen::pre_init` handles the function.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,23 +130,7 @@ pub fn wire<S: AsRef<str>>(
     exports: &[S],
     mode: PreInitMode,
 ) -> Result<Option<PreInitPlan>, Error> {
-    let mut funcs = Vec::new();
-    let mut export_ids = Vec::new();
-    for export in exports {
-        let export = export.as_ref();
-        let Some(user_export) = module.exports.iter().find(|e| e.name == export) else {
-            continue;
-        };
-        let ExportItem::Function(func) = user_export.item else {
-            bail!("pre-init: the export `{export}` isn't a function");
-        };
-        let ty = module.types.get(module.funcs.get(func).ty());
-        if !ty.params().is_empty() || !ty.results().is_empty() {
-            bail!("pre-init: `{export}` must take no arguments and return nothing");
-        }
-        export_ids.push(user_export.id());
-        funcs.push(func);
-    }
+    let (funcs, export_ids) = pre_init_functions(module, exports)?;
     if funcs.is_empty() {
         return Ok(None);
     }
@@ -200,7 +197,13 @@ pub fn wire<S: AsRef<str>>(
     module.start = Some(start);
 
     if let Some(flag) = in_pre_init {
-        trap_imports_while(module, flag, run);
+        let imports = module
+            .funcs
+            .iter()
+            .filter(|f| matches!(f.kind, FunctionKind::Import(_)))
+            .map(|f| f.id())
+            .collect();
+        guard_imports_while(module, flag, run, imports, None);
     }
 
     let mut plan = PreInitPlan {
@@ -242,6 +245,117 @@ pub fn wire<S: AsRef<str>>(
     Ok(Some(plan))
 }
 
+/// The functions of `exports`, in that order, and their exports. Exports the
+/// module doesn't have are skipped.
+fn pre_init_functions<S: AsRef<str>>(
+    module: &Module,
+    exports: &[S],
+) -> Result<(Vec<FunctionId>, Vec<walrus::ExportId>), Error> {
+    let mut funcs = Vec::new();
+    let mut export_ids = Vec::new();
+    for export in exports {
+        let export = export.as_ref();
+        let Some(user_export) = module.exports.iter().find(|e| e.name == export) else {
+            continue;
+        };
+        let ExportItem::Function(func) = user_export.item else {
+            bail!("pre-init: the export `{export}` isn't a function");
+        };
+        let ty = module.types.get(module.funcs.get(func).ty());
+        if !ty.params().is_empty() || !ty.results().is_empty() {
+            bail!("pre-init: `{export}` must take no arguments and return nothing");
+        }
+        export_ids.push(user_export.id());
+        funcs.push(func);
+    }
+    Ok((funcs, export_ids))
+}
+
+/// Removes the [`SECTION`] sections and returns the exports they list, in
+/// byte order of their names: the order the functions run in.
+pub fn exports_from_section(module: &mut Module) -> Result<Vec<String>, Error> {
+    let mut names = BTreeSet::new();
+    while let Some(raw) = module.customs.remove_raw(SECTION) {
+        for name in raw.data.split(|&b| b == 0).filter(|n| !n.is_empty()) {
+            let name = std::str::from_utf8(name)
+                .with_context(|| format!("pre-init: the `{SECTION}` section isn't UTF-8"))?;
+            names.insert(name.to_string());
+        }
+    }
+    Ok(names.into_iter().collect())
+}
+
+/// Wires the functions of `exports` for Emscripten, whose start sequence is
+/// JS: its glue calls wasm-bindgen's start export from an init callback,
+/// before its own runtime (the file system, static constructors) is set up.
+/// The functions run from [`RUN_EXPORT`], which the same callback calls
+/// first, and which runs them in that order:
+///
+/// ```text
+/// __wbindgen_pre_init:
+///     in_pre_init = 1; call $pre_init_0; in_pre_init = 2; call $pre_init_1; ...
+///     in_pre_init = 0
+/// ```
+///
+/// While they run, each call to one of wasm-bindgen's imports calls
+/// [`JS_CALL_IMPORT`] first with `in_pre_init`, which aborts naming the
+/// function: only Wasm code may run. The C
+/// runtime's imports (heap growth, clocks) are left alone. The snapshot, a
+/// step on Emscripten's final output, answers them with Emscripten's own JS
+/// and keeps the state only if it's reproducible; it then empties
+/// [`RUN_EXPORT`], so nothing writes `in_pre_init` and an optimizer folds the
+/// checks away. Returns the exports it wired, in the order they run.
+pub fn wire_emscripten<S: AsRef<str>>(
+    module: &mut Module,
+    exports: &[S],
+) -> Result<Vec<String>, Error> {
+    let (funcs, export_ids) = pre_init_functions(module, exports)?;
+    if funcs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let names = export_ids
+        .iter()
+        .map(|&id| module.exports.get(id).name.clone())
+        .collect::<Vec<_>>();
+    for id in export_ids {
+        module.exports.delete(id);
+    }
+    let bindgen_imports = module
+        .customs
+        .get_typed::<crate::wit::NonstandardWitSection>()
+        .map(|wit| {
+            wit.implements
+                .iter()
+                .map(|(_, f, _)| *f)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+    let in_pre_init =
+        module
+            .globals
+            .add_local(ValType::I32, true, false, ConstExpr::Value(Value::I32(0)));
+    let mut builder = FunctionBuilder::new(&mut module.types, &[], &[]);
+    builder.name(RUN_EXPORT.to_string());
+    let mut body = builder.func_body();
+    // The flag holds the 1-based index of the running function, which the
+    // JS-call import is passed so it can name it.
+    for (index, &func) in funcs.iter().enumerate() {
+        body.i32_const(index as i32 + 1)
+            .global_set(in_pre_init)
+            .call(func);
+    }
+    body.i32_const(0).global_set(in_pre_init);
+    let run = builder.finish(Vec::new(), &mut module.funcs);
+    module.exports.add(RUN_EXPORT, run);
+
+    let ty = module.types.add(&[ValType::I32], &[]);
+    let (js_call, _) = module.add_import_func(crate::PLACEHOLDER_MODULE, JS_CALL_IMPORT, ty);
+    module.funcs.get_mut(js_call).name = Some(JS_CALL_IMPORT.to_string());
+    guard_imports_while(module, in_pre_init, run, bindgen_imports, Some(js_call));
+    Ok(names)
+}
+
 /// The module's memory, which must be its only one and not imported or shared.
 fn single_local_memory(module: &Module) -> Result<MemoryId, Error> {
     let mut memories = module.memories.iter();
@@ -254,18 +368,21 @@ fn single_local_memory(module: &Module) -> Result<MemoryId, Error> {
     Ok(memory.id())
 }
 
-/// Points every call to an imported function at a wrapper that traps while
-/// `flag` is set, so the runtime mode rejects the calls a snapshot can't make.
-/// The calls `run` makes itself are left alone: it only calls the function.
-fn trap_imports_while(module: &mut Module, flag: GlobalId, run: FunctionId) {
-    let imports = module
-        .funcs
-        .iter()
-        .filter(|f| matches!(f.kind, FunctionKind::Import(_)))
-        .map(|f| (f.id(), f.ty()))
-        .collect::<Vec<_>>();
+/// Points every call to one of the imported functions `imports` at a wrapper
+/// that, while `flag` is set, traps, or calls `on_call` with `flag` first if
+/// given, so the
+/// calls a snapshot can't make are rejected. The calls `run` makes itself are
+/// left alone: it only calls the functions.
+fn guard_imports_while(
+    module: &mut Module,
+    flag: GlobalId,
+    run: FunctionId,
+    imports: Vec<FunctionId>,
+    on_call: Option<FunctionId>,
+) {
     let mut wrappers = BTreeMap::new();
-    for (import, ty) in imports {
+    for import in imports {
+        let ty = module.funcs.get(import).ty();
         let name = module.funcs.get(import).name.clone();
         let (params, results) = {
             let ty = module.types.get(ty);
@@ -284,8 +401,13 @@ fn trap_imports_while(module: &mut Module, flag: GlobalId, run: FunctionId) {
         let mut body = builder.func_body();
         body.global_get(flag).if_else(
             None,
-            |then| {
-                then.unreachable();
+            |then| match on_call {
+                Some(on_call) => {
+                    then.global_get(flag).call(on_call);
+                }
+                None => {
+                    then.unreachable();
+                }
             },
             |_| {},
         );
@@ -296,7 +418,11 @@ fn trap_imports_while(module: &mut Module, flag: GlobalId, run: FunctionId) {
         let wrapper = builder.finish(args, &mut module.funcs);
         wrappers.insert(import, wrapper);
     }
-    let skip = wrappers.values().copied().chain([run]).collect::<Vec<_>>();
+    let skip = wrappers
+        .values()
+        .copied()
+        .chain([run])
+        .collect::<BTreeSet<_>>();
     struct Redirect<'a>(&'a BTreeMap<FunctionId, FunctionId>);
     impl VisitorMut for Redirect<'_> {
         fn visit_call_mut(&mut self, instr: &mut Call) {
@@ -611,5 +737,123 @@ mod tests {
         assert!(c < a, "{text}");
         assert!(!run[..run.find("(func").unwrap_or(run.len())].contains("call $b"));
         drop(plan);
+    }
+
+    #[test]
+    fn exports_from_section_reads_every_section_in_run_order() {
+        let mut module = wat_module("(module)");
+        for data in [&b"b\0a\0"[..], b"a\0", b"__x$c\0"] {
+            module.customs.add(walrus::RawCustomSection {
+                name: SECTION.to_string(),
+                data: data.to_vec(),
+            });
+        }
+        let names = exports_from_section(&mut module).unwrap();
+        assert_eq!(names, ["__x$c", "a", "b"]);
+        assert!(module.customs.remove_raw(SECTION).is_none());
+    }
+
+    #[test]
+    fn wire_emscripten_numbers_the_functions_it_runs() {
+        let mut module = wat_module(
+            r#"(module
+                (memory 1)
+                (func $a)
+                (func $b)
+                (export "a" (func $a))
+                (export "b" (func $b)))"#,
+        );
+        let names = wire_emscripten(&mut module, &["b", "missing", "a"]).unwrap();
+        assert_eq!(names, ["b", "a"]);
+        assert!(module
+            .exports
+            .iter()
+            .all(|e| e.name != "a" && e.name != "b"));
+        let text = wasmprinter::print_bytes(module.emit_wasm()).unwrap();
+        assert!(
+            text.contains(&format!(
+                "(import \"{}\" \"{JS_CALL_IMPORT}\" (func",
+                crate::PLACEHOLDER_MODULE
+            )),
+            "{text}"
+        );
+        let run = text
+            .split(&format!("(func ${RUN_EXPORT} "))
+            .nth(1)
+            .expect("the run function");
+        let run = &run[..run.find("\n  (").unwrap_or(run.len())];
+        let order = [
+            "i32.const 1",
+            "call $b",
+            "i32.const 2",
+            "call $a",
+            "i32.const 0",
+        ]
+        .map(|op| run.find(op).unwrap_or_else(|| panic!("{op} in {run}")));
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "{run}");
+    }
+
+    #[test]
+    fn wire_emscripten_without_the_exports_changes_nothing() {
+        let mut module = wat_module(r#"(module (memory 1) (func $f) (export "f" (func $f)))"#);
+        let before = module.emit_wasm();
+        assert!(wire_emscripten(&mut module, &["missing"])
+            .unwrap()
+            .is_empty());
+        assert_eq!(module.emit_wasm(), before);
+    }
+
+    #[test]
+    fn guarded_imports_report_the_running_function() {
+        let mut module = wat_module(
+            r#"(module
+                (import "env" "js" (func $js (param i32)))
+                (import "env" "report" (func $report (param i32)))
+                (global $flag (mut i32) (i32.const 0))
+                (func $run)
+                (func $user (export "user") i32.const 5 call $js))"#,
+        );
+        let import = |name: &str| {
+            module
+                .imports
+                .iter()
+                .find_map(|i| match i.kind {
+                    walrus::ImportKind::Function(f) if i.name == name => Some(f),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let (js, report) = (import("js"), import("report"));
+        let flag = module.globals.iter().next().unwrap().id();
+        let run = module.funcs.by_name("run").unwrap();
+        guard_imports_while(&mut module, flag, run, vec![js], Some(report));
+        let text = wasmprinter::print_bytes(module.emit_wasm()).unwrap();
+        let user = text.split("(func $user").nth(1).unwrap();
+        assert!(
+            !user[..user.find("\n  (").unwrap()].contains("call $js"),
+            "{text}"
+        );
+        let wrapper = text
+            .split("(func $\"pre-init called an import (js)\"")
+            .nth(1)
+            .unwrap();
+        let wrapper = &wrapper[..wrapper.find("\n  (").unwrap_or(wrapper.len())];
+        let order = [
+            "global.get $flag",
+            "if",
+            "global.get $flag",
+            "call $report",
+            "call $js",
+        ]
+        .iter()
+        .scan(0, |at, op| {
+            let found = wrapper[*at..].find(op).map(|i| *at + i);
+            if let Some(i) = found {
+                *at = i + op.len();
+            }
+            Some(found)
+        })
+        .collect::<Vec<_>>();
+        assert!(order.iter().all(Option::is_some), "{wrapper}");
     }
 }
