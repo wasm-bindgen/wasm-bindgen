@@ -144,9 +144,9 @@ struct Args {
         long = "experimental-pre-init",
         value_name = "EXPORT",
         help = "Run the function the module exports as EXPORT at build time, in Node, and keep \
-                the state it leaves (experimental)"
+                the state it leaves (experimental). Repeat it to run several functions, in order"
     )]
-    pre_init: Option<String>,
+    pre_init: Vec<String>,
     #[arg(
         long = "experimental-pre-init-at-runtime",
         requires = "pre_init",
@@ -248,12 +248,12 @@ fn rmain(args: &Args) -> Result<Output, Error> {
         .reset_state_function(args.generate_reset_state)
         .force_enable_abort_handler(args.force_enable_abort_handler);
 
-    if let Some(ref export) = args.pre_init {
-        let mode = if args.pre_init_at_runtime {
-            wasm_bindgen_cli_support::PreInitMode::Runtime
-        } else {
-            wasm_bindgen_cli_support::PreInitMode::Snapshot
-        };
+    let mode = if args.pre_init_at_runtime {
+        wasm_bindgen_cli_support::PreInitMode::Runtime
+    } else {
+        wasm_bindgen_cli_support::PreInitMode::Snapshot
+    };
+    for export in &args.pre_init {
         b.pre_init(export, mode);
     }
     if let Some(ref url) = args.debug_info_url {

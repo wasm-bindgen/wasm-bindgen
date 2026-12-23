@@ -1,12 +1,13 @@
 //! Pre-initialization: run a module's initialization function once at build
 //! time and keep the state it leaves, in the spirit of Wizer.
 //!
-//! The function is named by an export (`Bindgen::pre_init`). [`wire`] makes it
-//! part of the module's start sequence:
+//! The function is named by an export (`Bindgen::pre_init`), or several are,
+//! which then run in the order they were named. [`wire`] makes them part of
+//! the module's start sequence:
 //!
 //! ```text
 //! start:
-//!     if !done { done = 1; call $pre_init }
+//!     if !done { done = 1; call $pre_init_0; call $pre_init_1; ... }
 //!     call $previous_start
 //! ```
 //!
@@ -108,23 +109,33 @@ pub trait PreInitRunner {
     fn run(&self, run: &PreInitRun) -> Result<PreInitState, Error>;
 }
 
-/// Makes `export`'s function part of the start sequence. Returns `None` when
-/// the module has no such export, and changes nothing then.
-pub fn wire(
+/// Makes the functions of `exports` part of the start sequence, called in
+/// that order. Exports the module doesn't have are skipped; returns `None`
+/// when it has none of them, and changes nothing then.
+pub fn wire<S: AsRef<str>>(
     module: &mut Module,
-    export: &str,
+    exports: &[S],
     mode: PreInitMode,
 ) -> Result<Option<PreInitPlan>, Error> {
-    let Some(user_export) = module.exports.iter().find(|e| e.name == export) else {
+    let mut funcs = Vec::new();
+    let mut export_ids = Vec::new();
+    for export in exports {
+        let export = export.as_ref();
+        let Some(user_export) = module.exports.iter().find(|e| e.name == export) else {
+            continue;
+        };
+        let ExportItem::Function(func) = user_export.item else {
+            bail!("pre-init: the export `{export}` isn't a function");
+        };
+        let ty = module.types.get(module.funcs.get(func).ty());
+        if !ty.params().is_empty() || !ty.results().is_empty() {
+            bail!("pre-init: `{export}` must take no arguments and return nothing");
+        }
+        export_ids.push(user_export.id());
+        funcs.push(func);
+    }
+    if funcs.is_empty() {
         return Ok(None);
-    };
-    let user_export_id = user_export.id();
-    let ExportItem::Function(func) = user_export.item else {
-        bail!("pre-init: the export `{export}` isn't a function");
-    };
-    let ty = module.types.get(module.funcs.get(func).ty());
-    if !ty.params().is_empty() || !ty.results().is_empty() {
-        bail!("pre-init: `{export}` must take no arguments and return nothing");
     }
     let memory = single_local_memory(module)?;
     if module
@@ -138,8 +149,10 @@ pub fn wire(
         );
     }
 
-    // The function is reached through the start function from now on.
-    module.exports.delete(user_export_id);
+    // The functions are reached through the start function from now on.
+    for id in export_ids {
+        module.exports.delete(id);
+    }
 
     let done = module
         .globals
@@ -164,7 +177,9 @@ pub fn wire(
                 if let Some(flag) = in_pre_init {
                     then.i32_const(1).global_set(flag);
                 }
-                then.call(func);
+                for &func in &funcs {
+                    then.call(func);
+                }
                 if let Some(flag) = in_pre_init {
                     then.i32_const(0).global_set(flag);
                 }
@@ -477,7 +492,7 @@ mod tests {
     fn no_export_changes_nothing() {
         let mut module = wat_module(r#"(module (memory 1) (func $f) (export "f" (func $f)))"#);
         let before = module.emit_wasm();
-        assert!(wire(&mut module, "missing", PreInitMode::Snapshot)
+        assert!(wire(&mut module, &["missing"], PreInitMode::Snapshot)
             .unwrap()
             .is_none());
         assert_eq!(module.emit_wasm(), before);
@@ -493,7 +508,7 @@ mod tests {
                 (start $start)
                 (export "init" (func $init)))"#,
         );
-        wire(&mut module, "init", PreInitMode::Runtime)
+        wire(&mut module, &["init"], PreInitMode::Runtime)
             .unwrap()
             .unwrap();
         assert!(module.exports.iter().all(|e| e.name != "init"));
@@ -523,7 +538,7 @@ mod tests {
                 (func $init)
                 (export "init" (func $init)))"#,
         );
-        let plan = wire(&mut module, "init", PreInitMode::Snapshot)
+        let plan = wire(&mut module, &["init"], PreInitMode::Snapshot)
             .unwrap()
             .unwrap();
         snapshot(&mut module, plan, &Fake).unwrap();
@@ -554,7 +569,7 @@ mod tests {
                 (export "init" (func $init))
                 (export "used" (func $used)))"#,
         );
-        let plan = wire(&mut module, "init", PreInitMode::Snapshot)
+        let plan = wire(&mut module, &["init"], PreInitMode::Snapshot)
             .unwrap()
             .unwrap();
         snapshot(&mut module, plan, &Fake).unwrap();
@@ -565,5 +580,36 @@ mod tests {
         assert!(text.contains("$start"), "{text}");
         assert!(text.contains("$shared"), "{text}");
         assert!(text.contains("(start"), "{text}");
+    }
+
+    #[test]
+    fn calls_several_exports_in_order() {
+        let mut module = wat_module(
+            r#"(module
+                (memory 1)
+                (func $a)
+                (func $b)
+                (func $c)
+                (export "a" (func $a))
+                (export "b" (func $b))
+                (export "c" (func $c)))"#,
+        );
+        let plan = wire(&mut module, &["c", "missing", "a"], PreInitMode::Runtime)
+            .unwrap()
+            .unwrap();
+        assert!(module
+            .exports
+            .iter()
+            .all(|e| e.name != "a" && e.name != "c"));
+        assert!(module.exports.iter().any(|e| e.name == "b"));
+        let text = wasmprinter::print_bytes(module.emit_wasm()).unwrap();
+        let run = text
+            .split("(func $__wbindgen_pre_init ")
+            .nth(1)
+            .expect("the guarded call");
+        let (c, a) = (run.find("call $c").unwrap(), run.find("call $a").unwrap());
+        assert!(c < a, "{text}");
+        assert!(!run[..run.find("(func").unwrap_or(run.len())].contains("call $b"));
+        drop(plan);
     }
 }

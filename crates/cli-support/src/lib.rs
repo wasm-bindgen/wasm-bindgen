@@ -68,7 +68,7 @@ pub struct Bindgen {
     generate_reset_state: bool,
     force_enable_abort_handler: bool,
     js_string_builtins: bool,
-    pre_init: Option<(String, PreInitMode)>,
+    pre_init: Option<(Vec<String>, PreInitMode)>,
     pre_init_runner: Option<Box<dyn PreInitRunner>>,
 }
 
@@ -407,8 +407,18 @@ impl Bindgen {
     /// starts from the memory and globals it left. The function may only run
     /// Wasm code: a call to an import fails the build, or traps in
     /// [`PreInitMode::Runtime`]. A module without the export is unchanged.
+    ///
+    /// Called more than once, the functions run in the order they were named,
+    /// all with the last `mode`. Exports the module doesn't have are skipped.
     pub fn pre_init(&mut self, export: &str, mode: PreInitMode) -> &mut Bindgen {
-        self.pre_init = Some((export.to_string(), mode));
+        let exports = match self.pre_init.take() {
+            Some((mut exports, _)) => {
+                exports.push(export.to_string());
+                exports
+            }
+            None => vec![export.to_string()],
+        };
+        self.pre_init = Some((exports, mode));
         self
     }
 
@@ -685,11 +695,11 @@ impl Bindgen {
         // Make the pre-init function part of the start sequence, before the
         // JS generation decides how the start function is called.
         let pre_init_plan = match &self.pre_init {
-            Some((export, mode)) => {
+            Some((exports, mode)) => {
                 if self.mode.emscripten() || thread_count.is_some() {
                     bail!("pre-init isn't supported with Emscripten or threads yet");
                 }
-                transforms::pre_init::wire(&mut module, export, *mode)?
+                transforms::pre_init::wire(&mut module, exports, *mode)?
             }
             None => None,
         };
