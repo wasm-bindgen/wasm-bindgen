@@ -64,6 +64,9 @@ pub struct PreInitPlan {
     globals: Vec<GlobalId>,
     temporary_exports: Vec<walrus::ExportId>,
     mode: PreInitMode,
+    /// The guarded call, and the start function that calls it.
+    run: FunctionId,
+    start: FunctionId,
 }
 
 impl PreInitPlan {
@@ -178,7 +181,8 @@ pub fn wire(
     if let Some(previous) = previous {
         builder.func_body().call(previous);
     }
-    module.start = Some(builder.finish(Vec::new(), &mut module.funcs));
+    let start = builder.finish(Vec::new(), &mut module.funcs);
+    module.start = Some(start);
 
     if let Some(flag) = in_pre_init {
         trap_imports_while(module, flag, run);
@@ -189,6 +193,8 @@ pub fn wire(
         globals: Vec::new(),
         temporary_exports: Vec::new(),
         mode,
+        run,
+        start,
     };
     if mode == PreInitMode::Snapshot {
         plan.temporary_exports
@@ -345,14 +351,22 @@ pub fn snapshot(
     for id in ids {
         module.data.delete(id);
     }
+    for memory in module.memories.iter_mut() {
+        memory.data_segments.clear();
+    }
     for (offset, bytes) in segments(&state.memory) {
-        module.data.add(
+        let id = module.data.add(
             DataKind::Active {
                 memory: plan.memory,
                 offset: ConstExpr::Value(Value::I32(offset as i32)),
             },
             bytes.to_vec(),
         );
+        module
+            .memories
+            .get_mut(plan.memory)
+            .data_segments
+            .insert(id);
     }
     let memory = module.memories.get_mut(plan.memory);
     memory.initial = memory.initial.max((state.memory.len() / PAGE) as u64);
@@ -360,6 +374,17 @@ pub fn snapshot(
     for id in plan.temporary_exports {
         module.exports.delete(id);
     }
+
+    // The function's work is in the snapshot, so the start function stops
+    // calling it. Unless something else calls it, the function, everything
+    // only it reached and the `done` flag are now unreachable and the GC
+    // removes them.
+    if let FunctionKind::Local(start) = &mut module.funcs.get_mut(plan.start).kind {
+        start.builder_mut().func_body().instrs_mut().retain(
+            |(instr, _)| !matches!(instr, walrus::ir::Instr::Call(c) if c.func == plan.run),
+        );
+    }
+    walrus::passes::gc::run(module);
     Ok(())
 }
 
@@ -513,5 +538,32 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("i32.const 1024"), "{text}");
+    }
+
+    #[test]
+    fn snapshot_drops_the_init_only_code() {
+        let mut module = wat_module(
+            r#"(module
+                (memory 1)
+                (func $init call $helper)
+                (func $helper)
+                (func $shared)
+                (func $start call $shared)
+                (func $used call $shared)
+                (start $start)
+                (export "init" (func $init))
+                (export "used" (func $used)))"#,
+        );
+        let plan = wire(&mut module, "init", PreInitMode::Snapshot)
+            .unwrap()
+            .unwrap();
+        snapshot(&mut module, plan, &Fake).unwrap();
+        let text = wasmprinter::print_bytes(module.emit_wasm()).unwrap();
+        assert!(!text.contains("$init"), "{text}");
+        assert!(!text.contains("$helper"), "{text}");
+        assert!(!text.contains("__wbindgen_pre_init (type"), "{text}");
+        assert!(text.contains("$start"), "{text}");
+        assert!(text.contains("$shared"), "{text}");
+        assert!(text.contains("(start"), "{text}");
     }
 }
