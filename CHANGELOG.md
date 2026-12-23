@@ -209,6 +209,9 @@
 
 ### Fixed
 
+* A truncated `__wasm_bindgen_unstable` custom section now returns an error
+  instead of panicking in the CLI.
+
 * Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and
   `--split-debug-info` write now has location lists and local indices that
   match the emitted code, and an `if` with an empty `else` is written without
