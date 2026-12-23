@@ -76,40 +76,52 @@ error: use of deprecated function `_::getter`: `getter` conflicts with `setter` 
 46 |     #[wasm_bindgen(method, getter, getter = other, setter)]
    |                            ^^^^^^
 
-error: use of deprecated function `Bar::set_getter_setter::_::getter`: `getter` conflicts with `setter` and is ignored; conflicting options will be an error in the next major version
-  --> ui-tests/conflicting-operation-kinds.rs:71:20
+error: use of deprecated function `_::getter`: `getter` conflicts with `constructor` and is ignored; conflicting options will be an error in the next major version
+  --> ui-tests/conflicting-operation-kinds.rs:50:33
    |
-71 |     #[wasm_bindgen(getter, setter)]
+50 |     #[wasm_bindgen(constructor, getter)]
+   |                                 ^^^^^^
+
+error: use of deprecated function `_::setter`: `setter` conflicts with `constructor` and is ignored; conflicting options will be an error in the next major version
+  --> ui-tests/conflicting-operation-kinds.rs:52:20
+   |
+52 |     #[wasm_bindgen(setter = value, constructor, setter)]
+   |                    ^^^^^^
+
+error: use of deprecated function `Bar::set_getter_setter::_::getter`: `getter` conflicts with `setter` and is ignored; conflicting options will be an error in the next major version
+  --> ui-tests/conflicting-operation-kinds.rs:77:20
+   |
+77 |     #[wasm_bindgen(getter, setter)]
    |                    ^^^^^^
 
 error: use of deprecated function `Bar::set_with_js_name::_::getter`: `getter` conflicts with `setter` and is ignored; conflicting options will be an error in the next major version
-  --> ui-tests/conflicting-operation-kinds.rs:76:20
+  --> ui-tests/conflicting-operation-kinds.rs:82:20
    |
-76 |     #[wasm_bindgen(getter, setter, js_name = renamed)]
+82 |     #[wasm_bindgen(getter, setter, js_name = renamed)]
    |                    ^^^^^^
 
 error: use of deprecated function `Bar::set_static_getter_setter::_::getter`: `getter` conflicts with `setter` and is ignored; conflicting options will be an error in the next major version
-  --> ui-tests/conflicting-operation-kinds.rs:81:20
+  --> ui-tests/conflicting-operation-kinds.rs:87:20
    |
-81 |     #[wasm_bindgen(getter, setter)]
+87 |     #[wasm_bindgen(getter, setter)]
    |                    ^^^^^^
 
 error: use of deprecated function `Bar::indexing_getter_deleter::_::indexing_getter`: `indexing_getter` conflicts with `indexing_deleter` and is ignored; conflicting options will be an error in the next major version
-  --> ui-tests/conflicting-operation-kinds.rs:84:20
+  --> ui-tests/conflicting-operation-kinds.rs:90:20
    |
-84 |     #[wasm_bindgen(indexing_getter, indexing_deleter)]
+90 |     #[wasm_bindgen(indexing_getter, indexing_deleter)]
    |                    ^^^^^^^^^^^^^^^
 
 error: use of deprecated function `_::this`: `this` conflicts with `getter` and is ignored; conflicting options will be an error in the next major version
-  --> ui-tests/conflicting-operation-kinds.rs:98:16
-   |
-98 | #[wasm_bindgen(this, getter)]
-   |                ^^^^
+   --> ui-tests/conflicting-operation-kinds.rs:104:16
+    |
+104 | #[wasm_bindgen(this, getter)]
+    |                ^^^^
 
 error: use of deprecated function `_::this`: `this` conflicts with `getter` and is ignored; conflicting options will be an error in the next major version
-   --> ui-tests/conflicting-operation-kinds.rs:101:16
+   --> ui-tests/conflicting-operation-kinds.rs:107:16
     |
-101 | #[wasm_bindgen(this, this, getter)]
+107 | #[wasm_bindgen(this, this, getter)]
     |                ^^^^
 
 warning: unused variable: `getter`
@@ -126,8 +138,14 @@ warning: unused variable: `getter`
 46 |     #[wasm_bindgen(method, getter, getter = other, setter)]
    |                                    ^^^^^^ help: if this is intentional, prefix it with an underscore: `_getter`
 
+warning: unused variable: `setter`
+  --> ui-tests/conflicting-operation-kinds.rs:52:49
+   |
+52 |     #[wasm_bindgen(setter = value, constructor, setter)]
+   |                                                 ^^^^^^ help: if this is intentional, prefix it with an underscore: `_setter`
+
 warning: unused variable: `this`
-   --> ui-tests/conflicting-operation-kinds.rs:101:22
+   --> ui-tests/conflicting-operation-kinds.rs:107:22
     |
-101 | #[wasm_bindgen(this, this, getter)]
+107 | #[wasm_bindgen(this, this, getter)]
     |                      ^^^^ help: if this is intentional, prefix it with an underscore: `_this`

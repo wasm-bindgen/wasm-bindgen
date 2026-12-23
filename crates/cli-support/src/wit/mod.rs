@@ -777,7 +777,10 @@ impl<'a> Context<'a> {
                              https://github.com/wasm-bindgen/wasm-bindgen/issues"
                         )
                     })?;
-                    let aux_import = meta.aux_import.clone();
+                    let mut aux_import = meta.aux_import.clone();
+                    if let AuxImport::VariableGetter { optional, .. } = &mut aux_import {
+                        *optional = reads_missing_as_undefined(&signature.ret);
+                    }
                     let adapter_kind = meta.adapter_kind;
                     let catch = meta.catch;
                     let variadic = meta.variadic;
@@ -1499,6 +1502,7 @@ impl<'a> Context<'a> {
             catch,
             variadic,
             method,
+            accessor,
             structural,
             function,
             assert_no_shim,
@@ -1506,6 +1510,11 @@ impl<'a> Context<'a> {
             generic_per_mono,
         } = function;
         let generate_typescript = import.generate_typescript;
+        // What a function that is no method names in JS.
+        let js_name = match accessor {
+            Some(decode::Accessor::Getter(name) | decode::Accessor::Setter(name)) => name,
+            None => function.name,
+        };
 
         // Generic (per-monomorphisation) imports have no single descriptor
         // shim; each concrete instantiation is discovered by the interpreter
@@ -1560,9 +1569,11 @@ impl<'a> Context<'a> {
                 }
                 None => {
                     let js_import =
-                        self.determine_import(&import.module, &import.js_namespace, function.name)?;
+                        self.determine_import(&import.module, &import.js_namespace, js_name)?;
+                    // Whether a getter is optional is of each
+                    // monomorphisation, in `bind_generic_imports`.
                     (
-                        AuxImport::Value(AuxValue::Bare(js_import)),
+                        free_function_import(js_import, accessor, false)?,
                         AdapterJsImportKind::Normal,
                     )
                 }
@@ -1586,8 +1597,8 @@ impl<'a> Context<'a> {
             // that comment and inject executable code. Doing it here covers
             // every consumer of the string, including the diagnostic below.
             let display = sanitize_js_comment(&match &import.js_namespace {
-                Some(ns) => format!("{}.{}", ns.join("."), function.name),
-                None => function.name.to_string(),
+                Some(ns) => format!("{}.{js_name}", ns.join(".")),
+                None => js_name.to_string(),
             });
             let meta = GenericImportMeta {
                 aux_import,
@@ -1636,11 +1647,7 @@ impl<'a> Context<'a> {
                     self.aux.reexports.insert(
                         reexport_name,
                         (
-                            self.determine_import(
-                                &import.module,
-                                &import.js_namespace,
-                                function.name,
-                            )?,
+                            self.determine_import(&import.module, &import.js_namespace, js_name)?,
                             generate_typescript,
                         ),
                     );
@@ -1693,6 +1700,7 @@ impl<'a> Context<'a> {
             // NB: `structural` is ignored for free functions since it's
             // expected that the binding isn't changing anyway.
             None => {
+                let optional = reads_missing_as_undefined(&descriptor.ret);
                 let id = self.import_adapter(import_id, descriptor, AdapterJsImportKind::Normal)?;
                 let aux_import = match import.module {
                     Some(ImportModule::RawNamed(PLACEHOLDER_MODULE)) => {
@@ -1706,11 +1714,8 @@ impl<'a> Context<'a> {
                         AuxImport::Intrinsic(intrinsic)
                     }
                     _ => {
-                        let js_import = self.determine_import(
-                            &import.module,
-                            &import.js_namespace,
-                            function.name,
-                        )?;
+                        let js_import =
+                            self.determine_import(&import.module, &import.js_namespace, js_name)?;
 
                         if let Some(reexport_name) = import.reexport {
                             self.aux
@@ -1718,7 +1723,7 @@ impl<'a> Context<'a> {
                                 .insert(reexport_name, (js_import.clone(), generate_typescript));
                         }
 
-                        AuxImport::Value(AuxValue::Bare(js_import))
+                        free_function_import(js_import, accessor, optional)?
                     }
                 };
                 (id, aux_import)
@@ -1911,13 +1916,7 @@ impl<'a> Context<'a> {
             Some(d) => d,
         };
         self.resolve_descriptor(&mut descriptor)?;
-        // A missing global is `undefined`, which only `Option` has a state
-        // for: a plain `Nullable<T>` static reads the global like `T` does.
-        let optional = match &descriptor {
-            Descriptor::Option(_) => true,
-            Descriptor::Nullable(inner) => matches!(**inner, Descriptor::Option(_)),
-            _ => false,
-        };
+        let optional = reads_missing_as_undefined(&descriptor);
 
         // Register the signature of this imported shim
         let id = self.import_adapter(
@@ -3367,6 +3366,48 @@ fn enum_literal_js(literal: &decode::EnumLiteral<'_>) -> String {
 
 fn concatenate_comments(comments: &[&str]) -> String {
     comments.join("\n")
+}
+
+/// Whether a read of a variable of this type is of `undefined` where there
+/// is no such variable. A missing global is `undefined`, which only `Option`
+/// has a state for: a plain `Nullable<T>` reads the global like `T` does.
+fn reads_missing_as_undefined(descriptor: &Descriptor) -> bool {
+    match descriptor {
+        Descriptor::Option(_) => true,
+        Descriptor::Nullable(inner) => matches!(**inner, Descriptor::Option(_)),
+        _ => false,
+    }
+}
+
+/// What a function that is no method is bound to: the JS value to call, or
+/// for an accessor the variable to read or assign. `optional` is whether
+/// what it returns [`reads_missing_as_undefined`].
+fn free_function_import(
+    js: JsImport,
+    accessor: Option<decode::Accessor<'_>>,
+    optional: bool,
+) -> Result<AuxImport, Error> {
+    Ok(match accessor {
+        None => AuxImport::Value(AuxValue::Bare(js)),
+        Some(decode::Accessor::Getter(_)) => AuxImport::VariableGetter { js, optional },
+        Some(decode::Accessor::Setter(name)) => {
+            // The macro rejects the export of a module where it is declared.
+            match &js.name {
+                JsImportName::Global { .. } => {}
+                JsImportName::VendorPrefixed { .. } => {
+                    bail!("cannot assign `{name}`, which lists a polyfill")
+                }
+                JsImportName::Module { .. }
+                | JsImportName::LocalModule { .. }
+                | JsImportName::InlineJs { .. } => {
+                    if js.fields.is_empty() {
+                        bail!("cannot assign `{name}`, the export of a module")
+                    }
+                }
+            }
+            AuxImport::VariableSetter(js)
+        }
+    })
 }
 
 /// Make a user-controlled string safe to embed in a generated JS comment.

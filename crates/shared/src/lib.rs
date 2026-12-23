@@ -74,6 +74,9 @@ macro_rules! shared_api {
             assert_no_shim: bool,
             suspending: bool,
             method: Option<MethodData<'a>>,
+            // On a function that is no method: the variable it reads or
+            // assigns in place of a call.
+            accessor: Option<Accessor<'a>>,
             structural: bool,
             function: Function<'a>,
             // Whether this import uses the per-monomorphisation generic path
@@ -82,6 +85,13 @@ macro_rules! shared_api {
             // marker rather than a single named descriptor shim. (Type-erasure
             // generic imports do not set this; they bind like normal imports.)
             generic_per_mono: bool,
+        }
+
+        // The name is resolved as that of a function is: a global, a member
+        // of the `js_namespace` or an export of the module.
+        enum Accessor<'a> {
+            Getter(&'a str),
+            Setter(&'a str),
         }
 
         struct MethodData<'a> {

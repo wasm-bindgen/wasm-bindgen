@@ -488,13 +488,23 @@ fn shared_import_function<'a>(
             let kind = from_ast_method_kind(&i.function, intern, kind)?;
             Some(MethodData { class, kind })
         }
-        ast::ImportFunctionKind::Normal => None,
+        ast::ImportFunctionKind::Accessor(_) | ast::ImportFunctionKind::Normal => None,
+    };
+    let accessor = match &i.kind {
+        ast::ImportFunctionKind::Accessor(ast::Accessor::Getter(name)) => {
+            Some(Accessor::Getter(name))
+        }
+        ast::ImportFunctionKind::Accessor(ast::Accessor::Setter(name)) => {
+            Some(Accessor::Setter(name))
+        }
+        ast::ImportFunctionKind::Method { .. } | ast::ImportFunctionKind::Normal => None,
     };
 
     Ok(ImportFunction {
         shim: intern.intern(&i.shim),
         catch: i.catch,
         method,
+        accessor,
         assert_no_shim: i.assert_no_shim,
         suspending: i.suspending,
         structural: i.structural,

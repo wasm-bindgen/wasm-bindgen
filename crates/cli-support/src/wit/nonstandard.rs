@@ -409,6 +409,17 @@ pub enum AuxImport {
     /// `JsImport`.
     Static { js: JsImport, optional: bool },
 
+    /// This import is expected to be a shim that returns the JS value named by
+    /// `JsImport` as it is on every call: unlike a `Static`, the export of a
+    /// module is read through an import of it that is live.
+    VariableGetter { js: JsImport, optional: bool },
+
+    /// This import is expected to be a shim that assigns its argument to what
+    /// is named by `JsImport`.
+    ///
+    /// e.g. `function(x) { foo.bar = x; }`
+    VariableSetter(JsImport),
+
     /// This import is expected to be a shim that returns an exported `JsString`.
     String(String),
 

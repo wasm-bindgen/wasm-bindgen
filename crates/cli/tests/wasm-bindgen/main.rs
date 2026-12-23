@@ -875,6 +875,90 @@ fn init_target_web_instantiates_once() {
         .stdout("{\"failed\":true,\"instantiations\":2,\"same\":true}\n");
 }
 
+/// A `getter` of what a module exports reads the ES import of it, which is
+/// the export as the module has it now, and an assignment is strict mode
+/// code, as a module is.
+#[test]
+fn free_accessors_in_an_es_module() {
+    let out_dir = Project::new("free_accessors_in_an_es_module")
+        .file(
+            "src/lib.rs",
+            r#"
+                use wasm_bindgen::prelude::*;
+
+                #[wasm_bindgen(raw_module = "./counter.mjs")]
+                extern "C" {
+                    #[wasm_bindgen(getter)]
+                    fn count() -> u32;
+                    fn increment();
+                    #[wasm_bindgen(getter, js_name = "default")]
+                    fn label() -> String;
+                    #[wasm_bindgen(getter, js_namespace = config)]
+                    fn level() -> u32;
+                    #[wasm_bindgen(setter, js_namespace = config)]
+                    fn set_level(value: u32);
+                    #[wasm_bindgen(setter = level, catch, js_namespace = frozen)]
+                    fn set_frozen_level(value: u32) -> Result<(), JsValue>;
+                }
+
+                #[wasm_bindgen]
+                extern "C" {
+                    #[wasm_bindgen(setter, catch)]
+                    fn set_free_accessors_undeclared(value: u32) -> Result<(), JsValue>;
+                }
+
+                #[wasm_bindgen]
+                pub fn run() -> String {
+                    let before = count();
+                    increment();
+                    set_level(level() + 1);
+                    format!(
+                        "{before} {} {} {} {} {}",
+                        count(),
+                        label(),
+                        level(),
+                        set_frozen_level(1).is_err(),
+                        set_free_accessors_undeclared(1).is_err(),
+                    )
+                }
+            "#,
+        )
+        .wasm_bindgen("--target web")
+        .unwrap();
+    fs::write(
+        out_dir.join("counter.mjs"),
+        r#"
+            export let count = 1;
+            export function increment() {
+                count += 1;
+            }
+            export const config = { level: 3 };
+            export const frozen = Object.freeze({ level: 3 });
+            export default 'counter';
+        "#,
+    )
+    .unwrap();
+    fs::write(
+        out_dir.join("main.mjs"),
+        r#"
+            import { readFileSync } from 'node:fs';
+            import init, { run } from './free_accessors_in_an_es_module.js';
+            import { config } from './counter.mjs';
+
+            await init({ module_or_path: readFileSync('./free_accessors_in_an_es_module_bg.wasm') });
+            console.log(run(), config.level, 'free_accessors_undeclared' in globalThis);
+        "#,
+    )
+    .unwrap();
+
+    Command::new("node")
+        .arg("main.mjs")
+        .current_dir(out_dir)
+        .assert()
+        .success()
+        .stdout("1 2 counter 4 true true 4 false\n");
+}
+
 #[test]
 fn default_module_path_target_web() {
     let out_dir = Project::new("default_module_path_target_web")

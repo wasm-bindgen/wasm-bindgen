@@ -197,6 +197,20 @@
   so an imported type that `extends` one can derive them.
   [#5538](https://github.com/wasm-bindgen/wasm-bindgen/pull/5538)
 
+* `getter` and `setter` on an imported function that is neither a `method`
+  nor a `static_method_of` read and assign a JS variable on every call: a
+  global, a member of a `js_namespace` or an export of a `module`, as in
+  `#[wasm_bindgen(getter)] fn count() -> u32;` and
+  `#[wasm_bindgen(setter)] fn set_count(value: u32);`. Unlike a
+  `thread_local_v2` static, which is read once and cached, the value can
+  change between reads and can be written, and with `catch` what a read or an
+  assignment throws is an `Err`. An assignment is strict mode code in every
+  output target, so one of a global that isn't declared, or that can have no
+  effect, throws. An export of a module is read as the module has it now in
+  every output target. It cannot be assigned from outside the module, so a
+  `setter` in a `module` without a `js_namespace` is a compile error, as is a
+  global whose name is a reserved word or no identifier.
+
 ### Changed
 
 * CLI MSRV bumped from 1.86 to 1.88, which `walrus` 0.29 requires.
@@ -347,6 +361,12 @@
   element, where `null` now reads as `None` instead of `Some(Nullable::Null)`,
   so those uses need updating by hand.
   [#5468](https://github.com/wasm-bindgen/wasm-bindgen/pull/5468)
+
+* `getter` and `setter` on an imported function that is neither a `method`
+  nor a `static_method_of` were accepted and ignored, which bound a call of
+  the function's name. They now read and assign the variable that they name,
+  so an import that meant the call has to drop the attribute. On a
+  `constructor` they are still ignored, now with a warning.
 
 ### Fixed
 

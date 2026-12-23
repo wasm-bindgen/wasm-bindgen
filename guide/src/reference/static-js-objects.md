@@ -7,8 +7,9 @@ a named `static` in the `extern` block with an
 `JsThreadLocal` for these objects, which can be cloned into a `JsValue`.
 
 These values are cached in a thread-local and are meant to bind static values
-or objects only. For getters which can change their return value or throw see
-[how to import getters](attributes/on-js-imports/getter-and-setter.md).
+or objects only. For a variable whose value changes, that is assigned from
+Rust, or whose read can throw, see
+[`getter` and `setter` of a variable](attributes/on-js-imports/getter-and-setter.md#variables).
 
 For example, given the following JavaScript:
 

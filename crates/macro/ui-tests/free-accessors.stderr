@@ -1,0 +1,179 @@
+error: a `getter` on a free function reads a JS variable and takes no arguments
+ --> ui-tests/free-accessors.rs:6:29
+  |
+6 |     fn getter_with_argument(value: u32) -> u32;
+  |                             ^^^^^^^^^^
+
+error: a `setter` on a free function assigns a JS variable and takes exactly one argument
+ --> ui-tests/free-accessors.rs:9:28
+  |
+9 |     fn set_without_argument();
+  |                            ^^
+
+error: a `setter` on a free function assigns a JS variable and takes exactly one argument
+  --> ui-tests/free-accessors.rs:12:31
+   |
+12 |     fn set_with_two_arguments(a: u32, b: u32);
+   |                               ^^^^^^^^^^^^^^
+
+error: a `setter` on a free function assigns a JS variable and returns nothing
+  --> ui-tests/free-accessors.rs:15:34
+   |
+15 |     fn set_returning(value: u32) -> u32;
+   |                                  ^^^^^^
+
+error: a `setter` on a free function assigns a JS variable and returns nothing
+  --> ui-tests/free-accessors.rs:18:41
+   |
+18 |     fn set_returning_caught(value: u32) -> Result<u32, JsValue>;
+   |                                         ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: setters must start with `set_`, found: unprefixed_setter
+  --> ui-tests/free-accessors.rs:21:8
+   |
+21 |     fn unprefixed_setter(value: u32);
+   |        ^^^^^^^^^^^^^^^^^
+
+error: a `getter` on a free function cannot be `variadic`
+  --> ui-tests/free-accessors.rs:23:28
+   |
+23 |     #[wasm_bindgen(getter, variadic)]
+   |                            ^^^^^^^^
+
+error: a `setter` on a free function cannot be `variadic`
+  --> ui-tests/free-accessors.rs:26:28
+   |
+26 |     #[wasm_bindgen(setter, variadic)]
+   |                            ^^^^^^^^
+
+error: a `getter` on a free function cannot be `async`
+  --> ui-tests/free-accessors.rs:30:5
+   |
+30 |     async fn async_getter() -> JsValue;
+   |     ^^^^^
+
+error: a `getter` on a free function does not support symbols unless a js_namespace is specified
+  --> ui-tests/free-accessors.rs:33:8
+   |
+33 |     fn symbol_getter() -> JsValue;
+   |        ^^^^^^^^^^^^^
+
+error: a `setter` on a free function does not support symbols unless a js_namespace is specified
+  --> ui-tests/free-accessors.rs:36:8
+   |
+36 |     fn set_symbol(value: &JsValue);
+   |        ^^^^^^^^^^
+
+error: Imported variable cannot use the JS keyword `class` as its name.
+  --> ui-tests/free-accessors.rs:39:8
+   |
+39 |     fn keyword_getter() -> JsValue;
+   |        ^^^^^^^^^^^^^^
+
+error: the export `module_export` of a module cannot be assigned from outside of it: a `setter` in a module needs a `js_namespace`, to assign a property of an object that the module exports
+  --> ui-tests/free-accessors.rs:59:8
+   |
+59 |     fn set_module_export(value: u32);
+   |        ^^^^^^^^^^^^^^^^^
+
+error: a `getter` on a free function does not support symbols unless a js_namespace is specified
+  --> ui-tests/free-accessors.rs:62:8
+   |
+62 |     fn module_symbol() -> JsValue;
+   |        ^^^^^^^^^^^^^
+
+error: the export `count` of a module cannot be assigned from outside of it: a `setter` in a module needs a `js_namespace`, to assign a property of an object that the module exports
+  --> ui-tests/free-accessors.rs:76:8
+   |
+76 |     fn write_raw_module_export(value: u32);
+   |        ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: the export `count` of a module cannot be assigned from outside of it: a `setter` in a module needs a `js_namespace`, to assign a property of an object that the module exports
+  --> ui-tests/free-accessors.rs:82:8
+   |
+82 |     fn set_inline_js_export(value: u32);
+   |        ^^^^^^^^^^^^^^^^^^^^
+
+error: Imported variable cannot use the JS keyword `new` as its name.
+  --> ui-tests/free-accessors.rs:90:8
+   |
+90 |     fn new() -> u32;
+   |        ^^^
+
+error: Imported variable cannot use the JS keyword `this` as its name.
+  --> ui-tests/free-accessors.rs:93:8
+   |
+93 |     fn set_this(value: u32);
+   |        ^^^^^^^^
+
+error: Imported variable cannot use the JS keyword `true` as its name.
+  --> ui-tests/free-accessors.rs:96:8
+   |
+96 |     fn set_true(value: bool);
+   |        ^^^^^^^^
+
+error: Imported variable cannot use the JS keyword `null` as its name.
+  --> ui-tests/free-accessors.rs:99:8
+   |
+99 |     fn null_getter() -> JsValue;
+   |        ^^^^^^^^^^^
+
+error: Imported variable cannot use the JS keyword `super` as its name.
+   --> ui-tests/free-accessors.rs:102:8
+    |
+102 |     fn super_getter() -> JsValue;
+    |        ^^^^^^^^^^^^
+
+error: Imported variable cannot use the JS keyword `arguments` as its name.
+   --> ui-tests/free-accessors.rs:105:8
+    |
+105 |     fn arguments() -> JsValue;
+    |        ^^^^^^^^^
+
+error: Imported variable cannot use the JS keyword `arguments` as its name.
+   --> ui-tests/free-accessors.rs:108:8
+    |
+108 |     fn set_arguments(value: &JsValue);
+    |        ^^^^^^^^^^^^^
+
+error: a `setter` on a free function cannot assign `eval`, which strict mode JS does not allow
+   --> ui-tests/free-accessors.rs:111:8
+    |
+111 |     fn set_eval(value: &JsValue);
+    |        ^^^^^^^^
+
+error: Imported variable cannot use the JS keyword `await` as its name.
+   --> ui-tests/free-accessors.rs:114:8
+    |
+114 |     fn await_getter() -> JsValue;
+    |        ^^^^^^^^^^^^
+
+error: a `getter` on a free function names a global variable unless a js_namespace or a module is specified, and `a-b` is not a valid JS identifier
+   --> ui-tests/free-accessors.rs:117:8
+    |
+117 |     fn dashed_getter() -> u32;
+    |        ^^^^^^^^^^^^^
+
+error: a `setter` on a free function names a global variable unless a js_namespace or a module is specified, and `a-b` is not a valid JS identifier
+   --> ui-tests/free-accessors.rs:120:8
+    |
+120 |     fn set_dashed(value: u32);
+    |        ^^^^^^^^^^
+
+error: a `getter` on a free function names a global variable unless a js_namespace or a module is specified, and `1x` is not a valid JS identifier
+   --> ui-tests/free-accessors.rs:123:8
+    |
+123 |     fn digit_getter() -> u32;
+    |        ^^^^^^^^^^^^
+
+error: a `getter` on a free function names a global variable unless a js_namespace or a module is specified, and `` is not a valid JS identifier
+   --> ui-tests/free-accessors.rs:126:8
+    |
+126 |     fn empty_getter() -> u32;
+    |        ^^^^^^^^^^^^
+
+error: a `setter` on a free function names a global variable unless a js_namespace or a module is specified, and `a.b` is not a valid JS identifier
+   --> ui-tests/free-accessors.rs:129:8
+    |
+129 |     fn set_dotted(value: u32);
+    |        ^^^^^^^^^^

@@ -254,8 +254,30 @@ pub enum ImportFunctionKind {
         /// The kind of method this is
         kind: MethodKind,
     },
+    /// A read or an assignment of a JS variable in place of a call: a
+    /// global, a member of a namespace or an export of a module
+    Accessor(Accessor),
     /// A standard function
     Normal,
+}
+
+/// What an [`ImportFunctionKind::Accessor`] does to the variable it names
+#[cfg_attr(feature = "extra-traits", derive(Debug, PartialEq, Eq))]
+#[derive(Clone, Hash)]
+pub enum Accessor {
+    /// Reads the variable on every call
+    Getter(String),
+    /// Assigns the variable on every call
+    Setter(String),
+}
+
+impl Accessor {
+    /// The name of the variable in JS
+    pub fn name(&self) -> &str {
+        match self {
+            Accessor::Getter(name) | Accessor::Setter(name) => name,
+        }
+    }
 }
 
 /// The type of a method

@@ -1668,6 +1668,7 @@ impl<'a>
 
             ast::ImportFunctionKind::Method { class, ty, kind }
         } else if opts.constructor().is_some() {
+            warn_accessor_on_constructor(&opts);
             let class = match js_ret {
                 Some(ref ty) => ty,
                 _ => bail_span!(self, "constructor returns must be bare types"),
@@ -1693,7 +1694,31 @@ impl<'a>
                 kind: ast::MethodKind::Constructor,
             }
         } else {
-            ast::ImportFunctionKind::Normal
+            let accessor = match operation_kind {
+                ast::OperationKind::Getter(name) => Some(ast::Accessor::Getter(match name {
+                    Some(name) => name,
+                    None => wasm.infer_getter_property().to_string(),
+                })),
+                ast::OperationKind::Setter(name) => Some(ast::Accessor::Setter(match name {
+                    Some(name) => name,
+                    None => wasm.infer_setter_property()?,
+                })),
+                _ => None,
+            };
+            match accessor {
+                Some(accessor) => {
+                    validate_accessor(
+                        &accessor,
+                        &opts,
+                        &self.sig,
+                        js_ret.as_ref(),
+                        module.is_some(),
+                        js_namespace.is_some(),
+                    )?;
+                    ast::ImportFunctionKind::Accessor(accessor)
+                }
+                None => ast::ImportFunctionKind::Normal,
+            }
         };
 
         // Validate that reexport is not used on methods/constructors/static methods
@@ -1743,7 +1768,7 @@ impl<'a>
 
         let shim = {
             let ns = match kind {
-                ast::ImportFunctionKind::Normal => (0, "n"),
+                ast::ImportFunctionKind::Accessor(_) | ast::ImportFunctionKind::Normal => (0, "n"),
                 ast::ImportFunctionKind::Method { ref class, .. } => (1, &class[..]),
             };
             // Include cfg attributes in the hash so that functions with different
@@ -1778,8 +1803,13 @@ impl<'a>
                             }),
                         ..
                     }
+                    | ast::ImportFunctionKind::Accessor(_)
                     | ast::ImportFunctionKind::Normal => None,
                     ast::ImportFunctionKind::Method { kind, .. } => Some(kind),
+                },
+                accessor: match &kind {
+                    ast::ImportFunctionKind::Accessor(accessor) => Some(accessor),
+                    _ => None,
                 },
                 slice_to_array: wasm
                     .arguments
@@ -4091,17 +4121,20 @@ impl<'a> MacroParse<ForeignItemCtx<'a>> for syn::ForeignItem {
         let needs_check = js_namespace.is_none() && module.is_none();
         if needs_check {
             match &kind {
-                ast::ImportKind::Function(import_function) => {
-                    if matches!(import_function.kind, ast::ImportFunctionKind::Normal)
-                        && is_non_value_js_keyword(&import_function.function.name)
-                    {
-                        bail_span!(
-                            import_function.rust_name,
-                            "Imported function cannot use the JS keyword `{}` as its name.",
-                            import_function.function.name
-                        );
+                ast::ImportKind::Function(import_function) => match &import_function.kind {
+                    ast::ImportFunctionKind::Normal => {
+                        if is_non_value_js_keyword(&import_function.function.name) {
+                            bail_span!(
+                                import_function.rust_name,
+                                "Imported function cannot use the JS keyword `{}` as its name.",
+                                import_function.function.name
+                            );
+                        }
                     }
-                }
+                    // The name of an accessor is checked with its signature.
+                    ast::ImportFunctionKind::Accessor(_)
+                    | ast::ImportFunctionKind::Method { .. } => {}
+                },
                 ast::ImportKind::Static(import_static) => {
                     if is_non_value_js_keyword(&import_static.js_name) {
                         bail_span!(
@@ -4213,6 +4246,8 @@ struct ImportCallStyle<'a> {
     generic_per_mono: bool,
     /// The kind of method, unless this is a plain function or method call.
     method_kind: Option<&'a ast::MethodKind>,
+    /// The variable that is read or assigned in place of a call.
+    accessor: Option<&'a ast::Accessor>,
     /// The indices of the arguments passed with `slice_to_array`.
     slice_to_array: Vec<usize>,
     /// Every other `slice` / `vec` mode, by argument index.
@@ -4222,9 +4257,10 @@ struct ImportCallStyle<'a> {
 }
 
 /// Written by hand rather than derived so that the `slice` / `vec` modes
-/// contribute to the hash only when used: shim names of imports predating
-/// them stay unchanged. `slice = array` hashes apart from `slice_to_array`,
-/// since the two differ on `Clamped` arguments and in validation.
+/// and an accessor contribute to the hash only when used: shim names of
+/// imports predating them stay unchanged. `slice = array` hashes apart from
+/// `slice_to_array`, since the two differ on `Clamped` arguments and in
+/// validation.
 impl Hash for ImportCallStyle<'_> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         let Self {
@@ -4234,6 +4270,7 @@ impl Hash for ImportCallStyle<'_> {
             suspending,
             generic_per_mono,
             method_kind,
+            accessor,
             slice_to_array,
             seq_modes,
             js_name,
@@ -4252,6 +4289,9 @@ impl Hash for ImportCallStyle<'_> {
         if !seq_modes.is_empty() {
             seq_modes.hash(state);
         }
+        if let Some(accessor) = accessor {
+            accessor.hash(state);
+        }
     }
 }
 
@@ -4265,16 +4305,127 @@ impl ImportCallStyle<'_> {
             suspending,
             generic_per_mono,
             method_kind,
+            accessor,
             slice_to_array,
             seq_modes,
             js_name,
         } = self;
         !(*catch || *variadic || *r#final || *suspending || *generic_per_mono)
             && method_kind.is_none()
+            && accessor.is_none()
             && slice_to_array.is_empty()
             && seq_modes.is_empty()
             && js_name.is_none()
     }
+}
+
+/// Checks the signature and the options of a `getter` or a `setter` that is
+/// no method: a read or an assignment of a variable.
+fn validate_accessor(
+    accessor: &ast::Accessor,
+    opts: &BindgenAttrs,
+    sig: &syn::Signature,
+    js_ret: Option<&syn::Type>,
+    in_module: bool,
+    in_namespace: bool,
+) -> Result<(), Diagnostic> {
+    let what = match accessor {
+        ast::Accessor::Getter(_) => "getter",
+        ast::Accessor::Setter(_) => "setter",
+    };
+    if let Some(span) = opts.variadic() {
+        return Err(Diagnostic::span_error(
+            *span,
+            format!("a `{what}` on a free function cannot be `variadic`"),
+        ));
+    }
+    if let Some(asyncness) = &sig.asyncness {
+        bail_span!(
+            asyncness,
+            "a `{}` on a free function cannot be `async`",
+            what
+        );
+    }
+    // The import of a module has no object to read a symbol of either.
+    if !in_namespace && is_computed_key(accessor.name()) {
+        bail_span!(
+            sig.ident,
+            "a `{}` on a free function does not support symbols unless a js_namespace is specified",
+            what
+        );
+    }
+    match accessor {
+        ast::Accessor::Getter(_) => {
+            if !sig.inputs.is_empty() {
+                bail_span!(
+                    sig.inputs,
+                    "a `getter` on a free function reads a JS variable and takes no arguments"
+                );
+            }
+        }
+        ast::Accessor::Setter(name) => {
+            if sig.inputs.len() != 1 {
+                let msg = "a `setter` on a free function assigns a JS variable and takes \
+                           exactly one argument";
+                return Err(if sig.inputs.is_empty() {
+                    Diagnostic::span_error(sig.paren_token.span.join(), msg)
+                } else {
+                    err_span!(sig.inputs, "{}", msg)
+                });
+            }
+            let returns = js_ret.is_some_and(
+                |ty| !matches!(get_ty(ty), syn::Type::Tuple(tuple) if tuple.elems.is_empty()),
+            );
+            if returns {
+                bail_span!(
+                    sig.output,
+                    "a `setter` on a free function assigns a JS variable and returns nothing"
+                );
+            }
+            if in_module && !in_namespace {
+                bail_span!(
+                    sig.ident,
+                    "the export `{}` of a module cannot be assigned from outside of it: a \
+                     `setter` in a module needs a `js_namespace`, to assign a property of an \
+                     object that the module exports",
+                    name
+                );
+            }
+        }
+    }
+    // A global is read and assigned as the binding of its name. In a
+    // namespace the name is a property, and in a module an export, either of
+    // which may be a keyword or no identifier.
+    if !in_module && !in_namespace {
+        let name = accessor.name();
+        if !is_valid_ident(name) {
+            bail_span!(
+                sig.ident,
+                "a `{}` on a free function names a global variable unless a js_namespace or a \
+                 module is specified, and `{}` is not a valid JS identifier",
+                what,
+                name
+            );
+        }
+        if name == "eval" {
+            // It is read as any other binding is.
+            if let ast::Accessor::Setter(_) = accessor {
+                bail_span!(
+                    sig.ident,
+                    "a `setter` on a free function cannot assign `eval`, which strict mode JS \
+                     does not allow"
+                );
+            }
+        } else if is_js_keyword(name) || name == "await" {
+            // `await` is reserved in a module, which most of the glue is.
+            bail_span!(
+                sig.ident,
+                "Imported variable cannot use the JS keyword `{}` as its name.",
+                name
+            );
+        }
+    }
+    Ok(())
 }
 
 /// Get the first type parameter of a generic type, errors on incorrect input.
@@ -4543,6 +4694,26 @@ fn operation_kind(opts: &BindgenAttrs) -> ast::OperationKind {
     let (kind, conflicts) = pick_operation_kind(opts);
     ATTRS.with(|state| state.conflicting_attrs.borrow_mut().extend(conflicts));
     kind
+}
+
+/// Records a warning for a `getter` and for a `setter` on a `constructor`,
+/// which calls the class whatever they name.
+fn warn_accessor_on_constructor(opts: &BindgenAttrs) {
+    let mut conflicts = Vec::<ConflictState>::new();
+    for (_, attr) in &opts.attrs {
+        let (name, span) = match attr {
+            BindgenAttr::Getter(span, _) => ("getter", span),
+            BindgenAttr::Setter(span, _) => ("setter", span),
+            _ => continue,
+        };
+        if !conflicts.iter().any(|conflict| conflict.ignored == name) {
+            conflicts.push(ConflictState {
+                ignored: Ident::new(name, *span),
+                used: "constructor",
+            });
+        }
+    }
+    ATTRS.with(|state| state.conflicting_attrs.borrow_mut().extend(conflicts));
 }
 
 /// Like [`operation_kind`], but returns the ignored options instead of
@@ -5636,6 +5807,213 @@ mod tests {
         assert_eq!(namespaces, vec![None]);
     }
 
+    /// The variable that each function a block imports reads (`get`) or
+    /// assigns (`set`), if it is an accessor of one, and the name of its shim.
+    fn import_accessors(
+        block_opts: proc_macro2::TokenStream,
+        block: syn::ItemForeignMod,
+    ) -> Vec<(Option<String>, String)> {
+        use super::{ast, BindgenAttrs, MacroParse};
+
+        let opts: BindgenAttrs = syn::parse2(block_opts).unwrap();
+        let mut program = ast::Program::default();
+        block.macro_parse(&mut program, opts).ok().unwrap();
+        let functions = program.imports.into_iter().filter_map(|import| {
+            let ast::ImportKind::Function(function) = import.kind else {
+                return None;
+            };
+            let accessor = match function.kind {
+                ast::ImportFunctionKind::Accessor(ast::Accessor::Getter(name)) => {
+                    Some(format!("get {name}"))
+                }
+                ast::ImportFunctionKind::Accessor(ast::Accessor::Setter(name)) => {
+                    Some(format!("set {name}"))
+                }
+                _ => None,
+            };
+            Some((accessor, function.shim.to_string()))
+        });
+        functions.collect()
+    }
+
+    #[test]
+    fn free_accessor_names() {
+        let accessors = import_accessors(
+            quote::quote! {},
+            syn::parse_quote! {
+                extern "C" {
+                    type Foo;
+                    #[wasm_bindgen(getter)]
+                    fn a() -> u32;
+                    #[wasm_bindgen(getter = b)]
+                    fn read_b() -> u32;
+                    #[wasm_bindgen(getter, js_name = c)]
+                    fn read_c() -> u32;
+                    #[wasm_bindgen(setter)]
+                    fn set_a(value: u32);
+                    #[wasm_bindgen(setter = b)]
+                    fn write_b(value: u32);
+                    #[wasm_bindgen(setter, js_name = c)]
+                    fn write_c(value: u32);
+                    #[wasm_bindgen(setter, catch, js_namespace = ns)]
+                    fn set_d(value: u32) -> Result<(), JsValue>;
+                    fn call() -> u32;
+                    #[wasm_bindgen(method, getter)]
+                    fn property(this: &Foo) -> u32;
+                    #[wasm_bindgen(static_method_of = Foo, getter)]
+                    fn static_property() -> u32;
+                }
+            },
+        );
+        let accessors: Vec<_> = accessors.iter().map(|(a, _)| a.as_deref()).collect();
+        assert_eq!(
+            accessors,
+            [
+                Some("get a"),
+                Some("get b"),
+                Some("get c"),
+                Some("set a"),
+                Some("set b"),
+                Some("set c"),
+                Some("set d"),
+                None,
+                None,
+                None,
+            ]
+        );
+    }
+
+    #[test]
+    fn free_accessor_in_module() {
+        let accessors = import_accessors(
+            quote::quote! { module = "m" },
+            syn::parse_quote! {
+                extern "C" {
+                    #[wasm_bindgen(getter)]
+                    fn a() -> u32;
+                    #[wasm_bindgen(setter, js_namespace = ns)]
+                    fn set_b(value: u32);
+                }
+            },
+        );
+        let accessors: Vec<_> = accessors.iter().map(|(a, _)| a.as_deref()).collect();
+        assert_eq!(accessors, [Some("get a"), Some("set b")]);
+    }
+
+    /// Whether a getter and a setter of `name` are accepted in a block.
+    fn accessor_name_accepted(block_opts: proc_macro2::TokenStream, name: &str) -> (bool, bool) {
+        use super::{ast, BindgenAttrs, MacroParse};
+
+        let accepted = |block: syn::ItemForeignMod| {
+            let opts: BindgenAttrs = syn::parse2(block_opts.clone()).unwrap();
+            block
+                .macro_parse(&mut ast::Program::default(), opts)
+                .is_ok()
+        };
+        let getter = accepted(syn::parse_quote! {
+            extern "C" {
+                #[wasm_bindgen(getter, js_name = #name)]
+                fn read() -> u32;
+            }
+        });
+        let setter = accepted(syn::parse_quote! {
+            extern "C" {
+                #[wasm_bindgen(setter, js_name = #name)]
+                fn write(value: u32);
+            }
+        });
+        (getter, setter)
+    }
+
+    #[test]
+    fn free_accessor_of_a_global_names_a_variable() {
+        let global = |name| accessor_name_accepted(quote::quote! {}, name);
+        for name in ["a", "$", "_a1", "undefined", "async", "of"] {
+            assert_eq!(global(name), (true, true), "{name}");
+        }
+        for name in [
+            "new",
+            "this",
+            "true",
+            "false",
+            "null",
+            "super",
+            "import",
+            "class",
+            "default",
+            "let",
+            "arguments",
+            "await",
+            "a-b",
+            "1x",
+            "",
+            "a.b",
+            "a b",
+        ] {
+            assert_eq!(global(name), (false, false), "{name}");
+        }
+        assert_eq!(global("eval"), (true, false));
+    }
+
+    #[test]
+    fn free_accessor_of_a_member_names_a_property() {
+        for name in [
+            "new",
+            "this",
+            "default",
+            "arguments",
+            "eval",
+            "a-b",
+            "1x",
+            "",
+        ] {
+            assert_eq!(
+                accessor_name_accepted(quote::quote! { js_namespace = ns }, name),
+                (true, true),
+                "{name}"
+            );
+            // An export of a module is read and never assigned.
+            assert_eq!(
+                accessor_name_accepted(quote::quote! { module = "m" }, name),
+                (true, false),
+                "{name}"
+            );
+            assert_eq!(
+                accessor_name_accepted(quote::quote! { module = "m", js_namespace = ns }, name),
+                (true, true),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn free_accessor_has_a_shim_of_its_own() {
+        let shims = |block| -> Vec<String> {
+            let accessors = import_accessors(quote::quote! {}, block);
+            accessors.into_iter().map(|(_, shim)| shim).collect()
+        };
+        let call = shims(syn::parse_quote! {
+            extern "C" {
+                fn a() -> u32;
+            }
+        });
+        let getter = shims(syn::parse_quote! {
+            extern "C" {
+                #[wasm_bindgen(getter)]
+                fn a() -> u32;
+            }
+        });
+        let renamed = shims(syn::parse_quote! {
+            extern "C" {
+                #[wasm_bindgen(getter = b)]
+                fn a() -> u32;
+            }
+        });
+        assert_ne!(call, getter);
+        assert_ne!(getter, renamed);
+        assert_ne!(call, renamed);
+    }
+
     /// Counts the warnings about conflicting options in an expansion.
     fn conflict_warnings(attr: proc_macro2::TokenStream, item: proc_macro2::TokenStream) -> usize {
         let tokens = crate::expand(attr, item).unwrap();
@@ -5661,5 +6039,20 @@ mod tests {
             quote::quote! { pub fn set_renamed(value: u32) {} },
         );
         assert_eq!(export, 1);
+    }
+
+    #[test]
+    fn accessor_on_constructor_warns() {
+        let warnings = conflict_warnings(
+            quote::quote! {},
+            quote::quote! {
+                extern "C" {
+                    type Foo;
+                    #[wasm_bindgen(constructor, getter)]
+                    fn new() -> Foo;
+                }
+            },
+        );
+        assert_eq!(warnings, 1);
     }
 }

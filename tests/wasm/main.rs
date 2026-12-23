@@ -39,6 +39,7 @@ pub mod enum_vecs;
 pub mod enums;
 #[path = "final.rs"]
 pub mod final_;
+pub mod free_accessors;
 pub mod futures;
 pub mod gc;
 pub mod generic_import_args;

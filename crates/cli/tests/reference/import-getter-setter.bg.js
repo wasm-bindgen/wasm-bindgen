@@ -12,12 +12,12 @@ export function __wbg_b_6086af6cfa460743(arg0) {
     const ret = arg0.a;
     return ret;
 }
-export function __wbg_bar2_27fd601ca9c7705e() {
-    const ret = Bar.bar2();
+export function __wbg_bar2_4be2b5a5db675055() {
+    const ret = Bar.bar2;
     return ret;
 }
-export function __wbg_get_foo_225ac333baff72fb() {
-    const ret = Bar.get_foo();
+export function __wbg_get_foo_0debcac9093289f8() {
+    const ret = Bar.bar;
     return ret;
 }
 export function __wbg_new_0a8c8aa0c3831eff() {
@@ -30,11 +30,11 @@ export function __wbg_set_another_6313ddfa56a45080(arg0, arg1) {
 export function __wbg_set_b_78928624b22966c6(arg0, arg1) {
     arg0.a = arg1 >>> 0;
 }
-export function __wbg_set_bar2_dfbeba9889d2c348(arg0) {
-    Bar.set_bar2(arg0 >>> 0);
+export function __wbg_set_bar2_d8108068e66afa70(arg0) {
+    Bar.bar2 = arg0 >>> 0;
 }
-export function __wbg_set_foo_f48c7ea95bc10ade(arg0) {
-    Bar.set_foo(arg0 >>> 0);
+export function __wbg_set_foo_5f765213414cd440(arg0) {
+    Bar.bar = arg0 >>> 0;
 }
 export function __wbg_set_signal_3e79bb805bd15b95(arg0, arg1) {
     arg0.signal = arg1 >>> 0;

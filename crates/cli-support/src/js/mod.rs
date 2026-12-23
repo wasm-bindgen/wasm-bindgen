@@ -116,6 +116,10 @@ pub struct Context<'a> {
     /// renames for each identifier.
     js_imports: HashMap<String, Vec<(String, Option<String>)>>,
 
+    /// The name each module is `require`d under whole in CommonJS, where the
+    /// names of `js_imports` are copies of its exports as they were then.
+    js_module_objects: HashMap<String, String>,
+
     /// A map of each Wasm import and what JS to hook up to it.
     wasm_import_definitions: HashMap<ImportId, ImportDefinition>,
 
@@ -378,6 +382,7 @@ impl<'a> Context<'a> {
             typescript_emscripten_classes: String::new(),
             imported_names: Default::default(),
             js_imports: Default::default(),
+            js_module_objects: Default::default(),
             defined_identifiers: Default::default(),
             body_refs: Default::default(),
             wasm_refs: 0,
@@ -818,7 +823,7 @@ impl<'a> Context<'a> {
             self.globals.push_str(&directive);
         }
 
-        if !self.js_imports.is_empty() {
+        if !self.js_imports.is_empty() || !self.js_module_objects.is_empty() {
             self.js_import_header()?;
         }
 
@@ -1254,6 +1259,17 @@ impl<'a> Context<'a> {
             }
 
             OutputMode::Node { module: false } => {
+                let require = |module: &str| {
+                    if module.starts_with('.') || PathBuf::from(module).is_absolute() {
+                        format!("require(String.raw`{module}`);\n")
+                    } else {
+                        format!("require(`{module}`);\n")
+                    }
+                };
+                for (module, object) in crate::sorted_iter(&self.js_module_objects) {
+                    self.globals
+                        .push_str(&format!("const {object} = {}", require(module)));
+                }
                 for (module, items) in crate::sorted_iter(&self.js_imports) {
                     self.globals.push_str("const { ");
                     for (i, (item, rename)) in items.iter().enumerate() {
@@ -1273,13 +1289,8 @@ impl<'a> Context<'a> {
                             self.globals.push_str(other)
                         }
                     }
-                    if module.starts_with('.') || PathBuf::from(module).is_absolute() {
-                        self.globals.push_str(" } = require(String.raw`");
-                    } else {
-                        self.globals.push_str(" } = require(`");
-                    }
-                    self.globals.push_str(module);
-                    self.globals.push_str("`);\n");
+                    self.globals.push_str(" } = ");
+                    self.globals.push_str(&require(module));
                 }
             }
 
@@ -5021,34 +5032,67 @@ if (require('worker_threads').isMainThread) {{
         Ok(name)
     }
 
+    /// The JS that names what `import` does as it is whenever it is
+    /// evaluated, to read or to assign.
+    fn import_variable(&mut self, import: &JsImport, optional: bool) -> Result<String, Error> {
+        let module = match &import.name {
+            JsImportName::Module { module, name } => Some((module.clone(), name)),
+            JsImportName::LocalModule { module, name } => {
+                Some((self.config.local_module_name(module), name))
+            }
+            JsImportName::InlineJs {
+                unique_crate_identifier,
+                snippet_idx_in_crate,
+                name,
+            } => {
+                let module = self
+                    .config
+                    .inline_js_module_name(unique_crate_identifier, *snippet_idx_in_crate);
+                Some((module, name))
+            }
+            JsImportName::Global { .. } | JsImportName::VendorPrefixed { .. } => None,
+        };
+        // An import of a module is always declared.
+        let may_be_undeclared = optional && module.is_none();
+        let commonjs = matches!(self.config.mode, OutputMode::Node { module: false });
+        let name = match module {
+            // An ES import is of the export as it is now, and what CommonJS
+            // destructures of a module is not: there the export is read off
+            // the module on every evaluation.
+            Some((module, name)) if commonjs => {
+                let object = match self.js_module_objects.get(&module) {
+                    Some(object) => object.clone(),
+                    None => {
+                        let object = self.generate_identifier("__wbg_module");
+                        self.js_module_objects.insert(module, object.clone());
+                        object
+                    }
+                };
+                if is_valid_ident(name) {
+                    format!("{object}.{name}")
+                } else {
+                    format!("{object}[{}]", js_string_literal(name))
+                }
+            }
+            _ => self.import_name(&JsImport {
+                name: import.name.clone(),
+                fields: Vec::new(),
+            })?,
+        };
+        Ok(project_static(
+            name,
+            &import.fields,
+            optional,
+            may_be_undeclared,
+        ))
+    }
+
     fn import_static(&mut self, import: &JsImport, optional: bool) -> Result<String, Error> {
-        let mut name = self.import_name(&JsImport {
+        let name = self.import_name(&JsImport {
             name: import.name.clone(),
             fields: Vec::new(),
         })?;
-
-        // After we've got an actual name handle field projections
-        if optional {
-            name = format!("typeof {name} === 'undefined' ? undefined : {name}");
-
-            for field in import.fields.iter() {
-                let access = property_accessor(field);
-                // `.foo` -> `?.foo`; `[..]` -> `?.[..]`.
-                if access.starts_with('.') {
-                    name.push('?');
-                    name.push_str(&access);
-                } else {
-                    name.push_str("?.");
-                    name.push_str(&access);
-                }
-            }
-        } else {
-            for field in import.fields.iter() {
-                name.push_str(&property_accessor(field));
-            }
-        }
-
-        Ok(name)
+        Ok(project_static(name, &import.fields, optional, optional))
     }
 
     fn expose_get_from_externref_table(&mut self, table: TableId) -> MemView {
@@ -5610,6 +5654,8 @@ if (require('worker_threads').isMainThread) {{
                 | AuxImport::ValueWithThis(js, ..)
                 | AuxImport::Instanceof(js)
                 | AuxImport::Static { js, .. }
+                | AuxImport::VariableGetter { js, .. }
+                | AuxImport::VariableSetter(js)
                 | AuxImport::StructuralClassGetter(js, ..)
                 | AuxImport::StructuralClassSetter(js, ..)
                 | AuxImport::IndexingGetterOfClass(js)
@@ -5655,6 +5701,21 @@ if (require('worker_threads').isMainThread) {{
                 return Ok(());
             }
         }
+        // An assignment is that of strict mode code in every output, so that
+        // one that would declare a global or that has no effect throws. A
+        // module is strict mode code already.
+        let strict = !self.config.mode.uses_es_modules()
+            && matches!(kind, ContextAdapterKind::Import(_))
+            && instrs.iter().any(|instr| match instr.instr {
+                Instruction::CallAdapter(id) => {
+                    matches!(
+                        self.aux.import_map.get(&id),
+                        Some(AuxImport::VariableSetter(_))
+                    )
+                }
+                _ => false,
+            });
+
         // Construct a JS shim builder, and configure it based on the kind of
         // export that we're generating.
         let mut builder = binding::Builder::new(self);
@@ -5663,6 +5724,7 @@ if (require('worker_threads').isMainThread) {{
             ContextAdapterKind::Import(_) => builder.cx.config.debug,
         });
         builder.catch(catch);
+        builder.strict(strict);
         let mut args = &None;
         let mut asyncness = false;
         let mut jspi = false;
@@ -6474,6 +6536,23 @@ if (require('worker_threads').isMainThread) {{
                 assert!(!variadic);
                 assert_eq!(args.len(), 0);
                 self.import_static(js, *optional)
+            }
+
+            AuxImport::VariableGetter { js, optional } => {
+                assert!(kind == AdapterJsImportKind::Normal);
+                assert!(!variadic);
+                assert_eq!(args.len(), 0);
+                self.import_variable(js, *optional)
+            }
+
+            AuxImport::VariableSetter(js) => {
+                assert!(kind == AdapterJsImportKind::Normal);
+                assert!(!variadic);
+                assert_eq!(args.len(), 1);
+                // A global is assigned by its name alone, as it is read: one
+                // that is declared with `let` is no property of `globalThis`.
+                let variable = self.import_variable(js, false)?;
+                Ok(format!("{variable} = {}", args[0]))
             }
 
             AuxImport::String(string) => {
@@ -8404,6 +8483,32 @@ impl fmt::Display for MemView {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}{}", self.name, self.num)
     }
+}
+
+/// The read of `fields` off `name`. One that is `optional` is `undefined`
+/// where an object on the way is missing, and where `name` itself is if it
+/// `may_be_undeclared`.
+fn project_static(
+    mut name: String,
+    fields: &[String],
+    optional: bool,
+    may_be_undeclared: bool,
+) -> String {
+    if may_be_undeclared {
+        name = format!("typeof {name} === 'undefined' ? undefined : {name}");
+    }
+    for field in fields {
+        let access = property_accessor(field);
+        // `.foo` -> `?.foo`; `[..]` -> `?.[..]`.
+        if optional {
+            name.push('?');
+            if !access.starts_with('.') {
+                name.push('.');
+            }
+        }
+        name.push_str(&access);
+    }
+    name
 }
 
 fn write_es_import(dest: &mut String, module: &str, items: &[(String, Option<String>)]) {

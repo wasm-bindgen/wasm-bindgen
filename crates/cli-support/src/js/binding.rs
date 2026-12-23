@@ -46,6 +46,9 @@ pub struct Builder<'a, 'b> {
     catch: bool,
     /// Whether or not we're logging the error coming out of this intrinsic
     log_error: bool,
+    /// Whether the function is strict mode code where the JS around it
+    /// isn't.
+    strict: bool,
 }
 
 /// Helper struct used to create JS to process all instructions in an adapter
@@ -529,6 +532,7 @@ impl<'a, 'b> Builder<'a, 'b> {
             classless_this: false,
             closure_invoke: false,
             catch: false,
+            strict: false,
         }
     }
 
@@ -561,6 +565,10 @@ impl<'a, 'b> Builder<'a, 'b> {
 
     pub fn log_error(&mut self, log: bool) {
         self.log_error = log;
+    }
+
+    pub fn strict(&mut self, strict: bool) {
+        self.strict = strict;
     }
 
     pub fn process(
@@ -747,6 +755,11 @@ impl<'a, 'b> Builder<'a, 'b> {
             code.push_str(name);
         }
         code.push_str(") {\n");
+        // A directive is the first statement of the function it is in, and
+        // what wraps this one calls it as a function of its own.
+        if self.strict {
+            code.push_str("\"use strict\";\n");
+        }
 
         let call = with_deferred(&js.pre_try, &render(&js.prelude), &js.finally);
 

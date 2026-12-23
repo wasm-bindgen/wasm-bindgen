@@ -46,6 +46,12 @@ extern "C" {
     #[wasm_bindgen(method, getter, getter = other, setter)]
     fn set_repeated_getter(this: &Foo, value: u32);
 
+    // A constructor calls the class whatever a `getter` or a `setter` names.
+    #[wasm_bindgen(constructor, getter)]
+    fn constructor_getter() -> Foo;
+    #[wasm_bindgen(setter = value, constructor, setter)]
+    fn constructor_setter() -> Foo;
+
     // A single option is fine.
     #[wasm_bindgen(method, getter)]
     fn value(this: &Foo) -> u32;
