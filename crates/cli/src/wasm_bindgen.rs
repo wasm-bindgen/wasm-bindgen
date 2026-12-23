@@ -2,7 +2,7 @@ use anyhow::{bail, Error};
 use clap::{Parser, ValueEnum};
 use std::ffi::OsString;
 use std::path::PathBuf;
-use wasm_bindgen_cli_support::{Bindgen, EncodeInto};
+use wasm_bindgen_cli_support::{Bindgen, EncodeInto, Output};
 
 #[derive(Debug, Clone, ValueEnum)]
 #[clap(rename_all = "kebab-case")]
@@ -173,21 +173,32 @@ where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
 {
+    run_cli(args).map(drop)
+}
+
+/// Runs the CLI and returns its output, already written, so that the
+/// `wasm-bindgen` binary can decide not to free it.
+#[doc(hidden)]
+pub fn run_cli<I, T>(args: I) -> anyhow::Result<Option<Output>>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
     let args = match Args::try_parse_from(args) {
         Ok(a) => a,
         Err(e) => match e.kind() {
             // Passing --version and --help should not result in a failure.
             clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion => {
                 print!("{e}");
-                return Ok(());
+                return Ok(None);
             }
             _ => bail!(e),
         },
     };
-    rmain(&args)
+    rmain(&args).map(Some)
 }
 
-fn rmain(args: &Args) -> Result<(), Error> {
+fn rmain(args: &Args) -> Result<Output, Error> {
     let mut b = Bindgen::new();
     match &args.target {
         Target::Bundler => b.bundler(true)?,
@@ -249,8 +260,5 @@ fn rmain(args: &Args) -> Result<(), Error> {
 
     let mut output = b.generate_output()?;
     output.emit(&args.out_dir)?;
-    // The process is about to exit, so don't spend time on freeing every
-    // function of the module.
-    std::mem::forget(output);
-    Ok(())
+    Ok(output)
 }
