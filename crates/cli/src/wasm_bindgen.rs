@@ -247,5 +247,10 @@ fn rmain(args: &Args) -> Result<(), Error> {
         b.encode_into(mode);
     }
 
-    b.generate(&args.out_dir)
+    let mut output = b.generate_output()?;
+    output.emit(&args.out_dir)?;
+    // The process is about to exit, so don't spend time on freeing every
+    // function of the module.
+    std::mem::forget(output);
+    Ok(())
 }
