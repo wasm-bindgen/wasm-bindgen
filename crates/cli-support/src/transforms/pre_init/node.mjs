@@ -1,20 +1,22 @@
-// Runs a module's pre-init function in V8 and saves the state it leaves:
+// Runs a module's pre-init function in V8 and writes the state it leaves to
+// stdout. It's run as `node --input-type=module -e <this> -- <config>`, with
+// the module on stdin, so nothing touches the file system:
 //
-//   node node.mjs <module.wasm> <globals.json> <memory.bin> <state.json>
+//   <config>  JSON: the run, memory and global-prefix export names, and the
+//             type of each exported mutable global
+//   stdout    one line of JSON (`{"globals": [...], "memory": <bytes>}`),
+//             then the memory's bytes
 //
-// <globals.json> lists the type of each exported mutable global. Every import
-// goes through `host`, which fails the build: there's no JS to answer an
-// import before the snapshot. A recorder for imports that can be replayed
-// would go there.
+// Every import goes through `host`, which fails the build: there's no JS to
+// answer an import before the snapshot.
 import fs from "node:fs";
 
-const [wasmPath, globalsPath, memoryPath, statePath] = process.argv.slice(2);
-const RUN = "__wbindgen_pre_init";
-const MEMORY = "__wbindgen_pre_init_memory";
-const GLOBAL_PREFIX = "__wbindgen_pre_init_global_";
-
-const types = JSON.parse(fs.readFileSync(globalsPath, "utf8"));
-const module = new WebAssembly.Module(fs.readFileSync(wasmPath));
+const config = JSON.parse(process.argv[1]);
+const RUN = config.run;
+const MEMORY = config.memory;
+const GLOBAL_PREFIX = config.globalPrefix;
+const types = config.globals;
+const module = new WebAssembly.Module(fs.readFileSync(0));
 
 const called = [];
 function host(imp) {
@@ -86,5 +88,8 @@ const globals = types.map((ty, i) => {
       fail(`unexpected global type ${ty}`);
   }
 });
-fs.writeFileSync(memoryPath, new Uint8Array(exports[MEMORY].buffer));
-fs.writeFileSync(statePath, JSON.stringify(globals));
+// Node flushes stdout before it exits, as long as nothing calls
+// `process.exit` after this.
+const memory = new Uint8Array(exports[MEMORY].buffer);
+process.stdout.write(`${JSON.stringify({ globals, memory: memory.length })}\n`);
+process.stdout.write(memory);

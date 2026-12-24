@@ -681,6 +681,68 @@ mod tests {
         assert!(!text.contains("i32.const 1024"), "{text}");
     }
 
+    /// A module whose init export stores `value` at address 64.
+    fn storing(value: i32) -> Module {
+        wat_module(&format!(
+            r#"(module
+                (memory 1)
+                (func $init (i32.store (i32.const 64) (i32.const {value})))
+                (export "init" (func $init)))"#
+        ))
+    }
+
+    #[test]
+    fn concurrent_node_snapshots_keep_their_own_memory() {
+        let Ok(runner) = NodeRunner::find() else {
+            return;
+        };
+        if std::process::Command::new("node")
+            .arg("--version")
+            .output()
+            .is_err()
+            && std::env::var_os("NODE_BIN").is_none()
+        {
+            eprintln!("skipping: no node");
+            return;
+        }
+        std::thread::scope(|scope| {
+            let handles = (1..=8)
+                .map(|value| {
+                    let runner = &runner;
+                    scope.spawn(move || {
+                        let mut module = storing(value);
+                        let plan = wire(&mut module, &["init"], PreInitMode::Snapshot)
+                            .unwrap()
+                            .unwrap();
+                        snapshot(&mut module, plan, runner).unwrap();
+                        let data = module
+                            .data
+                            .iter()
+                            .find(|d| {
+                                matches!(
+                                    d.kind,
+                                    DataKind::Active {
+                                        offset: ConstExpr::Value(Value::I32(64)),
+                                        ..
+                                    }
+                                )
+                            })
+                            .map(|d| d.value.clone());
+                        (value, data)
+                    })
+                })
+                .collect::<Vec<_>>();
+            for handle in handles {
+                let (value, data) = handle.join().unwrap();
+                let mut expected = value.to_le_bytes().to_vec();
+                while expected.last() == Some(&0) {
+                    expected.pop();
+                }
+                assert_eq!(data, Some(expected), "module {value}");
+            }
+        });
+    }
+
     #[test]
     fn snapshot_drops_the_init_only_code() {
         let mut module = wat_module(
