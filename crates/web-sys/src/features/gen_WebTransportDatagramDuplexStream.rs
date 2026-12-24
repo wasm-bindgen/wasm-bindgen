@@ -198,4 +198,46 @@ extern "C" {
     #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
     #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
     pub fn set_outgoing_high_water_mark(this: &WebTransportDatagramDuplexStream, value: f64);
+    #[cfg(web_sys_unstable_apis)]
+    #[cfg(feature = "WebTransportDatagramsWritable")]
+    #[wasm_bindgen(
+        catch,
+        method,
+        js_class = "WebTransportDatagramDuplexStream",
+        js_name = "createWritable"
+    )]
+    #[doc = "The `createWritable()` method."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransportDatagramDuplexStream/createWritable)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransportDatagramDuplexStream`, `WebTransportDatagramsWritable`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn create_writable(
+        this: &WebTransportDatagramDuplexStream,
+    ) -> Result<WebTransportDatagramsWritable, JsValue>;
+    #[cfg(web_sys_unstable_apis)]
+    #[cfg(all(
+        feature = "WebTransportDatagramsWritable",
+        feature = "WebTransportSendOptions",
+    ))]
+    #[wasm_bindgen(
+        catch,
+        method,
+        js_class = "WebTransportDatagramDuplexStream",
+        js_name = "createWritable"
+    )]
+    #[doc = "The `createWritable()` method."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransportDatagramDuplexStream/createWritable)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransportDatagramDuplexStream`, `WebTransportDatagramsWritable`, `WebTransportSendOptions`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn create_writable_with_options(
+        this: &WebTransportDatagramDuplexStream,
+        options: &WebTransportSendOptions,
+    ) -> Result<WebTransportDatagramsWritable, JsValue>;
 }

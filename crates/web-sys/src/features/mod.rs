@@ -11338,6 +11338,13 @@ mod gen_WebTransportDatagramStats;
 #[allow(unused_imports)]
 pub use gen_WebTransportDatagramStats::*;
 
+#[cfg(feature = "WebTransportDatagramsWritable")]
+#[allow(non_snake_case)]
+mod gen_WebTransportDatagramsWritable;
+#[cfg(feature = "WebTransportDatagramsWritable")]
+#[allow(unused_imports)]
+pub use gen_WebTransportDatagramsWritable::*;
+
 #[cfg(feature = "WebTransportError")]
 #[allow(non_snake_case)]
 mod gen_WebTransportError;
@@ -11393,6 +11400,20 @@ mod gen_WebTransportReliabilityMode;
 #[cfg(feature = "WebTransportReliabilityMode")]
 #[allow(unused_imports)]
 pub use gen_WebTransportReliabilityMode::*;
+
+#[cfg(feature = "WebTransportSendGroup")]
+#[allow(non_snake_case)]
+mod gen_WebTransportSendGroup;
+#[cfg(feature = "WebTransportSendGroup")]
+#[allow(unused_imports)]
+pub use gen_WebTransportSendGroup::*;
+
+#[cfg(feature = "WebTransportSendOptions")]
+#[allow(non_snake_case)]
+mod gen_WebTransportSendOptions;
+#[cfg(feature = "WebTransportSendOptions")]
+#[allow(unused_imports)]
+pub use gen_WebTransportSendOptions::*;
 
 #[cfg(feature = "WebTransportSendStream")]
 #[allow(non_snake_case)]

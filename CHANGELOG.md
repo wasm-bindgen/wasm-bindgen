@@ -5,6 +5,10 @@
 
 ### Added
 
+* Added unstable `web-sys` bindings for `WebTransportDatagramDuplexStream.createWritable()`,
+  `WebTransportDatagramsWritable`, `WebTransportSendOptions`, and `WebTransportSendGroup`.
+  [#5554](https://github.com/wasm-bindgen/wasm-bindgen/issues/5554)
+
 * Added `wasm_bindgen::ExportedClass`, which every exported struct
   implements: its `js_class()` returns the JS class the struct is exported
   as, so Rust can pass the class to JS or change it, such as its prototype

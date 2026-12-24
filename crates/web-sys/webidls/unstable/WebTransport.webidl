@@ -10,8 +10,18 @@
  * You are granted a license to use, reproduce and create derivative works of this document.
  */
 
+[Exposed=(Window,Worker), SecureContext, Transferable]
+interface WebTransportDatagramsWritable : WritableStream {
+  [SetterThrows]
+  attribute WebTransportSendGroup? sendGroup;
+  attribute long long sendOrder;
+};
+
 [Exposed=(Window,Worker), SecureContext]
 interface WebTransportDatagramDuplexStream {
+  [Throws]
+  WebTransportDatagramsWritable createWritable(
+      optional WebTransportSendOptions options = {});
   readonly attribute ReadableStream readable;
   readonly attribute WritableStream writable;
 
@@ -35,6 +45,8 @@ interface WebTransport {
   undefined close(optional WebTransportCloseInfo closeInfo = {});
 
   readonly attribute WebTransportDatagramDuplexStream datagrams;
+  [Throws]
+  WebTransportSendGroup createSendGroup();
 
   Promise<WebTransportBidirectionalStream> createBidirectionalStream(
       optional WebTransportSendStreamOptions options = {});
@@ -76,6 +88,11 @@ dictionary WebTransportCloseInfo {
   USVString reason = "";
 };
 
+dictionary WebTransportSendOptions {
+  WebTransportSendGroup? sendGroup = null;
+  long long sendOrder = 0;
+};
+
 dictionary WebTransportSendStreamOptions {
   long long? sendOrder = null;
 };
@@ -112,6 +129,11 @@ dictionary WebTransportSendStreamStats {
   unsigned long long bytesWritten;
   unsigned long long bytesSent;
   unsigned long long bytesAcknowledged;
+};
+
+[Exposed=(Window,Worker), SecureContext]
+interface WebTransportSendGroup {
+  Promise<WebTransportSendStreamStats> getStats();
 };
 
 [Exposed=(Window,Worker), SecureContext, Transferable]
