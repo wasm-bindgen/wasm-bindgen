@@ -448,12 +448,14 @@ pub trait WasmAbi {
         -> Self;
 
     /// This type as stored in memory: the cell a sequence holds one of per
-    /// element. rustc lays it out, so the cell's size and alignment are the
-    /// type's, and the CLI lays out the same words as the `#[repr(C)]`
+    /// element, and that a value wider than its primitives crosses as a
+    /// pointer to. rustc lays it out, so the cell's size and alignment are
+    /// the type's, and the CLI lays out the same words as the `#[repr(C)]`
     /// record they are.
     ///
-    /// ABIs store the record of their primitives, the same split as the
-    /// wasm signature: [`AbiCell<Self>`](AbiCell).
+    /// Most ABIs store the record of their primitives, the same split as the
+    /// wasm signature: [`AbiCell<Self>`](AbiCell). An ABI that is wider than
+    /// its primitives stores the `#[repr(C)]` record of its parts' cells.
     ///
     /// JS writes and reads the cell by the CLI's layout, so the cell must be
     /// one that [`CellOf`] promises has it.
@@ -495,7 +497,8 @@ impl<A: WasmAbi> AbiCell<A> {
 ///
 /// # Safety
 ///
-/// JS writes and reads a sequence's cells by the layout the CLI derives from `A`'s descriptor, and Rust reads them as
+/// JS writes and reads a sequence's cells, and a cell a value spills to, by
+/// the layout the CLI derives from `A`'s descriptor, and Rust reads them as
 /// `Self`. If the two disagree in size, alignment or field offsets, or JS can
 /// write a value `Self` can't hold, reading a cell is undefined behaviour.
 #[doc(hidden)]
@@ -1023,7 +1026,10 @@ mod tests {
     use super::{AbiCell, WasmAbi};
     use crate::__rt::WasmWord;
     use crate::convert::WasmSlice;
-    use core::mem::{align_of, size_of};
+    use core::mem::{align_of, offset_of, size_of};
+
+    // `(A, B)` is the tuple ABI in `tuples.rs`, whose cell is the record of
+    // its parts' cells.
 
     fn cell<A: WasmAbi>() -> (usize, usize) {
         (size_of::<A::Cell>(), align_of::<A::Cell>())
@@ -1061,5 +1067,33 @@ mod tests {
         let External(a, b) = External::from_cell(External(7, 1.5).into_cell());
         assert_eq!((a, b), (7, 1.5));
         let _: AbiCell<External> = External(0, 0.0).into_cell();
+    }
+
+    // Laid out for a 32-bit pointer word, which wasm32 and a native host
+    // both have.
+    #[cfg(not(target_arch = "wasm64"))]
+    #[test]
+    fn wide_cell_is_a_record_of_cells() {
+        // `{ ptr, len, n }`
+        type Named = (WasmSlice, u32);
+        assert_eq!(cell::<Named>(), (12, 4));
+        assert_eq!(offset_of!(<Named as WasmAbi>::Cell, 1), 8);
+
+        // `{ { ptr, len, n }, pad, x }`: nested, not the flat run of words.
+        type Nested = (Named, f64);
+        assert_eq!(cell::<Nested>(), (24, 8));
+        assert_eq!(offset_of!(<Nested as WasmAbi>::Cell, 1), 16);
+
+        // `{ n, pad, { x, m } }` keeps the inner record's padding.
+        type Padded = (u32, (f64, u32));
+        assert_eq!(cell::<Padded>().0, 24);
+        assert_eq!(offset_of!(<Padded as WasmAbi>::Cell, 1), 8);
+
+        let abi: Nested = ((WasmSlice::from_usize(8, 2), 7), 1.5);
+        let ((slice, n), x) = Nested::from_cell(abi.into_cell());
+        assert_eq!(
+            (slice.ptr.into_usize(), slice.len.into_usize(), n, x),
+            (8, 2, 7, 1.5)
+        );
     }
 }
