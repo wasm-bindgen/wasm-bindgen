@@ -1692,8 +1692,8 @@ fn function_from_decl(
                 }
             }
 
-            // Expressions can contain items that bind their own `Self`.
-            fn visit_expr(&mut self, _: &'ast syn::Expr) {}
+            // Nested items bind their own `Self`.
+            fn visit_item(&mut self, _: &'ast syn::Item) {}
         }
 
         let mut find = FindSelf(None);
@@ -3910,7 +3910,7 @@ fn last_segment_is(ty: &syn::Type, name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn free_signature_self_in_const_expression_is_ignored() {
+    fn free_signature_self_in_nested_item_is_ignored() {
         use super::{function_from_decl, BindgenAttrs, FunctionPosition};
 
         let sig: syn::Signature = syn::parse_quote! {

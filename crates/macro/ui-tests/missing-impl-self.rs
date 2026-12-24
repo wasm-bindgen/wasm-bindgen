@@ -38,6 +38,11 @@ impl A {
 
     #[wasm_bindgen]
     pub fn by_value(self: Box<Self>) {}
+
+    const N: usize = 4;
+
+    #[wasm_bindgen]
+    pub fn with_array(_bytes: [u8; Self::N]) {}
 }
 
 fn main() {}

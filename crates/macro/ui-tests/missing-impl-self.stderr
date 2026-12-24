@@ -1,7 +1,7 @@
 error: the `Self` type is only allowed for functions in `impl` blocks.
 
        If the function is already in an `impl` block, did you perhaps forget to add `#[wasm_bindgen]` to the `impl` block?
-  --> ui-tests/missing-impl-constructor.rs:10:21
+  --> ui-tests/missing-impl-self.rs:10:21
    |
 10 |     pub fn new() -> Self {
    |                     ^^^^
@@ -9,7 +9,7 @@ error: the `Self` type is only allowed for functions in `impl` blocks.
 error: the `Self` type is only allowed for functions in `impl` blocks.
 
        If the function is already in an `impl` block, did you perhaps forget to add `#[wasm_bindgen]` to the `impl` block?
-  --> ui-tests/missing-impl-constructor.rs:15:36
+  --> ui-tests/missing-impl-self.rs:15:36
    |
 15 |     pub fn new_parenthesized() -> (Self) {
    |                                    ^^^^
@@ -17,7 +17,7 @@ error: the `Self` type is only allowed for functions in `impl` blocks.
 error: the `Self` type is only allowed for functions in `impl` blocks.
 
        If the function is already in an `impl` block, did you perhaps forget to add `#[wasm_bindgen]` to the `impl` block?
-  --> ui-tests/missing-impl-constructor.rs:20:37
+  --> ui-tests/missing-impl-self.rs:20:37
    |
 20 |     pub fn new_fallible() -> Result<Self, JsError> {
    |                                     ^^^^
@@ -25,7 +25,7 @@ error: the `Self` type is only allowed for functions in `impl` blocks.
 error: the `Self` type is only allowed for functions in `impl` blocks.
 
        If the function is already in an `impl` block, did you perhaps forget to add `#[wasm_bindgen]` to the `impl` block?
-  --> ui-tests/missing-impl-constructor.rs:25:22
+  --> ui-tests/missing-impl-self.rs:25:22
    |
 25 |     pub fn make() -> Self {
    |                      ^^^^
@@ -33,7 +33,7 @@ error: the `Self` type is only allowed for functions in `impl` blocks.
 error: the `Self` type is only allowed for functions in `impl` blocks.
 
        If the function is already in an `impl` block, did you perhaps forget to add `#[wasm_bindgen]` to the `impl` block?
-  --> ui-tests/missing-impl-constructor.rs:30:26
+  --> ui-tests/missing-impl-self.rs:30:26
    |
 30 |     pub fn same(_other: &Self) -> bool {
    |                          ^^^^
@@ -41,7 +41,7 @@ error: the `Self` type is only allowed for functions in `impl` blocks.
 error: the `Self` type is only allowed for functions in `impl` blocks.
 
        If the function is already in an `impl` block, did you perhaps forget to add `#[wasm_bindgen]` to the `impl` block?
-  --> ui-tests/missing-impl-constructor.rs:35:37
+  --> ui-tests/missing-impl-self.rs:35:37
    |
 35 |     pub fn new_optional() -> Option<Self> {
    |                                     ^^^^
@@ -49,7 +49,15 @@ error: the `Self` type is only allowed for functions in `impl` blocks.
 error: the `self` argument is only allowed for functions in `impl` blocks.
 
        If the function is already in an `impl` block, did you perhaps forget to add `#[wasm_bindgen]` to the `impl` block?
-  --> ui-tests/missing-impl-constructor.rs:40:21
+  --> ui-tests/missing-impl-self.rs:40:21
    |
 40 |     pub fn by_value(self: Box<Self>) {}
    |                     ^^^^
+
+error: the `Self` type is only allowed for functions in `impl` blocks.
+
+       If the function is already in an `impl` block, did you perhaps forget to add `#[wasm_bindgen]` to the `impl` block?
+  --> ui-tests/missing-impl-self.rs:45:36
+   |
+45 |     pub fn with_array(_bytes: [u8; Self::N]) {}
+   |                                    ^^^^
