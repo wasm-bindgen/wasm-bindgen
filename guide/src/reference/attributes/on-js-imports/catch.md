@@ -47,6 +47,6 @@ for `Promise<T, E>`.
 > This can unfortunately cause memory leaks in Rust right now.
 >
 > [This limitation is entirely avoided when building with `-Cpanic=unwind` and
-> the `std` feature enabled.](../catch-unwind.md) Unexpected JS exceptions that
+> the `std` feature enabled.](../../catch-unwind.md) Unexpected JS exceptions that
 > would otherwise cause issues will result in a proper unwind, with the JS
 > exception propagated to the caller and destructors running correctly.
