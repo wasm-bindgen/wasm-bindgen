@@ -514,6 +514,11 @@ impl InstructionBuilder<'_, '_> {
                 self.in_option_sentinel64_number(option_kind);
             }
 
+            // An optional tuple's cell address is null for `None`.
+            Descriptor::Tuple(_) if !option_kind.nullable() => {
+                return self.incoming_cells(arg, true, option_kind, CellCount::One)
+            }
+
             Descriptor::Option(_) | Descriptor::Nullable(_) => bail!(
                 "unsupported nested optional argument type for calling Rust function from JS: \
                  {arg:?}; only `Nullable<Option<T>>` nests"

@@ -62,6 +62,7 @@
     - [`JsValue`](./reference/types/jsvalue.md)
     - [`js-sys`](./reference/types/js-sys.md)
     - [`Box<[T]>` and `Vec<T>`](./reference/types/boxed-slices.md)
+    - [Tuples](./reference/types/tuples.md)
     - [`*const T` and `*mut T`](./reference/types/pointers.md)
     - [`NonNull<T>`](./reference/types/non-null.md)
     - [Numbers](./reference/types/numbers.md)

@@ -6,7 +6,14 @@ error[E0277]: the trait bound `[u64; 4]: CellOf<Arbitrary>` is not satisfied
    |
    = help: the following other types implement trait `CellOf<A>`:
              `AbiCell<A>` implements `CellOf<A>`
-             `wasm_bindgen::convert::tuples::PairCell<<A as WasmAbi>::Cell, <B as WasmAbi>::Cell>` implements `CellOf<(A, B)>`
+             `wasm_bindgen::convert::tuples::TupleCell1<<A as WasmAbi>::Cell>` implements `CellOf<(A,)>`
+             `wasm_bindgen::convert::tuples::TupleCell2<<A as WasmAbi>::Cell, <B as WasmAbi>::Cell>` implements `CellOf<(A, B)>`
+             `wasm_bindgen::convert::tuples::TupleCell3<<A as WasmAbi>::Cell, <B as WasmAbi>::Cell, <C as WasmAbi>::Cell>` implements `CellOf<(A, B, C)>`
+             `wasm_bindgen::convert::tuples::TupleCell4<<A as WasmAbi>::Cell, <B as WasmAbi>::Cell, <C as WasmAbi>::Cell, <D as WasmAbi>::Cell>` implements `CellOf<(A, B, C, D)>`
+             `wasm_bindgen::convert::tuples::TupleCell5<<A as WasmAbi>::Cell, <B as WasmAbi>::Cell, <C as WasmAbi>::Cell, <D as WasmAbi>::Cell, <E as WasmAbi>::Cell>` implements `CellOf<(A, B, C, D, E)>`
+             `wasm_bindgen::convert::tuples::TupleCell6<<A as WasmAbi>::Cell, <B as WasmAbi>::Cell, <C as WasmAbi>::Cell, <D as WasmAbi>::Cell, <E as WasmAbi>::Cell, <F as WasmAbi>::Cell>` implements `CellOf<(A, B, C, D, E, F)>`
+             `wasm_bindgen::convert::tuples::TupleCell7<<A as WasmAbi>::Cell, <B as WasmAbi>::Cell, <C as WasmAbi>::Cell, <D as WasmAbi>::Cell, <E as WasmAbi>::Cell, <F as WasmAbi>::Cell, <G as WasmAbi>::Cell>` implements `CellOf<(A, B, C, D, E, F, G)>`
+             `wasm_bindgen::convert::tuples::TupleCell8<<A as WasmAbi>::Cell, <B as WasmAbi>::Cell, <C as WasmAbi>::Cell, <D as WasmAbi>::Cell, <E as WasmAbi>::Cell, <F as WasmAbi>::Cell, <G as WasmAbi>::Cell, <H as WasmAbi>::Cell>` implements `CellOf<(A, B, C, D, E, F, G, H)>`
 note: required by a bound in `wasm_bindgen::convert::WasmAbi::Cell`
   --> $WORKSPACE/src/convert/traits.rs
    |
@@ -28,13 +35,13 @@ note: required by a bound in `wasm_bindgen::convert::WasmAbi::Cell`
    |     type Cell: CellOf<Self>;
    |                ^^^^^^^^^^^^ required by this bound in `WasmAbi::Cell`
 
-error[E0277]: the trait bound `wasm_bindgen::convert::tuples::PairCell<AbiCell<u32>, AbiCell<u32>>: CellOf<Paired>` is not satisfied
+error[E0277]: the trait bound `wasm_bindgen::convert::tuples::TupleCell2<AbiCell<u32>, AbiCell<u32>>: CellOf<Paired>` is not satisfied
   --> ui-tests/cell-forged.rs:67:17
    |
 67 |     type Cell = <(u32, u32) as WasmAbi>::Cell;
-   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `CellOf<Paired>` is not implemented for `wasm_bindgen::convert::tuples::PairCell<AbiCell<u32>, AbiCell<u32>>`
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `CellOf<Paired>` is not implemented for `wasm_bindgen::convert::tuples::TupleCell2<AbiCell<u32>, AbiCell<u32>>`
    |
-   = help: the trait `CellOf<Paired>` is not implemented for `wasm_bindgen::convert::tuples::PairCell<AbiCell<u32>, AbiCell<u32>>`
+   = help: the trait `CellOf<Paired>` is not implemented for `wasm_bindgen::convert::tuples::TupleCell2<AbiCell<u32>, AbiCell<u32>>`
            but trait `CellOf<(_, _)>` is implemented for it
    = help: for that trait implementation, expected `(_, _)`, found `Paired`
 note: required by a bound in `wasm_bindgen::convert::WasmAbi::Cell`
