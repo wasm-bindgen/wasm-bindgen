@@ -10,6 +10,7 @@ use quote::ToTokens;
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream, Result as SynResult};
 use syn::spanned::Spanned;
+use syn::visit::Visit;
 use syn::visit_mut::VisitMut;
 use syn::Token;
 use syn::{ItemFn, Lit, MacroDelimiter, ReturnType};
@@ -1679,6 +1680,33 @@ fn function_from_decl(
         );
     }
 
+    // For free functions, `Self` in a signature usually means the surrounding
+    // impl block is missing #[wasm_bindgen]. Leave the existing receiver
+    // diagnostic below in charge when the signature already has a self argument.
+    if matches!(position, FunctionPosition::Free) && sig.receiver().is_none() {
+        struct FindSelf(Option<Span>);
+        impl<'ast> Visit<'ast> for FindSelf {
+            fn visit_ident(&mut self, ident: &'ast Ident) {
+                if self.0.is_none() && ident == "Self" {
+                    self.0 = Some(ident.span());
+                }
+            }
+
+            // Expressions can contain items that bind their own `Self`.
+            fn visit_expr(&mut self, _: &'ast syn::Expr) {}
+        }
+
+        let mut find = FindSelf(None);
+        find.visit_signature(&sig);
+        if let Some(span) = find.0 {
+            return Err(Diagnostic::span_error(
+                span,
+                "the `Self` type is only allowed for functions in `impl` blocks.\n\n\
+                If the function is already in an `impl` block, did you perhaps forget to add `#[wasm_bindgen]` to the `impl` block?",
+            ));
+        }
+    }
+
     let paren_span = sig.paren_token.span.join();
     let syn::Signature { inputs, output, .. } = sig;
 
@@ -2163,36 +2191,6 @@ fn extract_args_attrs(
     Ok(args_attrs)
 }
 
-/// A bare `Self` or the success type of a fallible constructor. Do not
-/// search inside arbitrary types or const expressions: they can bind their own `Self`.
-fn constructor_returns_self(ty: &syn::Type) -> bool {
-    fn path(mut ty: &syn::Type) -> Option<&syn::Path> {
-        loop {
-            match ty {
-                syn::Type::Group(group) => ty = &group.elem,
-                syn::Type::Paren(paren) => ty = &paren.elem,
-                syn::Type::Path(p) if p.qself.is_none() => return Some(&p.path),
-                _ => return None,
-            }
-        }
-    }
-
-    let Some(ret) = path(ty) else { return false };
-    if ret.is_ident("Self") {
-        return true;
-    }
-    let Some(result) = ret.segments.last() else {
-        return false;
-    };
-    if result.ident != "Result" {
-        return false;
-    }
-    let syn::PathArguments::AngleBracketed(args) = &result.arguments else {
-        return false;
-    };
-    matches!(args.args.first(), Some(syn::GenericArgument::Type(ok)) if path(ok).is_some_and(|p| p.is_ident("Self")))
-}
-
 pub(crate) trait MacroParse<Ctx> {
     /// Parse the contents of an object into our AST, with a context if necessary.
     ///
@@ -2223,20 +2221,6 @@ impl<'a> MacroParse<(Option<BindgenAttrs>, &'a mut TokenStream)> for syn::Item {
                 if opts.main().is_some() {
                     opts.check_used();
                     return main(program, f, tokens);
-                }
-
-                // A constructor returning Self parsed as a free function is likely
-                // missing #[wasm_bindgen] on the surrounding impl block.
-                if let syn::ReturnType::Type(_, ty) = &f.sig.output {
-                    if constructor_returns_self(ty) {
-                        if let Some(span) = opts.constructor() {
-                            return Err(Diagnostic::span_error(
-                                *span,
-                                "a constructor using `Self` in its return type must be in an `impl` block \
-                                 annotated with `#[wasm_bindgen]`",
-                            ));
-                        }
-                    }
                 }
 
                 let no_mangle = f
@@ -3925,6 +3909,35 @@ fn last_segment_is(ty: &syn::Type, name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn free_signature_self_in_const_expression_is_ignored() {
+        use super::{function_from_decl, BindgenAttrs, FunctionPosition};
+
+        let sig: syn::Signature = syn::parse_quote! {
+            fn with_const(
+                value: Wrapper<{
+                    struct Local;
+                    impl Local {
+                        const VALUE: Self = Self;
+                        const N: usize = 1;
+                    }
+                    Local::N
+                }>
+            )
+        };
+        let name = sig.ident.clone();
+        let result = function_from_decl(
+            &name,
+            &BindgenAttrs::default(),
+            sig,
+            Vec::new(),
+            syn::parse_quote!(pub),
+            FunctionPosition::Free,
+            None,
+        );
+        assert!(result.is_ok());
+    }
+
     #[test]
     fn test_try_unescape() {
         use super::try_unescape;
