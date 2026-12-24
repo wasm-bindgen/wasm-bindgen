@@ -86,3 +86,46 @@ exports.js_async_union_roundtrip = async o => wasm.async_union_roundtrip(o);
 // Same shape, `Result<Union, JsValue>` form (success-only here; reject
 // path is exercised by other catch tests in the suite).
 exports.js_async_union_result = async o => wasm.async_union_roundtrip(o);
+
+exports.js_describe_literal = v => `${typeof v}:${v}`;
+exports.js_identity = v => v;
+exports.js_width_roundtrip = w => wasm.width_roundtrip(w);
+exports.js_optional_width_roundtrip = w => wasm.optional_width_roundtrip(w);
+exports.js_flag_roundtrip = f => wasm.flag_roundtrip(f);
+
+exports.js_literal_enums = () => {
+    for (const mode of [true, 'x', 'y']) {
+        assert.strictEqual(wasm.mode_kind_roundtrip(mode), mode);
+    }
+    assert.strictEqual(wasm.mode_kind_name(true), 'True');
+    for (const bad of [false, 'true', 1, 'z', undefined]) {
+        assert.strictEqual(wasm.mode_kind_name(bad), 'invalid');
+    }
+
+    for (const digits of ['auto', 0, 1, -1, 0.5]) {
+        assert.strictEqual(wasm.optional_digits_roundtrip(digits), digits);
+    }
+    assert.strictEqual(wasm.optional_digits_roundtrip(undefined), undefined);
+    assert.strictEqual(wasm.optional_digits_roundtrip(null), undefined);
+    assert.deepStrictEqual(wasm.digits_vec_roundtrip(['auto', 0, -1, 0.5]), ['auto', 0, -1, 0.5]);
+
+    const holder = new wasm.LiteralHolder(true, 0);
+    assert.strictEqual(holder.mode, true);
+    assert.strictEqual(holder.digits, 0);
+    holder.mode = 'y';
+    holder.digits = undefined;
+    assert.strictEqual(holder.mode, 'y');
+    assert.strictEqual(holder.digits, undefined);
+    holder.free();
+
+    for (const width of ['auto', false, 0, 2.5]) {
+        assert.strictEqual(wasm.width_roundtrip(width), width);
+        assert.strictEqual(wasm.optional_width_roundtrip(width), width);
+    }
+    assert.strictEqual(wasm.optional_width_roundtrip(undefined), undefined);
+    assert.throws(() => wasm.width_roundtrip(true), /invalid dynamic union value/);
+
+    for (const flag of [true, false, 0, 2]) {
+        assert.strictEqual(wasm.flag_roundtrip(flag), flag);
+    }
+};

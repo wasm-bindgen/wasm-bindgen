@@ -5,6 +5,12 @@
 
 ### Added
 
+* A unit variant of a string enum or a dynamic union may have a boolean or
+  number literal as its value as well as a string, as in
+  `enum Mode { True = true, X = "x", Zero = 0 }`, which is `true | "x" | 0`
+  in TypeScript. An enum of integers alone is still a C-style enum.
+  [#5514](https://github.com/wasm-bindgen/wasm-bindgen/pull/5514)
+
 * Added `wasm_bindgen::ExportedClass`, which every exported struct
   implements: its `js_class()` returns the JS class the struct is exported
   as, so Rust can pass the class to JS or change it, such as its prototype

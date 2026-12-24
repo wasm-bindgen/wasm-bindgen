@@ -36,6 +36,21 @@ extern "C" {
     // wrapped in `Result<_, JsValue>` for the rejection path.
     #[wasm_bindgen(catch)]
     async fn js_async_union_result(o: OuterUnion) -> Result<OuterUnion, JsValue>;
+
+    fn js_literal_enums();
+    #[wasm_bindgen(js_name = js_describe_literal)]
+    fn js_describe_mode(m: ModeKind) -> String;
+    #[wasm_bindgen(js_name = js_describe_literal)]
+    fn js_describe_digits(d: Option<DigitsKind>) -> String;
+    #[wasm_bindgen(js_name = js_describe_literal)]
+    fn js_describe_width(w: Width) -> String;
+    #[wasm_bindgen(js_name = js_identity)]
+    fn js_mode_from(v: &JsValue) -> ModeKind;
+    #[wasm_bindgen(js_name = js_identity)]
+    fn js_optional_digits_from(v: &JsValue) -> Option<DigitsKind>;
+    fn js_width_roundtrip(w: Width) -> Width;
+    fn js_optional_width_roundtrip(w: Option<Width>) -> Option<Width>;
+    fn js_flag_roundtrip(f: Flag) -> Flag;
 }
 
 #[wasm_bindgen]
@@ -466,4 +481,202 @@ async fn test_async_union_result_catch() {
         res,
         Ok(OuterUnion::Wrapped(InnerUnion::Number(123)))
     ));
+}
+
+// A unit variant stands for a boolean or number literal as it does for a
+// string.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ModeKind {
+    True = true,
+    X = "x",
+    Y = "y",
+}
+
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum DigitsKind {
+    Auto = "auto",
+    Zero = 0,
+    One = 1,
+    NegOne = -1,
+    Half = 0.5,
+}
+
+#[wasm_bindgen]
+#[derive(PartialEq, Debug)]
+pub enum Width {
+    Auto = "auto",
+    False = false,
+    Px(f64),
+}
+
+// A literal variant is told before a payload variant of the literal's type,
+// wherever it is declared.
+#[wasm_bindgen]
+#[derive(PartialEq, Debug)]
+pub enum Flag {
+    Bool(bool),
+    Number(f64),
+    True = true,
+    Zero = 0,
+}
+
+// Only an enum with a boolean or a number may not repeat a literal.
+#[wasm_bindgen]
+pub enum Repeated {
+    A = "a",
+    B = "a",
+}
+
+#[wasm_bindgen]
+pub struct LiteralHolder {
+    pub mode: ModeKind,
+    pub digits: Option<DigitsKind>,
+}
+
+#[wasm_bindgen]
+impl LiteralHolder {
+    #[wasm_bindgen(constructor)]
+    pub fn new(mode: ModeKind, digits: Option<DigitsKind>) -> LiteralHolder {
+        LiteralHolder { mode, digits }
+    }
+}
+
+#[wasm_bindgen]
+pub fn mode_kind_roundtrip(m: ModeKind) -> ModeKind {
+    m
+}
+
+#[wasm_bindgen]
+pub fn mode_kind_name(m: ModeKind) -> String {
+    match m {
+        ModeKind::True => "True",
+        ModeKind::X => "X",
+        ModeKind::Y => "Y",
+        _ => "invalid",
+    }
+    .into()
+}
+
+#[wasm_bindgen]
+pub fn optional_digits_roundtrip(d: Option<DigitsKind>) -> Option<DigitsKind> {
+    d
+}
+
+#[wasm_bindgen]
+pub fn digits_vec_roundtrip(d: Vec<DigitsKind>) -> Vec<DigitsKind> {
+    d
+}
+
+#[wasm_bindgen]
+pub fn width_roundtrip(w: Width) -> Width {
+    w
+}
+
+#[wasm_bindgen]
+pub fn optional_width_roundtrip(w: Option<Width>) -> Option<Width> {
+    w
+}
+
+#[wasm_bindgen]
+pub fn flag_roundtrip(f: Flag) -> Flag {
+    f
+}
+
+#[wasm_bindgen_test]
+fn test_literal_enum_exports() {
+    js_literal_enums();
+}
+
+#[wasm_bindgen_test]
+fn test_literal_enum_imports() {
+    assert_eq!(js_describe_mode(ModeKind::True), "boolean:true");
+    assert_eq!(js_describe_mode(ModeKind::X), "string:x");
+    assert_eq!(js_describe_digits(Some(DigitsKind::Auto)), "string:auto");
+    assert_eq!(js_describe_digits(Some(DigitsKind::Zero)), "number:0");
+    assert_eq!(js_describe_digits(Some(DigitsKind::NegOne)), "number:-1");
+    assert_eq!(js_describe_digits(Some(DigitsKind::Half)), "number:0.5");
+    assert_eq!(js_describe_digits(None), "undefined:undefined");
+
+    assert_eq!(js_mode_from(&JsValue::TRUE), ModeKind::True);
+    assert_eq!(js_mode_from(&JsValue::from("y")), ModeKind::Y);
+    for bad in [JsValue::FALSE, JsValue::from("true"), JsValue::from(1)] {
+        assert_eq!(js_mode_from(&bad), ModeKind::__Invalid);
+    }
+    assert_eq!(
+        js_optional_digits_from(&JsValue::from(0)),
+        Some(DigitsKind::Zero)
+    );
+    assert_eq!(
+        js_optional_digits_from(&JsValue::from(-1)),
+        Some(DigitsKind::NegOne)
+    );
+    assert_eq!(js_optional_digits_from(&JsValue::UNDEFINED), None);
+    assert_eq!(js_optional_digits_from(&JsValue::NULL), None);
+    assert_eq!(
+        js_optional_digits_from(&JsValue::from("0")),
+        Some(DigitsKind::__Invalid)
+    );
+}
+
+#[wasm_bindgen_test]
+fn test_literal_enum_js_value() {
+    use wasm_bindgen::convert::TryFromJsValue;
+
+    assert_eq!(JsValue::from(ModeKind::True), JsValue::TRUE);
+    assert_eq!(JsValue::from(ModeKind::X), JsValue::from("x"));
+    assert_eq!(JsValue::from(DigitsKind::NegOne), JsValue::from(-1));
+    assert_eq!(JsValue::from(DigitsKind::Half), JsValue::from(0.5));
+
+    assert_eq!(
+        ModeKind::from_js_value(&JsValue::TRUE),
+        Some(ModeKind::True)
+    );
+    assert_eq!(ModeKind::from_js_value(&JsValue::FALSE), None);
+    assert_eq!(ModeKind::from_js_value(&JsValue::from("true")), None);
+    assert_eq!(
+        DigitsKind::try_from_js_value_ref(&JsValue::from(0)),
+        Some(DigitsKind::Zero)
+    );
+    assert_eq!(
+        DigitsKind::try_from_js_value_ref(&JsValue::from(-0.0)),
+        Some(DigitsKind::Zero)
+    );
+    assert_eq!(
+        DigitsKind::try_from_js_value_ref(&JsValue::from("auto")),
+        Some(DigitsKind::Auto)
+    );
+    for bad in [
+        JsValue::from("0"),
+        JsValue::from(2),
+        JsValue::from(f64::NAN),
+    ] {
+        assert_eq!(DigitsKind::try_from_js_value_ref(&bad), None);
+    }
+}
+
+#[wasm_bindgen_test]
+fn test_literal_dynamic_union() {
+    use wasm_bindgen::convert::TryFromJsValue;
+
+    assert_eq!(js_describe_width(Width::False), "boolean:false");
+    assert_eq!(js_describe_width(Width::Px(2.5)), "number:2.5");
+    assert_eq!(js_width_roundtrip(Width::Auto), Width::Auto);
+    assert_eq!(js_width_roundtrip(Width::False), Width::False);
+    assert_eq!(js_width_roundtrip(Width::Px(0.0)), Width::Px(0.0));
+    assert_eq!(js_optional_width_roundtrip(None), None);
+    assert_eq!(
+        js_optional_width_roundtrip(Some(Width::False)),
+        Some(Width::False)
+    );
+    assert_eq!(JsValue::from(Width::False), JsValue::FALSE);
+    assert!(Width::try_from_js_value(JsValue::TRUE).is_err());
+
+    assert_eq!(js_flag_roundtrip(Flag::True), Flag::True);
+    assert_eq!(js_flag_roundtrip(Flag::Bool(true)), Flag::True);
+    assert_eq!(js_flag_roundtrip(Flag::Bool(false)), Flag::Bool(false));
+    assert_eq!(js_flag_roundtrip(Flag::Zero), Flag::Zero);
+    assert_eq!(js_flag_roundtrip(Flag::Number(0.0)), Flag::Zero);
+    assert_eq!(js_flag_roundtrip(Flag::Number(1.5)), Flag::Number(1.5));
 }
