@@ -3235,6 +3235,41 @@ if (require('worker_threads').isMainThread) {{
             ",
         );
 
+        // `encodeInto` doesn't work when the memory is backed by a
+        // `SharedArrayBuffer`, so fall back to `encode` in that case.
+        let shared = self.module.memories.get(memory).shared;
+        let encode_into_block = format!(
+            "\
+                let ret = cachedTextEncoder.encodeInto(arg, mem.subarray(ptr + offset, ptr + len));
+                offset += ret.written;
+                arg = arg.slice(ret.read);
+                ptr = realloc(ptr, len, len = offset + arg.length * 3, 1){ptr_coerce};
+                ret = cachedTextEncoder.encodeInto(arg, {mem_formatted}.subarray(ptr + offset, ptr + len));
+                {debug_end}
+                offset += ret.written;
+                if (offset !== len) {{
+                    ptr = realloc(ptr, len, offset, 1){ptr_coerce};
+                }}"
+        );
+        let encode_fallback_block = format!(
+            "\
+                const buf = cachedTextEncoder.encode(arg);
+                ptr = realloc(ptr, len, len = offset + buf.length, 1){ptr_coerce};
+                {mem_formatted}.subarray(ptr + offset, ptr + len).set(buf);
+                offset = len;"
+        );
+        let encode_non_ascii = match self.config.encode_into {
+            EncodeInto::Always if !shared => encode_into_block,
+            EncodeInto::Test if !shared => format!(
+                "if ('encodeInto' in cachedTextEncoder) {{
+                    {encode_into_block}
+                }} else {{
+                    {encode_fallback_block}
+                }}"
+            ),
+            _ => encode_fallback_block,
+        };
+
         let func_decl = format!(
             "
                 function {ret}(arg, malloc, realloc) {{
@@ -3242,12 +3277,7 @@ if (require('worker_threads').isMainThread) {{
                         if (offset !== 0) {{
                             arg = arg.slice(offset);
                         }}
-                        ptr = realloc(ptr, len, len = offset + arg.length * 3, 1){ptr_coerce};
-                        const view = {mem_formatted}.subarray(ptr + offset, ptr + len);
-                        const ret = cachedTextEncoder.encodeInto(arg, view);
-                        {debug_end}
-                        offset += ret.written;
-                        ptr = realloc(ptr, len, offset, 1){ptr_coerce};
+                        {encode_non_ascii}
                     }}
 
                     WASM_VECTOR_LEN = offset;
@@ -3413,7 +3443,7 @@ if (require('worker_threads').isMainThread) {{
                 if is_emscripten {
                     "".into()
                 } else {
-                    let mut dst = Self::write_text_processor(
+                    Self::write_text_processor(
                         self.module,
                         memory,
                         "const",
@@ -3421,51 +3451,8 @@ if (require('worker_threads').isMainThread) {{
                         "()",
                         None,
                         self.config.mode.clone(),
-                    );
-
-                    let polyfill_encode_into =
-                        "cachedTextEncoder.encodeInto = function (arg, view) {
-                const buf = cachedTextEncoder.encode(arg);
-                view.set(buf);
-                return {
-                    read: arg.length,
-                    written: buf.length
-                };
-            };";
-
-                    // `encodeInto` doesn't currently work in any browsers when the memory passed
-                    // in is backed by a `SharedArrayBuffer`, so force usage of `encode` if
-                    // a `SharedArrayBuffer` is in use.
-                    let shared = self.module.memories.get(memory).shared;
-
-                    match self.config.encode_into {
-                        EncodeInto::Always if !shared => {}
-                        EncodeInto::Test if !shared => {
-                            dst.push_str(&format!(
-                                "
-                        if (!('encodeInto' in cachedTextEncoder)) {{
-                            {polyfill_encode_into}
-                        }}
-                        "
-                            ));
-                        }
-                        _ => {
-                            // Support audio worklets when able to spawn them.
-                            if shared {
-                                dst.push_str(&format!(
-                                    "
-                            if (cachedTextEncoder) {{
-                                {polyfill_encode_into}
-                            }}
-                            "
-                                ));
-                            } else {
-                                dst.push_str(polyfill_encode_into);
-                            }
-                        }
-                    }
-
-                    dst.into()
+                    )
+                    .into()
                 }
             },
             &[],

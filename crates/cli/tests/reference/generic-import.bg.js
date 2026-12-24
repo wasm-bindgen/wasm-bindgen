@@ -794,12 +794,23 @@ function passStringToWasm0(arg, malloc, realloc) {
         if (offset !== 0) {
             arg = arg.slice(offset);
         }
-        ptr = realloc(ptr, len, len = offset + arg.length * 3, 1) >>> 0;
-        const view = getUint8ArrayMemory0().subarray(ptr + offset, ptr + len);
-        const ret = cachedTextEncoder.encodeInto(arg, view);
+        if ('encodeInto' in cachedTextEncoder) {
+            let ret = cachedTextEncoder.encodeInto(arg, mem.subarray(ptr + offset, ptr + len));
+            offset += ret.written;
+            arg = arg.slice(ret.read);
+            ptr = realloc(ptr, len, len = offset + arg.length * 3, 1) >>> 0;
+            ret = cachedTextEncoder.encodeInto(arg, getUint8ArrayMemory0().subarray(ptr + offset, ptr + len));
 
-        offset += ret.written;
-        ptr = realloc(ptr, len, offset, 1) >>> 0;
+            offset += ret.written;
+            if (offset !== len) {
+                ptr = realloc(ptr, len, offset, 1) >>> 0;
+            }
+        } else {
+            const buf = cachedTextEncoder.encode(arg);
+            ptr = realloc(ptr, len, len = offset + buf.length, 1) >>> 0;
+            getUint8ArrayMemory0().subarray(ptr + offset, ptr + len).set(buf);
+            offset = len;
+        }
     }
 
     WASM_VECTOR_LEN = offset;
@@ -827,17 +838,6 @@ function decodeText(bytes) {
 }
 
 const cachedTextEncoder = new TextEncoder();
-
-if (!('encodeInto' in cachedTextEncoder)) {
-    cachedTextEncoder.encodeInto = function (arg, view) {
-        const buf = cachedTextEncoder.encode(arg);
-        view.set(buf);
-        return {
-            read: arg.length,
-            written: buf.length
-        };
-    };
-}
 
 let WASM_VECTOR_LEN = 0;
 
