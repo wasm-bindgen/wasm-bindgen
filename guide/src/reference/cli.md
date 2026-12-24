@@ -201,3 +201,40 @@ already contains the exception-handling instructions it relies on. A
 nothing for `panic=unwind` builds.
 
 See [Handling Aborts](./handling-aborts.md) for the `set_on_abort` API.
+
+### `--experimental-pre-init <EXPORT>`
+
+Runs the function the module exports as `EXPORT` once at build time and writes
+the memory and mutable globals it leaves back into the module, so an instance
+starts with that work already done: tables built, configuration parsed,
+regexes compiled. Pass it more than once to run several functions, in the
+order given. A module without the export is unchanged.
+
+The function must be a plain export that takes no arguments and returns
+nothing, such as `#[no_mangle] pub extern "C" fn init()`, not a
+`#[wasm_bindgen]` function. It may only run Wasm code: a call to any import
+(`console.log`, `Date`, randomness, `js_sys`/`web_sys`, other bindings) fails
+the build. The module must have a single memory that isn't imported, shared or
+64-bit, and the function mustn't change a table.
+
+The snapshot is taken by running the module in Node, which needs Node 22 or
+later on the build machine (`NODE_BIN` selects one other than the `node` on
+`PATH`).
+
+The function becomes the first step of the module's start sequence, before
+the externref table is set up and before `#[wasm_bindgen(start)]` functions.
+With `--experimental-pre-init-at-runtime` it runs there on every
+instantiation instead of at build time, and every call to an import traps
+while it runs, so the module behaves the same either way. After a snapshot
+the start sequence no longer calls it, so the function and any code only it
+reaches are removed.
+
+A crate can also list its pre-init exports in a `__wasm_bindgen_pre_init`
+custom section, each name followed by a NUL byte; the linker joins the entries
+of every crate, and they run in byte order of their names. Emscripten builds
+take them from there, since Emscripten runs wasm-bindgen with its own
+arguments. There they run from a `__wbindgen_pre_init` export that the glue
+calls before the start function, a call to one of wasm-bindgen's imports
+aborts naming the function, and the snapshot is left to a tool that runs on
+Emscripten's final output. Builds for other targets run the listed exports at
+instantiation when `--experimental-pre-init` isn't given.
