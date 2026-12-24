@@ -34,6 +34,48 @@ All generic types listed implement `JsGeneric` and default to `JsValue` when typ
 
 ---
 
+## Experimental bindings and Temporal
+
+`js-sys` and `web-sys` have separate compile-time opt-ins.
+`js_sys_unstable_apis` enables experimental Rust signatures for JavaScript
+built-ins. It does not enable
+[unstable browser APIs](../../web-sys/unstable-apis.md), which use
+`web_sys_unstable_apis` instead. Experimental bindings may change without a
+semver-major release.
+
+For example, the experimental `Array::new()` constructor can infer a typed
+array from the binding:
+
+```rust
+use js_sys::{Array, Number};
+
+let numbers: Array<Number> = Array::new();
+```
+
+Build this example with:
+
+```bash
+RUSTFLAGS="--cfg=js_sys_unstable_apis" cargo build --target wasm32-unknown-unknown
+```
+
+To make this setting persistent for your Wasm build, put it in
+`.cargo/config.toml`:
+
+```toml
+[target.wasm32-unknown-unknown]
+rustflags = ["--cfg=js_sys_unstable_apis"]
+```
+
+If you need both sets of experimental bindings, pass both flags:
+`rustflags = ["--cfg=js_sys_unstable_apis", "--cfg=web_sys_unstable_apis"]`.
+The stable `Array::new_typed()` constructor below needs neither flag.
+
+For `js_sys::Temporal` and `Date::to_temporal_instant`, enable the
+`temporal` Cargo feature on your `js-sys` dependency instead. For an
+existing direct dependency, run `cargo add js-sys --features temporal`.
+Neither cfg flag is required for these bindings. The JavaScript runtime must
+still provide Temporal; the Cargo feature does not add a polyfill.
+
 ## Array\<T\>
 
 Typed JavaScript `Array` builtin.
