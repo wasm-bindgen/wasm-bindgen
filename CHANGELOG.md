@@ -5,6 +5,16 @@
 
 ### Added
 
+### Changed
+
+### Fixed
+
+### Removed
+
+## [0.2.131](https://github.com/wasm-bindgen/wasm-bindgen/compare/0.2.130...0.2.131)
+
+### Added
+
 * Added `wasm_bindgen::ExportedClass`, which every exported struct
   implements: its `js_class()` returns the JS class the struct is exported
   as, so Rust can pass the class to JS or change it, such as its prototype
@@ -320,8 +330,6 @@
   `Cannot convert <n> to a BigInt` on `wasm64-unknown-unknown`. The slot
   pointer is now passed as a `BigInt`, matching the export's `i64` parameter.
   [#5452](https://github.com/wasm-bindgen/wasm-bindgen/pull/5452)
-
-### Removed
 
 ## [0.2.130](https://github.com/wasm-bindgen/wasm-bindgen/compare/0.2.129...0.2.130)
 

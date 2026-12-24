@@ -14,7 +14,7 @@ name = "js-sys"
 readme = "./README.md"
 repository = "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys"
 rust-version = "1.81"
-version = "0.3.107"
+version = "0.3.108"
 
 [lib]
 doctest = false
@@ -38,7 +38,7 @@ temporal = []
 cfg-if = "1.0.0"
 futures-core = { version = "0.3.8", default-features = false, optional = true }
 futures-util = { version = "0.3.31", default-features = false, optional = true }
-wasm-bindgen = { path = "../..", version = "=0.2.130", default-features = false }
+wasm-bindgen = { path = "../..", version = "=0.2.131", default-features = false }
 
 # Unstable: only built under `--cfg wasm_bindgen_unstable_tokio`, where it
 # needs the host-driven event loops of tokio 1.55 on Emscripten 6.0.12 or
