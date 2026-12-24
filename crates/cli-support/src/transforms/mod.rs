@@ -6,6 +6,7 @@ pub mod jspi_hooks;
 pub mod multi_value;
 pub mod threads;
 
+use rayon::iter::ParallelIterator;
 use walrus::ir::{Try, TryTable, Visitor};
 
 /// Returns true if the module has local exception tags (indicating exception handling support).
@@ -60,17 +61,18 @@ pub fn detect_exception_handling_version(
         }
     }
 
-    let funcs = module.funcs.iter_local().collect();
-    let detectors = crate::parallel::map(funcs, |(_id, local)| {
-        let mut detector = EhDetector {
-            has_try: false,
-            has_try_table: false,
-        };
-        walrus::ir::dfs_in_order(&mut detector, local, local.entry_block());
-        detector
-    });
-    let has_try = detectors.iter().any(|d| d.has_try);
-    let has_try_table = detectors.iter().any(|d| d.has_try_table);
+    let (has_try, has_try_table) = module
+        .funcs
+        .par_iter_local()
+        .map(|(_id, local)| {
+            let mut detector = EhDetector {
+                has_try: false,
+                has_try_table: false,
+            };
+            walrus::ir::dfs_in_order(&mut detector, local, local.entry_block());
+            (detector.has_try, detector.has_try_table)
+        })
+        .reduce(|| (false, false), |a, b| (a.0 || b.0, a.1 || b.1));
 
     match (has_try_table, has_try, enable_abort_handler) {
         (true, _, _) => ExceptionHandlingVersion::Modern,

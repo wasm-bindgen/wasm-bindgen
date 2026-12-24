@@ -16,6 +16,7 @@
 //! `externref` and valid Wasm modules going out which use `externref` at the fringes.
 
 use anyhow::{anyhow, bail, Context as _, Error};
+use rayon::iter::ParallelIterator;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
@@ -626,8 +627,7 @@ impl Transform<'_> {
         let heap_dealloc = self.heap_dealloc()?;
         let xform = &*self;
         let locals = Mutex::new(&mut module.locals);
-        let funcs = module.funcs.iter_local_mut().collect();
-        crate::parallel::for_each(funcs, |(id, func)| {
+        module.funcs.par_iter_local_mut().for_each(|(id, func)| {
             if xform.shims.contains(&id) {
                 return;
             }

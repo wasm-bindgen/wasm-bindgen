@@ -13,6 +13,7 @@
 use crate::descriptor::{Descriptor, GenericImportKey};
 use crate::interpreter::Interpreter;
 use anyhow::{bail, Error};
+use rayon::iter::ParallelIterator;
 use std::borrow::Cow;
 use std::collections::hash_map::HashMap;
 use walrus::{CustomSection, FunctionId, Module, TypedCustomSectionId};
@@ -98,16 +99,19 @@ impl WasmBindgenDescriptorsSection {
             None => return Ok(()),
         };
 
-        let funcs = module.funcs.iter_local().collect();
-        let generic_funcs = crate::parallel::map(funcs, |(func_id, local)| {
-            let mut find = FindDescribeGenericImport {
-                wbindgen_describe_generic_import,
-                calls: 0,
-            };
-            dfs_in_order(&mut find, local, local.entry_block());
-            (find.calls > 0).then_some((func_id, find.calls))
-        });
-        for (func_id, calls) in generic_funcs.into_iter().flatten() {
+        let generic_funcs: Vec<_> = module
+            .funcs
+            .par_iter_local()
+            .filter_map(|(func_id, local)| {
+                let mut find = FindDescribeGenericImport {
+                    wbindgen_describe_generic_import,
+                    calls: 0,
+                };
+                dfs_in_order(&mut find, local, local.entry_block());
+                (find.calls > 0).then_some((func_id, find.calls))
+            })
+            .collect();
+        for (func_id, calls) in generic_funcs {
             // `interpret_descriptor` stops at the first marker call, so a second
             // one in the same function would be silently dropped and every call
             // site bound to it mis-bound. That should be impossible — the macro

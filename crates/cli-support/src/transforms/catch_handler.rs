@@ -17,6 +17,7 @@
 
 use crate::wit::{NonstandardWitSection, WasmBindgenAux};
 use anyhow::Error;
+use rayon::iter::ParallelIterator;
 use std::collections::HashMap;
 use walrus::ir::*;
 use walrus::{
@@ -603,16 +604,18 @@ fn rewrite_calls(
     let wrapper_ids: std::collections::HashSet<_> = wrappers.values().copied().collect();
 
     // Visit all local functions and rewrite calls
-    let funcs = module.funcs.iter_local_mut().collect();
-    crate::parallel::for_each(funcs, |(func_id, func)| {
-        // Don't rewrite calls within the wrappers themselves
-        if wrapper_ids.contains(&func_id) {
-            return;
-        }
+    module
+        .funcs
+        .par_iter_local_mut()
+        .for_each(|(func_id, func)| {
+            // Don't rewrite calls within the wrappers themselves
+            if wrapper_ids.contains(&func_id) {
+                return;
+            }
 
-        let entry = func.entry_block();
-        dfs_pre_order_mut(&mut CallRewriter { wrappers }, func, entry);
-    });
+            let entry = func.entry_block();
+            dfs_pre_order_mut(&mut CallRewriter { wrappers }, func, entry);
+        });
 
     Ok(())
 }
