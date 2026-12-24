@@ -12,7 +12,7 @@ name = "web-sys"
 readme = "./README.md"
 repository = "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/web-sys"
 rust-version = "1.81"
-version = "0.3.107"
+version = "0.3.108"
 
 [package.metadata.docs.rs]
 all-features = true
@@ -23,8 +23,8 @@ doctest = false
 test = false
 
 [dependencies]
-js-sys = { path = '../js-sys', version = '=0.3.107', default-features = false }
-wasm-bindgen = { path = "../..", version = "=0.2.130", default-features = false }
+js-sys = { path = '../js-sys', version = '=0.3.108', default-features = false }
+wasm-bindgen = { path = "../..", version = "=0.2.131", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 futures = "0.3"
@@ -1663,6 +1663,7 @@ WebTransport = []
 WebTransportBidirectionalStream = []
 WebTransportCloseInfo = []
 WebTransportCongestionControl = []
+WebTransportConnectionStats = []
 WebTransportDatagramDuplexStream = []
 WebTransportDatagramStats = []
 WebTransportDatagramsWritable = ["WritableStream"]
@@ -1679,7 +1680,7 @@ WebTransportSendOptions = []
 WebTransportSendStream = ["WritableStream"]
 WebTransportSendStreamOptions = []
 WebTransportSendStreamStats = []
-WebTransportStats = []
+WebTransportWriter = ["WritableStreamDefaultWriter"]
 WebglColorBufferFloat = []
 WebglCompressedTextureAstc = []
 WebglCompressedTextureAtc = []

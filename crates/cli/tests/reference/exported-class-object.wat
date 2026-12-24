@@ -2,7 +2,7 @@
   (type (;0;) (func (param i32 i32)))
   (type (;1;) (func (result externref)))
   (type (;2;) (func))
-  (import "./reference_test_bg.js" "__wbg___wbindgen_throw_4c88d8bf264fd984" (func (;0;) (type 0)))
+  (import "./reference_test_bg.js" "__wbg___wbindgen_throw_a69a1cfc42edeaa0" (func (;0;) (type 0)))
   (import "./reference_test_bg.js" "__wbg_plain_class" (func (;1;) (type 1)))
   (import "./reference_test_bg.js" "__wbg_renamed_class" (func (;2;) (type 1)))
   (import "./reference_test_bg.js" "__wbg_shapes__square_class" (func (;3;) (type 1)))

@@ -11324,6 +11324,13 @@ mod gen_WebTransportCongestionControl;
 #[allow(unused_imports)]
 pub use gen_WebTransportCongestionControl::*;
 
+#[cfg(feature = "WebTransportConnectionStats")]
+#[allow(non_snake_case)]
+mod gen_WebTransportConnectionStats;
+#[cfg(feature = "WebTransportConnectionStats")]
+#[allow(unused_imports)]
+pub use gen_WebTransportConnectionStats::*;
+
 #[cfg(feature = "WebTransportDatagramDuplexStream")]
 #[allow(non_snake_case)]
 mod gen_WebTransportDatagramDuplexStream;
@@ -11436,12 +11443,12 @@ mod gen_WebTransportSendStreamStats;
 #[allow(unused_imports)]
 pub use gen_WebTransportSendStreamStats::*;
 
-#[cfg(feature = "WebTransportStats")]
+#[cfg(feature = "WebTransportWriter")]
 #[allow(non_snake_case)]
-mod gen_WebTransportStats;
-#[cfg(feature = "WebTransportStats")]
+mod gen_WebTransportWriter;
+#[cfg(feature = "WebTransportWriter")]
 #[allow(unused_imports)]
-pub use gen_WebTransportStats::*;
+pub use gen_WebTransportWriter::*;
 
 #[cfg(feature = "WebglColorBufferFloat")]
 #[allow(non_snake_case)]

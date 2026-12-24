@@ -6,7 +6,7 @@ export function foo(a) {
     const len0 = WASM_VECTOR_LEN;
     wasm.foo(ptr0, len0);
 }
-export function __wbg___wbindgen_throw_4c88d8bf264fd984(arg0, arg1) {
+export function __wbg___wbindgen_throw_a69a1cfc42edeaa0(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
 }
 export function __wbindgen_init_externref_table() {

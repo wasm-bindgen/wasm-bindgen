@@ -10,6 +10,7 @@ use quote::ToTokens;
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream, Result as SynResult};
 use syn::spanned::Spanned;
+use syn::visit::Visit;
 use syn::visit_mut::VisitMut;
 use syn::Token;
 use syn::{ItemFn, Lit, MacroDelimiter, ReturnType};
@@ -1677,6 +1678,33 @@ fn function_from_decl(
             sig.generics,
             "can't #[wasm_bindgen] functions with lifetime or type parameters"
         );
+    }
+
+    // For free functions, `Self` in a signature usually means the surrounding
+    // impl block is missing #[wasm_bindgen]. Leave the existing receiver
+    // diagnostic below in charge when the signature already has a self argument.
+    if matches!(position, FunctionPosition::Free) && sig.receiver().is_none() {
+        struct FindSelf(Option<Span>);
+        impl<'ast> Visit<'ast> for FindSelf {
+            fn visit_ident(&mut self, ident: &'ast Ident) {
+                if self.0.is_none() && ident == "Self" {
+                    self.0 = Some(ident.span());
+                }
+            }
+
+            // Nested items bind their own `Self`.
+            fn visit_item(&mut self, _: &'ast syn::Item) {}
+        }
+
+        let mut find = FindSelf(None);
+        find.visit_signature(&sig);
+        if let Some(span) = find.0 {
+            return Err(Diagnostic::span_error(
+                span,
+                "the `Self` type is only allowed for functions in `impl` blocks.\n\n\
+                If the function is already in an `impl` block, did you perhaps forget to add `#[wasm_bindgen]` to the `impl` block?",
+            ));
+        }
     }
 
     let paren_span = sig.paren_token.span.join();
@@ -3881,6 +3909,35 @@ fn last_segment_is(ty: &syn::Type, name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn free_signature_self_in_nested_item_is_ignored() {
+        use super::{function_from_decl, BindgenAttrs, FunctionPosition};
+
+        let sig: syn::Signature = syn::parse_quote! {
+            fn with_const(
+                value: Wrapper<{
+                    struct Local;
+                    impl Local {
+                        const VALUE: Self = Self;
+                        const N: usize = 1;
+                    }
+                    Local::N
+                }>
+            )
+        };
+        let name = sig.ident.clone();
+        let result = function_from_decl(
+            &name,
+            &BindgenAttrs::default(),
+            sig,
+            Vec::new(),
+            syn::parse_quote!(pub),
+            FunctionPosition::Free,
+            None,
+        );
+        assert!(result.is_ok());
+    }
+
     #[test]
     fn test_try_unescape() {
         use super::try_unescape;
