@@ -20,11 +20,11 @@ extern "C" {
 #[wasm_bindgen]
 pub fn needs_attention(metrics: &QueueMetrics) -> bool {
     let count = metrics.backlog_count();
-    count > 10_000 && count.is_power_of_two()
+    count > 10_000 && count.get().is_power_of_two()
 }
 ```
 
-`SafeInteger<T>` derefs to `T`, compares with both `SafeInteger<T>` and `T`,
+`SafeInteger<T>` compares with both `SafeInteger<T>` and `T`,
 supports `+`, `-`, `*`, `/` and `%` (and unary `-` for `i64`) with either, and
 converts to and from `T` with `From`.
 

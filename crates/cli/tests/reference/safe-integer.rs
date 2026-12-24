@@ -20,7 +20,7 @@ pub fn backlog(metrics: &Metrics) -> SafeInteger<u64> {
 
 #[wasm_bindgen]
 pub fn optional(a: Option<SafeInteger<u64>>) -> Option<SafeInteger<i64>> {
-    a.map(|n| (*n as i64).into())
+    a.map(|n| (n.get() as i64).into())
 }
 
 #[wasm_bindgen]
@@ -38,5 +38,5 @@ pub fn many(a: &[SafeInteger<u64>], b: Vec<SafeInteger<i64>>) -> Vec<SafeInteger
 
 #[wasm_bindgen]
 pub fn mixed(a: SafeInteger<u64>, b: u64) -> u64 {
-    *a + b
+    a.get() + b
 }

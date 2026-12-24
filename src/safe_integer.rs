@@ -1,9 +1,12 @@
 use alloc::boxed::Box;
+use core::cmp::Ordering;
 use core::convert::TryFrom;
 use core::fmt;
+use core::marker::PhantomData;
 use core::mem;
+use core::num::NonZeroU64;
 use core::ops::{
-    Add, AddAssign, Deref, Div, DivAssign, Mul, MulAssign, Neg, Rem, RemAssign, Sub, SubAssign,
+    Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Rem, RemAssign, Sub, SubAssign,
 };
 
 use crate::__rt::marker::ErasableGeneric;
@@ -17,21 +20,27 @@ use crate::sys::{JsNullable, JsOption, Promising};
 use crate::{JsValue, Nullable};
 
 /// `Number.MAX_SAFE_INTEGER`, `2^53 - 1`.
-const MAX_SAFE: f64 = 9007199254740991.0;
+const MAX_SAFE: i64 = (1 << 53) - 1;
 
 mod sealed {
     pub trait Sealed: Copy + Default + Eq + Ord + core::hash::Hash + 'static {
         const SIGNED: bool;
-        const MAX: Self;
-        const MIN: Self;
+        fn to_bits(self) -> u64;
+        fn from_bits(bits: u64) -> Self;
         fn to_f64(self) -> f64;
         fn from_f64(n: f64) -> Self;
     }
 
     impl Sealed for u64 {
         const SIGNED: bool = false;
-        const MAX: u64 = (1 << 53) - 1;
-        const MIN: u64 = 0;
+        #[inline]
+        fn to_bits(self) -> u64 {
+            self
+        }
+        #[inline]
+        fn from_bits(bits: u64) -> Self {
+            bits
+        }
         #[inline]
         fn to_f64(self) -> f64 {
             self as f64
@@ -44,8 +53,14 @@ mod sealed {
 
     impl Sealed for i64 {
         const SIGNED: bool = true;
-        const MAX: i64 = (1 << 53) - 1;
-        const MIN: i64 = -((1 << 53) - 1);
+        #[inline]
+        fn to_bits(self) -> u64 {
+            self as u64
+        }
+        #[inline]
+        fn from_bits(bits: u64) -> Self {
+            bits as i64
+        }
         #[inline]
         fn to_f64(self) -> f64 {
             self as f64
@@ -87,9 +102,6 @@ impl SafeIntegerPrimitive for i64 {}
 /// let next: u64 = (count + 1).into();
 /// ```
 ///
-/// It derefs to the inner integer, so its methods are available directly,
-/// and compares and does arithmetic with both itself and the inner type.
-///
 /// The value is expected to be within `±(2^53 - 1)` (`Number.MAX_SAFE_INTEGER`)
 /// and, for `u64`, non-negative, so that it is exactly representable as a JS
 /// `number`. Like the overflow checks on Rust's own integers, this is only
@@ -107,8 +119,8 @@ impl SafeIntegerPrimitive for i64 {}
 /// since the elements have to be converted; pass a `Vec` or `Box<[_]>`
 /// instead.
 #[repr(transparent)]
-#[derive(Copy, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct SafeInteger<T: SafeIntegerPrimitive>(T);
+#[derive(Copy, Clone, PartialEq, Eq, Hash)]
+pub struct SafeInteger<T: SafeIntegerPrimitive>(NonZeroU64, PhantomData<T>);
 
 /// A `u64` that crosses the JS boundary as a `number`. See [`SafeInteger`].
 pub type SafeU64 = SafeInteger<u64>;
@@ -116,27 +128,46 @@ pub type SafeU64 = SafeInteger<u64>;
 /// An `i64` that crosses the JS boundary as a `number`. See [`SafeInteger`].
 pub type SafeI64 = SafeInteger<i64>;
 
+const _: () = assert!(mem::size_of::<Option<SafeU64>>() == mem::size_of::<u64>());
+const _: () = assert!(mem::size_of::<Option<SafeI64>>() == mem::size_of::<i64>());
+
 #[inline]
 fn is_safe<T: SafeIntegerPrimitive>(n: f64) -> bool {
-    let min = if T::SIGNED { -MAX_SAFE } else { 0.0 };
+    let min = if T::SIGNED { -MAX_SAFE as f64 } else { 0.0 };
     // In range, the cast is exact exactly when `n` is an integer. `NaN`
     // fails the range check.
-    n >= min && n <= MAX_SAFE && (n as i64) as f64 == n
+    n >= min && n <= MAX_SAFE as f64 && (n as i64) as f64 == n
 }
 
 impl<T: SafeIntegerPrimitive> SafeInteger<T> {
+    const MASK: u64 = if T::SIGNED { i64::MAX as u64 } else { u64::MAX };
+
     /// The largest safe integer, `2^53 - 1` (`Number.MAX_SAFE_INTEGER`).
-    pub const MAX: Self = SafeInteger(T::MAX);
+    pub const MAX: Self = Self::from_bits(MAX_SAFE as u64);
 
     /// The smallest safe integer: `0` for `u64`, `-(2^53 - 1)`
     /// (`Number.MIN_SAFE_INTEGER`) for `i64`.
-    pub const MIN: Self = SafeInteger(T::MIN);
+    pub const MIN: Self = Self::from_bits(if T::SIGNED { -MAX_SAFE as u64 } else { 0 });
+
+    #[inline]
+    const fn from_bits(bits: u64) -> Self {
+        let encoded = match NonZeroU64::new(bits ^ Self::MASK) {
+            Some(encoded) => encoded,
+            None => NonZeroU64::MIN,
+        };
+        Self(encoded, PhantomData)
+    }
+
+    #[inline]
+    pub fn get(self) -> T {
+        T::from_bits(self.0.get() ^ Self::MASK)
+    }
 
     /// Wraps `value`, returning `None` if it is out of the safe integer range.
     #[inline]
     pub fn new(value: T) -> Option<Self> {
-        if value >= T::MIN && value <= T::MAX {
-            Some(SafeInteger(value))
+        if value >= Self::MIN.get() && value <= Self::MAX.get() {
+            Some(Self::from_bits(value.to_bits()))
         } else {
             None
         }
@@ -145,30 +176,41 @@ impl<T: SafeIntegerPrimitive> SafeInteger<T> {
     #[inline]
     fn checked(value: T) -> Self {
         debug_assert!(
-            value >= T::MIN && value <= T::MAX,
+            value >= Self::MIN.get() && value <= Self::MAX.get(),
             "SafeInteger out of the safe integer range"
         );
-        SafeInteger(value)
+        Self::from_bits(value.to_bits())
     }
 
     #[inline]
     fn to_f64(self) -> f64 {
-        self.0.to_f64()
+        self.get().to_f64()
     }
 
     #[inline]
     fn from_f64(n: f64) -> Self {
         debug_assert!(is_safe::<T>(n), "{n} is not a safe integer");
-        SafeInteger(T::from_f64(n))
+        Self::from_bits(T::from_f64(n).to_bits())
     }
 }
 
-impl<T: SafeIntegerPrimitive> Deref for SafeInteger<T> {
-    type Target = T;
+impl<T: SafeIntegerPrimitive> Default for SafeInteger<T> {
+    fn default() -> Self {
+        Self::from_bits(0)
+    }
+}
 
+impl<T: SafeIntegerPrimitive> Ord for SafeInteger<T> {
     #[inline]
-    fn deref(&self) -> &T {
-        &self.0
+    fn cmp(&self, other: &Self) -> Ordering {
+        other.0.cmp(&self.0)
+    }
+}
+
+impl<T: SafeIntegerPrimitive> PartialOrd for SafeInteger<T> {
+    #[inline]
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
     }
 }
 
@@ -182,26 +224,26 @@ impl<T: SafeIntegerPrimitive> From<T> for SafeInteger<T> {
 impl<T: SafeIntegerPrimitive> PartialEq<T> for SafeInteger<T> {
     #[inline]
     fn eq(&self, other: &T) -> bool {
-        self.0 == *other
+        self.get() == *other
     }
 }
 
 impl<T: SafeIntegerPrimitive> PartialOrd<T> for SafeInteger<T> {
     #[inline]
-    fn partial_cmp(&self, other: &T) -> Option<core::cmp::Ordering> {
-        Some(self.0.cmp(other))
+    fn partial_cmp(&self, other: &T) -> Option<Ordering> {
+        Some(self.get().cmp(other))
     }
 }
 
 impl<T: SafeIntegerPrimitive + fmt::Debug> fmt::Debug for SafeInteger<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(&self.0, f)
+        fmt::Debug::fmt(&self.get(), f)
     }
 }
 
 impl<T: SafeIntegerPrimitive + fmt::Display> fmt::Display for SafeInteger<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(&self.0, f)
+        fmt::Display::fmt(&self.get(), f)
     }
 }
 
@@ -212,7 +254,7 @@ macro_rules! binops {
 
             #[inline]
             fn $method(self, rhs: Self) -> Self {
-                Self::checked($imp::$method(self.0, rhs.0))
+                Self::checked($imp::$method(self.get(), rhs.get()))
             }
         }
 
@@ -221,7 +263,7 @@ macro_rules! binops {
 
             #[inline]
             fn $method(self, rhs: T) -> Self {
-                Self::checked($imp::$method(self.0, rhs))
+                Self::checked($imp::$method(self.get(), rhs))
             }
         }
 
@@ -254,7 +296,7 @@ impl Neg for SafeInteger<i64> {
 
     #[inline]
     fn neg(self) -> Self {
-        SafeInteger(-self.0)
+        Self::checked(-self.get())
     }
 }
 
@@ -263,21 +305,21 @@ macro_rules! concrete {
         impl From<SafeInteger<$t>> for $t {
             #[inline]
             fn from(value: SafeInteger<$t>) -> $t {
-                value.0
+                value.get()
             }
         }
 
         impl PartialEq<SafeInteger<$t>> for $t {
             #[inline]
             fn eq(&self, other: &SafeInteger<$t>) -> bool {
-                *self == other.0
+                *self == other.get()
             }
         }
 
         impl PartialOrd<SafeInteger<$t>> for $t {
             #[inline]
-            fn partial_cmp(&self, other: &SafeInteger<$t>) -> Option<core::cmp::Ordering> {
-                Some(self.cmp(&other.0))
+            fn partial_cmp(&self, other: &SafeInteger<$t>) -> Option<Ordering> {
+                Some(self.cmp(&other.get()))
             }
         }
     )*)
@@ -503,7 +545,7 @@ impl<T: SafeIntegerPrimitive> TryFromJsValue for SafeInteger<T> {
     fn try_from_js_value_ref(value: &JsValue) -> Option<Self> {
         let n = value.as_f64()?;
         if is_safe::<T>(n) {
-            Some(SafeInteger(T::from_f64(n)))
+            Some(Self::from_f64(n))
         } else {
             None
         }

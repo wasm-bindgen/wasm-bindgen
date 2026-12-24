@@ -199,7 +199,10 @@ fn safe_integer_ergonomics() {
     assert!(n > 9_999);
     assert!(10_001 > n);
     assert_eq!(n + 1, 10_001);
-    assert_eq!(n.count_ones(), 10_000_u64.count_ones());
+    assert_eq!(n.get().count_ones(), 10_000_u64.count_ones());
+    assert!(SafeInteger::MIN < n);
+    assert!(SafeInteger::from(-1_i64) < SafeInteger::default());
+    assert_eq!(SafeInteger::<i64>::default(), 0);
     let mut m = n;
     m -= 1;
     m *= SafeInteger::from(2);
