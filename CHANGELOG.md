@@ -207,7 +207,16 @@
   dominates for short strings.
   [#5548](https://github.com/wasm-bindgen/wasm-bindgen/pull/5548)
 
+* The `wasm-bindgen` binary no longer frees the module before it exits, which
+  saves time on large modules.
+  [#5556](https://github.com/wasm-bindgen/wasm-bindgen/pull/5556)
+
 ### Fixed
+
+* C-style enums no longer trip `clippy::float_cmp` in the comparisons that
+  the `f64` ABI from [#5384](https://github.com/wasm-bindgen/wasm-bindgen/pull/5384)
+  generates.
+  [#5540](https://github.com/wasm-bindgen/wasm-bindgen/pull/5540)
 
 * A constructor returning `Self` in an `impl` block without
   `#[wasm_bindgen]` now reports that the attribute is missing instead of
