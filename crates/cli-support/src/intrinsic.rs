@@ -94,5 +94,6 @@ intrinsics! {
         JspiInContext = "__wbindgen_jspi_in_context",
         JspiSpawnPoll = "__wbindgen_jspi_spawn_poll",
         JspiSpawnFirst = "__wbindgen_jspi_spawn_first",
+        PromiseThen = "__wbindgen_promise_then",
     }
 }

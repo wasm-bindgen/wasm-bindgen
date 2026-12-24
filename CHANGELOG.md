@@ -7,6 +7,12 @@
 
 ### Changed
 
+* `JsFuture` no longer creates two closures for each promise it awaits: a
+  promise settles into a slot of a shared table through one callback, so
+  awaiting one takes about a third of the time. A thenable that settles
+  synchronously now resolves instead of panicking.
+  [#5569](https://github.com/wasm-bindgen/wasm-bindgen/pull/5569)
+
 ### Fixed
 
 ### Removed

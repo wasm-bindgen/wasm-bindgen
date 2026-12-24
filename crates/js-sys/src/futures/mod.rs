@@ -36,12 +36,12 @@ extern crate alloc;
 mod jspi;
 
 use crate::Promise;
-use alloc::rc::Rc;
+use alloc::vec::Vec;
 use core::cell::RefCell;
 use core::fmt;
 use core::future::{Future, IntoFuture};
+use core::marker::PhantomData;
 use core::mem;
-use core::panic::AssertUnwindSafe;
 use core::pin::Pin;
 use core::task::{Context, Poll, Waker};
 #[cfg(all(
@@ -57,9 +57,10 @@ use wasm_bindgen::__rt::marker::ErasableGeneric;
     panic = "unwind"
 ))]
 use wasm_bindgen::__rt::panic_to_panic_error;
+use wasm_bindgen::__rt::wbg_cast;
 use wasm_bindgen::convert::{FromWasmAbi, Upcast};
 use wasm_bindgen::sys::Promising;
-use wasm_bindgen::{prelude::*, JsError, JsGeneric};
+use wasm_bindgen::{prelude::*, JsGeneric};
 
 #[cfg_attr(docsrs, doc(cfg(feature = "futures-core-03-stream")))]
 #[cfg(feature = "futures-core-03-stream")]
@@ -181,19 +182,114 @@ pub fn jspi_block_on_promise(promise: &Promise) -> Result<JsValue, JsValue> {
     jspi::suspend(promise)
 }
 
-enum Inner<T = JsValue, E = JsValue> {
-    /// `then` has not returned yet.
-    Init,
-    Pending {
-        task: Option<Waker>,
-        callbacks: (
-            Closure<dyn FnMut(T) -> Result<(), JsError>>,
-            Closure<dyn FnMut(JsValue) -> Result<(), JsError>>,
-        ),
-    },
-    Ready(Result<T, E>),
-    /// The result was returned, or the future was dropped.
-    Done,
+#[wasm_bindgen(raw_module = "__wbindgen_placeholder__")]
+extern "C" {
+    /// `promise.then()` with two functions that call `on_settle` with the
+    /// key, whether the promise was rejected, and the value or reason.
+    fn __wbindgen_promise_then(promise: &JsValue, on_settle: &OnSettle, id: u32, generation: u32);
+}
+
+type OnSettle = Closure<dyn Fn(u32, u32, u32, JsValue)>;
+
+#[derive(Clone, Copy)]
+struct Key {
+    id: u32,
+    generation: u32,
+}
+
+enum Slot {
+    Pending(Option<Waker>),
+    /// Whether it was fulfilled, and the value or reason.
+    Settled(bool, JsValue),
+}
+
+/// The promises being awaited.
+///
+/// A promise can settle after its `JsFuture` was dropped, so what it calls
+/// has to stay valid for as long as the promise lives. Rather than a pair of
+/// closures per await that own the future's state, JS calls the one
+/// `on_settle` closure with the key of a slot here. A slot's generation is
+/// bumped when it is freed, so a late settlement finds a stale key instead of
+/// the slot's next occupant.
+///
+/// Only borrowed to move state in and out: wakers are woken and dropped, and
+/// JS is called, once the borrow has ended.
+struct Settlements {
+    slots: Vec<(u32, Option<Slot>)>,
+    free: Vec<u32>,
+}
+
+impl Settlements {
+    fn insert(&mut self, slot: Slot) -> Key {
+        let id = match self.free.pop() {
+            Some(id) => id,
+            None => {
+                self.slots.push((0, None));
+                (self.slots.len() - 1) as u32
+            }
+        };
+        let entry = &mut self.slots[id as usize];
+        entry.1 = Some(slot);
+        Key {
+            id,
+            generation: entry.0,
+        }
+    }
+
+    fn get_mut(&mut self, key: Key) -> Option<&mut Slot> {
+        match self.slots.get_mut(key.id as usize)? {
+            (generation, slot) if *generation == key.generation => slot.as_mut(),
+            _ => None,
+        }
+    }
+
+    fn remove(&mut self, key: Key) -> Option<Slot> {
+        let (generation, slot) = self.slots.get_mut(key.id as usize)?;
+        if *generation != key.generation {
+            return None;
+        }
+        let slot = slot.take()?;
+        *generation = generation.wrapping_add(1);
+        self.free.push(key.id);
+        Some(slot)
+    }
+}
+
+struct State {
+    settlements: RefCell<Settlements>,
+    on_settle: OnSettle,
+}
+
+fn with_state<R>(f: impl FnOnce(&State) -> R) -> R {
+    use wasm_bindgen::__rt::LazyCell;
+
+    #[cfg_attr(target_feature = "atomics", thread_local)]
+    static STATE: LazyCell<State> = LazyCell::new(|| State {
+        settlements: RefCell::new(Settlements {
+            slots: Vec::new(),
+            free: Vec::new(),
+        }),
+        on_settle: Closure::new(on_settle),
+    });
+
+    f(&STATE)
+}
+
+fn on_settle(id: u32, generation: u32, rejected: u32, value: JsValue) {
+    let key = Key { id, generation };
+    let task = with_state(|state| match state.settlements.borrow_mut().get_mut(key) {
+        Some(slot @ Slot::Pending(_)) => {
+            match mem::replace(slot, Slot::Settled(rejected == 0, value)) {
+                Slot::Pending(task) => task,
+                Slot::Settled(..) => unreachable!(),
+            }
+        }
+        // The `JsFuture` was dropped, or a thenable settled twice.
+        _ => None,
+    });
+    if let Some(task) = task {
+        task.wake()
+    }
 }
 
 /// A Rust `Future` backed by a JavaScript `Promise`.
@@ -210,7 +306,10 @@ enum Inner<T = JsValue, E = JsValue> {
 ///
 /// Currently this type is constructed with `JsFuture::from`.
 pub struct JsFuture<T = JsValue, E = JsValue> {
-    inner: Rc<RefCell<Inner<T, E>>>,
+    /// `None` once the result was returned.
+    key: Option<Key>,
+    convert: fn(bool, JsValue) -> Result<T, E>,
+    _not_send: PhantomData<*const ()>,
 }
 
 impl<T: core::panic::UnwindSafe, E: core::panic::UnwindSafe> core::panic::UnwindSafe
@@ -236,84 +335,30 @@ impl<T, E> fmt::Debug for JsFuture<T, E> {
     }
 }
 
-// `FromWasmAbi` is what the closure shim invokes on the resolved value;
-// no layout equivalence with `JsValue` is required at this seam — the
-// per-type `from_abi` does the conversion (e.g. for dynamic unions it
-// runs the variant dispatcher).
 impl<T: FromWasmAbi + 'static, E: From<JsValue> + 'static> From<Promise<T, E>> for JsFuture<T, E> {
     fn from(js: Promise<T, E>) -> JsFuture<T, E> {
-        // Use the `then` method to schedule two callbacks, one for the
-        // resolved value and one for the rejected value. We're currently
-        // assuming that JS engines will unconditionally invoke precisely one of
-        // these callbacks, no matter what.
-        //
-        // We have no way to cancel the callbacks getting invoked when this
-        // `JsFuture` is dropped, so no matter when they are invoked they have
-        // to be valid to call, which means they have to be self-contained.
-        // Through the `Closure::once` and some `Rc`-trickery we can arrange
-        // for both instances of `Closure`, and the `Rc`, to all be destroyed
-        // once the first one is called. A `JsFuture` dropped before that
-        // hands them to the JS GC instead, see its `Drop`.
-        let state = Rc::new(RefCell::new(Inner::<T, E>::Init));
-
-        fn finish<T, E>(state: &RefCell<Inner<T, E>>, val: Result<T, E>) {
-            let task = {
-                let mut state = state.borrow_mut();
-                match mem::replace(&mut *state, Inner::Done) {
-                    Inner::Pending { task, callbacks } => {
-                        // First up drop our closures as they'll never be
-                        // invoked again and this is our chance to clean up
-                        // their state.
-                        drop(callbacks);
-
-                        // Next, store the value into the internal state.
-                        *state = Inner::Ready(val);
-                        task
-                    }
-                    // A dropped `JsFuture` has no use for `val`.
-                    Inner::Done => return,
-                    // Left in place so that a second synchronous call
-                    // panics as well.
-                    Inner::Init => {
-                        *state = Inner::Init;
-                        panic!("finish: called before `then` returned")
-                    }
-                    Inner::Ready(_) => panic!("finish: called twice"),
-                }
-            };
-
-            // And then finally if any task was waiting on the value wake it up and
-            // let them know it's there.
-            if let Some(task) = task {
-                task.wake()
+        // The settled value arrives as a `JsValue` whatever `T` is, and
+        // becomes a `T` here through `T`'s own conversion (for a dynamic
+        // union, its variant dispatcher). Between externref types the cast
+        // is free.
+        fn convert<T: FromWasmAbi, E: From<JsValue>>(ok: bool, value: JsValue) -> Result<T, E> {
+            if ok {
+                Ok(wbg_cast(value))
+            } else {
+                Err(E::from(value))
             }
         }
 
-        let resolve = {
-            let state = AssertUnwindSafe(state.clone());
-            Closure::once(move |val: T| {
-                finish(&*state, Ok(val));
-                Ok(())
-            })
-        };
-
-        let reject = {
-            let state = AssertUnwindSafe(state.clone());
-            Closure::once(move |val: JsValue| {
-                finish(&*state, Err(E::from(val)));
-                Ok(())
-            })
-        };
-
-        let js: Promise<T> = js.unchecked_into();
-        let _ = js.then_with_reject(&resolve, &reject);
-
-        *state.borrow_mut() = Inner::Pending {
-            task: None,
-            callbacks: (resolve, reject),
-        };
-
-        JsFuture { inner: state }
+        let key = with_state(|state| {
+            let key = state.settlements.borrow_mut().insert(Slot::Pending(None));
+            __wbindgen_promise_then(js.unchecked_ref(), &state.on_settle, key.id, key.generation);
+            key
+        });
+        JsFuture {
+            key: Some(key),
+            convert: convert::<T, E>,
+            _not_send: PhantomData,
+        }
     }
 }
 
@@ -321,18 +366,29 @@ impl<T, E> Future for JsFuture<T, E> {
     type Output = Result<T, E>;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context) -> Poll<Self::Output> {
-        let mut inner = self.inner.borrow_mut();
-
-        // If our value has yet to come in then we arrange ourselves to get
-        // woken up once it does...
-        if let Inner::Pending { task, .. } = &mut *inner {
-            *task = Some(cx.waker().clone());
+        let this = self.get_mut();
+        let Some(key) = this.key else {
             return Poll::Pending;
-        }
-
-        // ... otherwise we return it
-        match mem::replace(&mut *inner, Inner::Done) {
-            Inner::Ready(val) => Poll::Ready(val),
+        };
+        let mut replaced = None;
+        let settled = with_state(|state| {
+            let mut settlements = state.settlements.borrow_mut();
+            match settlements.get_mut(key) {
+                Some(Slot::Pending(task)) => {
+                    if !task.as_ref().is_some_and(|task| task.will_wake(cx.waker())) {
+                        replaced = task.replace(cx.waker().clone());
+                    }
+                    None
+                }
+                _ => settlements.remove(key),
+            }
+        });
+        drop(replaced);
+        match settled {
+            Some(Slot::Settled(ok, value)) => {
+                this.key = None;
+                Poll::Ready((this.convert)(ok, value))
+            }
             _ => Poll::Pending,
         }
     }
@@ -340,19 +396,9 @@ impl<T, E> Future for JsFuture<T, E> {
 
 impl<T, E> Drop for JsFuture<T, E> {
     fn drop(&mut self) {
-        if let Ok(mut inner) = self.inner.try_borrow_mut() {
-            // Still pending: the callbacks own the state, and the state owns
-            // them, until the promise settles. A promise that never does
-            // would keep both for good, so they go to the JS GC, which frees
-            // them with the promise.
-            if let Inner::Pending {
-                callbacks: (resolve, reject),
-                ..
-            } = mem::replace(&mut *inner, Inner::Done)
-            {
-                drop(resolve.into_js_value());
-                drop(reject.into_js_value());
-            }
+        if let Some(key) = self.key.take() {
+            let slot = with_state(|state| state.settlements.borrow_mut().remove(key));
+            drop(slot);
         }
     }
 }
