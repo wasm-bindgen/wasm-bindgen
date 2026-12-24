@@ -71,6 +71,12 @@ extern "C" {
         T: IntoWasmAbi + FromWasmAbi,
         U: IntoWasmAbi + FromWasmAbi;
 
+    pub type TupleThing;
+    fn js_thing() -> TupleThing;
+    fn js_more_kinds(p: MoreKinds) -> MoreKinds;
+    fn js_more_parts();
+    fn js_owned_closure(p: (Closure<dyn FnMut(u32) -> u32>, u32)) -> u32;
+
     fn js_rejections_leak_nothing(memory: JsValue);
     #[wasm_bindgen(catch)]
     fn js_leak_throws(p: (String, Vec<(String, u32)>)) -> Result<(), JsValue>;
@@ -134,6 +140,27 @@ pub fn tuple_enums(
 #[wasm_bindgen]
 pub fn tuple_static_parts() -> (&'static str, u32) {
     ("static", 1)
+}
+
+#[wasm_bindgen]
+#[derive(Clone, Debug, PartialEq)]
+pub enum TupleUnion {
+    Red = "red",
+    Count(u32),
+    Pair((u32, String)),
+}
+
+type MoreKinds = (
+    TupleThing,
+    Vec<Vec<(u32, String)>>,
+    Nullable<String>,
+    Option<Vec<(u8, u8)>>,
+    (TupleUnion, Vec<TupleUnion>),
+);
+
+#[wasm_bindgen]
+pub fn tuple_more_kinds(p: MoreKinds) -> MoreKinds {
+    p
 }
 
 #[wasm_bindgen]
@@ -516,4 +543,27 @@ fn generic_mono() {
         js_mono_callback((1u32, "a".to_string()), &|(n, s)| (s, n + 1)),
         ("a".to_string(), 2)
     );
+}
+
+#[wasm_bindgen_test]
+fn more_part_kinds() {
+    js_more_parts();
+    let given: MoreKinds = (
+        js_thing(),
+        vec![vec![(1, "a".to_string())], vec![]],
+        Nullable::Null,
+        Some(vec![(1, 2)]),
+        (
+            TupleUnion::Pair((1, "p".to_string())),
+            vec![TupleUnion::Red, TupleUnion::Count(2)],
+        ),
+    );
+    let back = js_more_kinds(given);
+    assert_eq!(back.1, vec![vec![(1, "a".to_string())], vec![]]);
+    assert_eq!(back.2, Nullable::Null);
+    assert_eq!(back.3, Some(vec![(1, 2)]));
+    assert_eq!(back.4 .0, TupleUnion::Pair((1, "p".to_string())));
+    assert_eq!(back.4 .1, [TupleUnion::Red, TupleUnion::Count(2)]);
+
+    assert_eq!(js_owned_closure((Closure::new(|n| n * 2), 21)), 42);
 }

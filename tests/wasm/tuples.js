@@ -208,3 +208,19 @@ exports.js_borrowed_slice = show;
 exports.js_borrowed_optional = show;
 exports.js_show = show;
 exports.js_apply = (x, f) => f(x);
+
+class Thing {}
+exports.js_thing = () => new Thing();
+exports.js_more_kinds = p => {
+    assert.ok(p[0] instanceof Thing);
+    assert.deepStrictEqual(p.slice(1), [[[[1, 'a']], []], null, [[1, 2]], [[1, 'p'], ['red', 2]]]);
+    return p;
+};
+exports.js_more_parts = () => {
+    const thing = new Thing();
+    const given = [thing, [[[1, 'a']], []], 'n', undefined, ['red', [[2, 'q'], 3]]];
+    const back = wasm.tuple_more_kinds(given);
+    assert.strictEqual(back[0], thing);
+    assert.deepStrictEqual(back.slice(1), given.slice(1));
+};
+exports.js_owned_closure = ([f, n]) => f(n);
