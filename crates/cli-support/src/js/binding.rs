@@ -281,11 +281,11 @@ pub fn maybe_wrap_export_call(call: &str, guard: ExportGuard) -> String {
     out
 }
 
-/// Sentinel used by the f64-ABI `Option` paths to represent `None`. Must not
-/// collide with any valid payload (including i64/u64 on wasm64 via f64).
-const F64_OPTION_SENTINEL: &str = "Number.MAX_SAFE_INTEGER";
-/// `Nullable::Null` over the `f64` ABI, below the `undefined` sentinel.
-const F64_NULL_SENTINEL: &str = "Number.MAX_SAFE_INTEGER - 1";
+/// `None` over the `f64` ABI. No integer and no `f32` converts to it, so it
+/// collides with no payload, including the 64-bit words of wasm64.
+const F64_OPTION_SENTINEL: &str = "Number.MAX_VALUE";
+/// `Nullable::Null` over the `f64` ABI.
+const F64_NULL_SENTINEL: &str = "-Number.MAX_VALUE";
 /// `None` and `Nullable::Null` over the small-integer ABI.
 const U32_OPTION_SENTINEL: &str = "0xFFFFFF";
 const U32_NULL_SENTINEL: &str = "0xFFFFFE";
@@ -2278,8 +2278,8 @@ fn instruction(
             js.push(abi);
         }
         Instruction::F64FromOptionSentinelNumber { kind } => {
-            // Used when the underlying integer spans the full f64-safe range
-            // (e.g. i64/u64 on wasm64). No narrowing; just coerce to number.
+            // The integer spans the safe range (a word on wasm64, a
+            // `SafeInteger`). No narrowing; just coerce to number.
             let val = js.pop();
             js.assert_optional_number(&val, *kind);
             let abi = js.option_abi(

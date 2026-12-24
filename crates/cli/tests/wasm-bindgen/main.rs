@@ -541,6 +541,36 @@ fn wasi_target_has_no_placeholder_imports_panic_unwind() {
     assert_no_placeholder_imports(&wasm);
 }
 
+/// A word is a JS `number` on memory64, and its optional forms are typed as
+/// one in both directions.
+#[test]
+fn memory64_optional_word_is_typed_as_a_number() {
+    let mut project = Project::new("memory64_optional_word_is_typed_as_a_number");
+    project.target("wasm64-unknown-unknown").file(
+        "src/lib.rs",
+        r#"
+            use wasm_bindgen::prelude::*;
+
+            #[wasm_bindgen]
+            pub fn word(a: Option<usize>) -> Option<isize> {
+                a.map(|a| a as isize)
+            }
+        "#,
+    );
+    project
+        .cargo_cmd
+        .env("RUSTUP_TOOLCHAIN", "nightly")
+        .arg("-Zbuild-std=std,panic_abort");
+    let out_dir = project.wasm_bindgen("--target web").unwrap();
+
+    let dts = fs::read_to_string(out_dir.join("memory64_optional_word_is_typed_as_a_number.d.ts"))
+        .unwrap();
+    assert!(
+        dts.contains("export function word(a?: number | null): number | undefined;"),
+        "{dts}"
+    );
+}
+
 /// Threads on memory64 (`wasm64-unknown-unknown`): the JS glue makes an `i64`
 /// shared memory, on which each worker gets its own stack and TLS. One worker
 /// awaits a future with its waker above 4 GiB and destroys itself with no

@@ -14,13 +14,13 @@ export class Opt {
      */
     get n() {
         const ret = wasm.__wbg_get_opt_n(this.__wbg_ptr);
-        return ret === Number.MAX_SAFE_INTEGER ? undefined : ret;
+        return ret === Number.MAX_VALUE ? undefined : ret;
     }
     /**
      * @param {number | null} [arg0]
      */
     set n(arg0) {
-        wasm.__wbg_set_opt_n(this.__wbg_ptr, isLikeNone(arg0) ? Number.MAX_SAFE_INTEGER : (arg0) >>> 0);
+        wasm.__wbg_set_opt_n(this.__wbg_ptr, isLikeNone(arg0) ? Number.MAX_VALUE : (arg0) >>> 0);
     }
 }
 if (Symbol.dispose) Opt.prototype[Symbol.dispose] = Opt.prototype.free;
@@ -31,7 +31,7 @@ if (Symbol.dispose) Opt.prototype[Symbol.dispose] = Opt.prototype.free;
  * @param {number | null} [c]
  */
 export function all_optional(a, b, c) {
-    wasm.all_optional(isLikeNone(a) ? Number.MAX_SAFE_INTEGER : (a) >>> 0, isLikeNone(b) ? Number.MAX_SAFE_INTEGER : (b) >>> 0, isLikeNone(c) ? Number.MAX_SAFE_INTEGER : (c) >>> 0);
+    wasm.all_optional(isLikeNone(a) ? Number.MAX_VALUE : (a) >>> 0, isLikeNone(b) ? Number.MAX_VALUE : (b) >>> 0, isLikeNone(c) ? Number.MAX_VALUE : (c) >>> 0);
 }
 
 /**
@@ -89,7 +89,7 @@ export function optional_struct(o, v) {
  * @param {number | null} [c]
  */
 export function some_optional(a, b, c) {
-    wasm.some_optional(isLikeNone(a) ? Number.MAX_SAFE_INTEGER : (a) >>> 0, b, isLikeNone(c) ? Number.MAX_SAFE_INTEGER : (c) >>> 0);
+    wasm.some_optional(isLikeNone(a) ? Number.MAX_VALUE : (a) >>> 0, b, isLikeNone(c) ? Number.MAX_VALUE : (c) >>> 0);
 }
 export function __wbg___wbindgen_is_undefined_d7900680c4b516fa(arg0) {
     const ret = arg0 === undefined;

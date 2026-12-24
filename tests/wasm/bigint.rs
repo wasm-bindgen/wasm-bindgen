@@ -123,6 +123,7 @@ extern "C" {
     fn safe_u64_js_identity(a: SafeInteger<u64>) -> SafeInteger<u64>;
     fn safe_i64_js_identity(a: SafeInteger<i64>) -> SafeInteger<i64>;
     fn safe_opt_js_identity(a: Option<SafeInteger<u64>>) -> Option<SafeInteger<u64>>;
+    fn safe_nullable_js_identity(a: Nullable<SafeInteger<i64>>) -> Nullable<SafeInteger<i64>>;
     fn safe_vec_js_identity(a: Vec<SafeInteger<i64>>) -> Vec<SafeInteger<i64>>;
     fn safe_is_number(a: SafeInteger<u64>) -> bool;
     #[wasm_bindgen(catch)]
@@ -150,6 +151,13 @@ pub fn safe_opt_rust_identity(a: Option<SafeInteger<i64>>) -> Option<SafeInteger
 }
 
 #[wasm_bindgen]
+pub fn safe_nullable_rust_identity(
+    a: Nullable<Option<SafeInteger<u64>>>,
+) -> Nullable<Option<SafeInteger<u64>>> {
+    a
+}
+
+#[wasm_bindgen]
 pub fn safe_slice_doubled(a: &[SafeInteger<u64>]) -> Vec<SafeInteger<u64>> {
     a.iter().map(|n| *n * 2).collect()
 }
@@ -173,12 +181,19 @@ fn safe_integer_round_trips() {
     }
     assert!(safe_is_number(SafeInteger::MAX));
 
-    // `Some(2^53 - 1)` is `Number.MAX_SAFE_INTEGER`, which a sentinel `None`
-    // encoding would collide with.
+    // The empty states are sentinels no integer converts to, so the bounds
+    // of the safe range cross beside them.
     let max = SafeInteger::<u64>::MAX;
     assert_eq!(safe_opt_js_identity(Some(max)), Some(max));
     assert_eq!(safe_opt_js_identity(Some(0.into())), Some(0.into()));
     assert_eq!(safe_opt_js_identity(None), None);
+    for v in [SafeInteger::<i64>::MIN, SafeInteger::MAX] {
+        assert_eq!(
+            safe_nullable_js_identity(Nullable::Value(v)),
+            Nullable::Value(v)
+        );
+    }
+    assert_eq!(safe_nullable_js_identity(Nullable::Null), Nullable::Null);
 
     let values: Vec<wasm_bindgen::SafeI64> = vec![0.into(), (-5).into(), SafeInteger::MIN];
     assert_eq!(safe_vec_js_identity(values.clone()), values);

@@ -65,8 +65,8 @@ export function class_arg(Foo2) {
  * @returns {number | undefined}
  */
 export function global_args(isLikeNone2, undefined2) {
-    const ret = wasm.global_args(isLikeNone(isLikeNone2) ? Number.MAX_SAFE_INTEGER : (isLikeNone2) >>> 0, undefined2);
-    return ret === Number.MAX_SAFE_INTEGER ? undefined : ret;
+    const ret = wasm.global_args(isLikeNone(isLikeNone2) ? Number.MAX_VALUE : (isLikeNone2) >>> 0, undefined2);
+    return ret === Number.MAX_VALUE ? undefined : ret;
 }
 
 /**

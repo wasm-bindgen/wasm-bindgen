@@ -22,6 +22,7 @@ tys! {
     U128
     F32
     F64
+    SAFE_INTEGER
     BOOLEAN
     FUNCTION
     CLOSURE

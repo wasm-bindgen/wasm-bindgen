@@ -331,8 +331,8 @@ pub enum Instruction {
         signed: bool,
         kind: OptionKind,
     },
-    /// Pops an optional JS number, preserving its numeric value while reserving
-    /// `Number.MAX_SAFE_INTEGER` as the ABI sentinel for pointer-sized options.
+    /// Pops an optional JS number, preserving its numeric value, for integers
+    /// that span the safe range.
     F64FromOptionSentinelNumber {
         kind: OptionKind,
     },

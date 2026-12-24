@@ -7,7 +7,18 @@
 
 ### Changed
 
+* `Option<SafeInteger<T>>` and `Nullable<SafeInteger<T>>` cross the boundary
+  as a single `number`, instead of a presence flag and a `number`.
+
 ### Fixed
+
+* On wasm64, `Number.MAX_SAFE_INTEGER` no longer reads as `None` in an
+  `Option<usize>` or `Option<isize>`, nor `Number.MAX_SAFE_INTEGER - 1` as
+  `null` in a `Nullable`. The empty states of an optional number are now
+  `Number.MAX_VALUE` and `-Number.MAX_VALUE`, which no integer converts to.
+
+* On wasm64, an `Option<usize>` or `Option<isize>` passed to JS is typed
+  `number | undefined` in TypeScript, instead of `bigint | undefined`.
 
 ### Removed
 

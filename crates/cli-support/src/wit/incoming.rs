@@ -120,7 +120,7 @@ impl InstructionBuilder<'_, '_> {
                 self.get(AdapterType::F32);
                 self.output.push(AdapterType::F32);
             }
-            Descriptor::F64 => {
+            Descriptor::F64 | Descriptor::SafeInteger => {
                 self.get(AdapterType::F64);
                 self.output.push(AdapterType::F64);
             }
@@ -358,7 +358,7 @@ impl InstructionBuilder<'_, '_> {
             Descriptor::U32 => self.in_option_sentinel64_int(AdapterType::U32, false, option_kind),
             Descriptor::F32 => self.in_option_sentinel64_f32(AdapterType::F32, option_kind),
             Descriptor::F64 => self.in_option_native(ValType::F64, option_kind),
-            Descriptor::I64AsF64 | Descriptor::U64AsF64 => {
+            Descriptor::I64AsF64 | Descriptor::U64AsF64 | Descriptor::SafeInteger => {
                 self.in_option_sentinel64_number(option_kind)
             }
             Descriptor::I64 | Descriptor::U64 => self.in_option_native(ValType::I64, option_kind),
