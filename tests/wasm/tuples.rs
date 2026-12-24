@@ -36,7 +36,7 @@ extern "C" {
     #[wasm_bindgen(catch)]
     fn js_fallible(ok: bool) -> Result<(u32, String), JsValue>;
     fn js_callback(f: &dyn Fn((u32, String)) -> (String, u32)) -> (String, u32);
-    fn js_closure(f: &Closure<dyn FnMut((u32, (u32, u32)))>);
+    fn js_closure(f: &Closure<dyn FnMut((u32, (u32, u32))) -> u32>) -> u32;
     fn js_identity(v: JsValue) -> JsValue;
 
     fn js_part_kinds();
@@ -78,6 +78,7 @@ extern "C" {
     fn js_owned_closure(p: (Closure<dyn FnMut(u32) -> u32>, u32)) -> u32;
 
     fn js_rejections_leak_nothing(memory: JsValue);
+    fn js_memory_bytes(memory: &JsValue) -> f64;
     #[wasm_bindgen(catch)]
     fn js_leak_throws(p: (String, Vec<(String, u32)>)) -> Result<(), JsValue>;
     #[wasm_bindgen(catch)]
@@ -400,13 +401,8 @@ fn fallible_imports() {
 fn callbacks() {
     assert_eq!(js_callback(&|(n, s)| (s, n + 1)), ("cb".to_string(), 8));
 
-    let seen = std::rc::Rc::new(std::cell::Cell::new(0));
-    let closure = Closure::new({
-        let seen = seen.clone();
-        move |(a, (b, c)): (u32, (u32, u32))| seen.set(a + b + c)
-    });
-    js_closure(&closure);
-    assert_eq!(seen.get(), 6);
+    let closure = Closure::new(|(a, (b, c)): (u32, (u32, u32))| a + b + c);
+    assert_eq!(js_closure(&closure), 6);
 }
 
 #[wasm_bindgen_test]
@@ -425,13 +421,13 @@ fn js_values() {
 
 /// Leaked, 100 calls each owning 200 KB would grow memory by 20 MB.
 fn assert_flat(mut f: impl FnMut()) {
-    let bytes = || core::arch::wasm32::memory_size(0) * 65536;
+    let bytes = || js_memory_bytes(&wasm_bindgen::memory());
     f();
     let before = bytes();
     for _ in 0..100 {
         f();
     }
-    assert!(bytes() - before < 4 * 1024 * 1024);
+    assert!(bytes() - before < 4.0 * 1024.0 * 1024.0);
 }
 
 #[wasm_bindgen_test]

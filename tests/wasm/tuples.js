@@ -143,6 +143,7 @@ exports.js_rejections_leak_nothing = memory => {
     assert.strictEqual(wasm.tuple_leak_returns(4), true);
 };
 
+exports.js_memory_bytes = memory => memory.buffer.byteLength;
 exports.js_leak_throws = () => {
     throw new Error('thrown');
 };
