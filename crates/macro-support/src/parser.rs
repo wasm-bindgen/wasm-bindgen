@@ -2195,6 +2195,29 @@ impl<'a> MacroParse<(Option<BindgenAttrs>, &'a mut TokenStream)> for syn::Item {
                     return main(program, f, tokens);
                 }
 
+                // A constructor returning Self parsed as a free function is likely
+                // missing #[wasm_bindgen] on the surrounding impl block.
+                if let syn::ReturnType::Type(_, ty) = &f.sig.output {
+                    let mut ty = ty.as_ref();
+                    loop {
+                        ty = match ty {
+                            syn::Type::Group(group) => &group.elem,
+                            syn::Type::Paren(paren) => &paren.elem,
+                            _ => break,
+                        };
+                    }
+                    if matches!(ty, syn::Type::Path(path) if path.qself.is_none() && path.path.is_ident("Self"))
+                    {
+                        if let Some(span) = opts.constructor() {
+                            return Err(Diagnostic::span_error(
+                                *span,
+                                "a constructor returning `Self` must be in an `impl` block \
+                                 annotated with `#[wasm_bindgen]`",
+                            ));
+                        }
+                    }
+                }
+
                 let no_mangle = f
                     .attrs
                     .iter()

@@ -209,6 +209,11 @@
 
 ### Fixed
 
+* A constructor returning `Self` in an `impl` block without
+  `#[wasm_bindgen]` now reports that the attribute is missing instead of
+  producing errors from the generated associated items.
+  [#1629](https://github.com/wasm-bindgen/wasm-bindgen/issues/1629)
+
 * Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and
   `--split-debug-info` write now has location lists and local indices that
   match the emitted code, and an `if` with an empty `else` is written without
