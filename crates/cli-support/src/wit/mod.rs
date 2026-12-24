@@ -3005,7 +3005,7 @@ pub fn extract_programs<'a>(
     let mut ret = Vec::new();
     for program in program_storage.iter() {
         let mut payload = &program[..];
-        while let Some(data) = get_remaining(&mut payload) {
+        while let Some(data) = get_remaining(&mut payload)? {
             // Historical versions of wasm-bindgen have used JSON as the custom
             // data section format. Newer versions, however, are using a custom
             // serialization protocol that looks much more like the Wasm spec.
@@ -3051,7 +3051,9 @@ to open an issue at https://github.com/wasm-bindgen/wasm-bindgen/issues!
 "
                 );
             }
-            let next = get_remaining(&mut payload).unwrap();
+            let Some(next) = get_remaining(&mut payload)? else {
+                bail!("truncated `__wasm_bindgen_unstable` custom section: missing program data");
+            };
             log::debug!("found a program of length {}", next.len());
             ret.push(<decode::Program as decode::Decode>::decode_all(next));
         }
@@ -3090,14 +3092,20 @@ before any such stripping tool."
     Ok(ret)
 }
 
-fn get_remaining<'a>(data: &mut &'a [u8]) -> Option<&'a [u8]> {
+fn get_remaining<'a>(data: &mut &'a [u8]) -> Result<Option<&'a [u8]>, Error> {
     if data.is_empty() {
-        return None;
+        return Ok(None);
+    }
+    if data.len() < 4 {
+        bail!("truncated `__wasm_bindgen_unstable` custom section: incomplete chunk length");
     }
     let len = u32::from_le_bytes([data[0], data[1], data[2], data[3]]) as usize;
+    if len > data.len() - 4 {
+        bail!("truncated `__wasm_bindgen_unstable` custom section: chunk length exceeds section");
+    }
     let (a, b) = data[4..].split_at(len);
     *data = b;
-    Some(a)
+    Ok(Some(a))
 }
 
 fn verify_schema_matches(data: &[u8]) -> Result<Option<&str>, Error> {
@@ -3200,6 +3208,34 @@ mod tests {
         assert_eq!(read_ty(double), 2); // f64, already aligned
         assert_eq!(read_ty(i32___), 4); // u32, already aligned
         assert_eq!(read_ty(double), 6); // f64, NOT already aligned, skips up to offset 6
+    }
+
+    #[test]
+    fn extract_programs_errors_on_truncated_custom_section() {
+        // A version chunk with no following program chunk, as in #5460.
+        let version = format!(
+            "{{\"schema_version\":\"{}\"}}",
+            wasm_bindgen_shared::SCHEMA_VERSION
+        );
+        let mut data = (version.len() as u32).to_le_bytes().to_vec();
+        data.extend_from_slice(version.as_bytes());
+
+        for truncated in [data, vec![1, 2], vec![255, 255, 255, 255, 1]] {
+            let mut module = Module::default();
+            module.customs.add(walrus::RawCustomSection {
+                name: "__wasm_bindgen_unstable".into(),
+                data: truncated,
+            });
+            let mut storage = Vec::new();
+            let err = match extract_programs(&mut module, &mut storage) {
+                Ok(_) => panic!("truncated section should error"),
+                Err(err) => err,
+            };
+            assert!(
+                err.to_string().contains("truncated"),
+                "unexpected error: {err}"
+            );
+        }
     }
 
     #[test]
