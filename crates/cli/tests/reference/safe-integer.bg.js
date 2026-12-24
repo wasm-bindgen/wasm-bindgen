@@ -60,11 +60,11 @@ export function optional(a) {
     const ret = wasm.optional(!isLikeNone(a), isLikeNone(a) ? 0 : a);
     return ret[0] === 0 ? undefined : ret[1];
 }
-export function __wbg_Error_208446807d0d1e30(arg0, arg1) {
+export function __wbg_Error_562e9416b3d784fb(arg0, arg1) {
     const ret = Error(getStringFromWasm0(arg0, arg1));
     return ret;
 }
-export function __wbg___wbindgen_throw_4c88d8bf264fd984(arg0, arg1) {
+export function __wbg___wbindgen_throw_a69a1cfc42edeaa0(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
 }
 export function __wbg_backlogCount_02bbfc9be9d1a03f(arg0) {

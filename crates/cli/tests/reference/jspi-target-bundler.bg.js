@@ -15,7 +15,7 @@ export async function compute() {
 export async function do_work() {
     await (__wbg_jspi_do_work ??= WebAssembly.promising(wasm.do_work))();
 }
-export function __wbg___wbindgen_throw_4c88d8bf264fd984(arg0, arg1) {
+export function __wbg___wbindgen_throw_a69a1cfc42edeaa0(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
 }
 
