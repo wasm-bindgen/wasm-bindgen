@@ -223,6 +223,11 @@
   generates.
   [#5540](https://github.com/wasm-bindgen/wasm-bindgen/pull/5540)
 
+* Methods using the `Self` type in their signature now report a missing
+  `#[wasm_bindgen]` on the surrounding `impl` block instead of producing
+  errors from the generated associated items.
+  [#5558](https://github.com/wasm-bindgen/wasm-bindgen/pull/5558)
+
 * Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and
   `--split-debug-info` write now has location lists and local indices that
   match the emitted code, and an `if` with an empty `else` is written without
