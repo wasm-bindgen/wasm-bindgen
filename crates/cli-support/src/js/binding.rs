@@ -3786,14 +3786,21 @@ fn instruction(
             }
         }
 
-        // A tuple's parts, each read once from the array.
+        // A part's glue checks it and then takes it, so each is read from the
+        // array once, where a getter could hand a second read another value.
+        // What is read is an input as the array is, converted as Wasm would
+        // ahead of anything its glue allocates.
         Instruction::TupleSplit { n } => {
             let val = js.pop();
             js.prelude(&format!(
                 "if (!Array.isArray({val}) || {val}.length !== {n}) throw new Error('array contains a value of the wrong type');"
             ));
-            for i in (0..*n).rev() {
-                js.push(format!("{val}[{i}]"));
+            let k = js.tmp();
+            let parts = (0..*n)
+                .map(|i| js.declare("const", format!("t{k}_{i}"), format!("{val}[{i}]")))
+                .collect::<Vec<_>>();
+            for part in parts.into_iter().rev() {
+                js.input(Value::Param(part));
             }
         }
 

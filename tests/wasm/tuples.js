@@ -225,3 +225,46 @@ exports.js_more_parts = () => {
     assert.deepStrictEqual(back.slice(1), given.slice(1));
 };
 exports.js_owned_closure = ([f, n]) => f(n);
+
+// An array whose parts are getters, each handing out the value it was given
+// on its first read and `forged` from then on.
+function getters(parts, forged, reads) {
+    const array = new Array(parts.length);
+    parts.forEach((part, i) => {
+        let read = false;
+        Object.defineProperty(array, i, {
+            get() {
+                reads[i] = (reads[i] ?? 0) + 1;
+                if (read) return forged(part);
+                read = true;
+                return part;
+            },
+        });
+    });
+    return array;
+}
+
+exports.js_reads_parts_once = () => {
+    // A part is checked and then taken, so one that is read again for the
+    // taking could be another value than the one that was checked.
+    const forged = part => {
+        if (part instanceof wasm.TuplePoint) return { __destroy_into_raw: () => 8, __wbg_ptr: 8 };
+        if (typeof part === 'string') return 5;
+        return part;
+    };
+    const reads = [];
+    const inner = [];
+    const tuple = getters(
+        [new wasm.TuplePoint(1), 'a', getters([new wasm.TuplePoint(2), 'b'], forged, inner)],
+        forged,
+        reads,
+    );
+    assert.strictEqual(wasm.tuple_point_string(tuple), '1a2b');
+    assert.deepStrictEqual(reads, [1, 1, 1]);
+    assert.deepStrictEqual(inner, [1, 1]);
+
+    const element = [];
+    const elements = [getters([new wasm.TuplePoint(3), 'cd'], forged, element)];
+    assert.strictEqual(wasm.tuple_point_strings(elements), 5);
+    assert.deepStrictEqual(element, [1, 1]);
+};

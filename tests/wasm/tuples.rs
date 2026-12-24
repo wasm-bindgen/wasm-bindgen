@@ -16,6 +16,7 @@ type Tree = (u32, Vec<(String, (f64, u8))>);
 extern "C" {
     fn js_exports();
     fn js_rejects_wrong_arrays();
+    fn js_reads_parts_once();
     fn js_optional_exports();
     async fn js_async_exports();
 
@@ -112,6 +113,16 @@ impl TuplePoint {
     pub fn new(x: u32) -> TuplePoint {
         TuplePoint { x }
     }
+}
+
+#[wasm_bindgen]
+pub fn tuple_point_string(p: (TuplePoint, String, (TuplePoint, String))) -> String {
+    format!("{}{}{}{}", p.0.x, p.1, p.2 .0.x, p.2 .1)
+}
+
+#[wasm_bindgen]
+pub fn tuple_point_strings(v: Vec<(TuplePoint, String)>) -> u32 {
+    v.iter().map(|(p, s)| p.x + s.len() as u32).sum()
 }
 
 #[wasm_bindgen]
@@ -299,6 +310,11 @@ fn exports() {
 #[wasm_bindgen_test]
 fn rejects_wrong_arrays() {
     js_rejects_wrong_arrays();
+}
+
+#[wasm_bindgen_test]
+fn reads_parts_once() {
+    js_reads_parts_once();
 }
 
 #[wasm_bindgen_test]
