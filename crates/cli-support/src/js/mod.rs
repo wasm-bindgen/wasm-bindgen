@@ -93,18 +93,6 @@ enum ExportKey {
     Tag(walrus::TagId),
 }
 
-/// Makes a map from each exported item to its export name. If an item has
-/// more than one export, the map contains the name of the first export.
-fn export_names(module: &Module) -> HashMap<ExportKey, String> {
-    let mut names = HashMap::new();
-    for export in module.exports.iter() {
-        names
-            .entry(ExportKey::from(export.item))
-            .or_insert_with(|| export.name.clone());
-    }
-    names
-}
-
 impl From<walrus::ExportItem> for ExportKey {
     fn from(item: walrus::ExportItem) -> Self {
         match item {
@@ -156,8 +144,9 @@ pub struct Context<'a> {
     /// All identifiers defined at module scope through exports or imports.
     defined_identifiers: IdentScope,
 
-    /// The map from `export_names(module)`. To keep this map correct, add
-    /// exports only with `add_export` or `record_export`.
+    /// Names already returned by `export_name_of`, which otherwise scans
+    /// every export of the module. Exports are never removed or renamed
+    /// during JS generation, so an entry stays valid.
     export_names: HashMap<ExportKey, String>,
 
     /// Module-scope identifiers handed out while generating the current
@@ -386,7 +375,6 @@ impl<'a> Context<'a> {
         aux: &'a WasmBindgenAux,
     ) -> Result<Context<'a>, Error> {
         let memory64 = module.memories.iter().next().is_some_and(|m| m.memory64);
-        let export_names = export_names(module);
         Ok(Context {
             globals: String::new(),
             es_module_imports: String::new(),
@@ -398,7 +386,7 @@ impl<'a> Context<'a> {
             imported_names: Default::default(),
             js_imports: Default::default(),
             defined_identifiers: Default::default(),
-            export_names,
+            export_names: Default::default(),
             body_refs: Default::default(),
             wasm_import_definitions: Default::default(),
             typescript_refs: Default::default(),
@@ -929,15 +917,7 @@ impl<'a> Context<'a> {
         // up we always remove the `start` function if one is present. The JS
         // bindings glue then manually calls the start function (if it was
         // previously present).
-        let start_export = unstart_start_function(self.module);
-        let needs_manual_start = start_export.is_some();
-        if let Some(export) = start_export {
-            self.record_export(export);
-        }
-        debug_assert!(
-            self.export_names == export_names(self.module),
-            "`export_names` is different from the exports of the module"
-        );
+        let needs_manual_start = unstart_start_function(self.module);
         region!(self, "wasm loading", {
             let wrapped_content = if matches!(self.config.mode, OutputMode::Emscripten) {
                 format!("{emscripten_classes_out}\n{emscripten_exports_out}")
@@ -7449,11 +7429,29 @@ if (require('worker_threads').isMainThread) {{
     }
 
     fn export_name_of(&mut self, id: impl Into<walrus::ExportItem>) -> String {
+        let id = id.into();
+        let key = ExportKey::from(id);
+        if let Some(name) = self.export_names.get(&key) {
+            return name.clone();
+        }
+        let name = self.find_or_add_export(id);
+        self.export_names.insert(key, name.clone());
+        name
+    }
+
+    /// Returns the name of the first export of `id`, adding an export if
+    /// there is none.
+    fn find_or_add_export(&mut self, id: walrus::ExportItem) -> String {
         use walrus::ExportItem::*;
 
-        let id = id.into();
-        if let Some(name) = self.export_names.get(&ExportKey::from(id)) {
-            return name.clone();
+        let key = ExportKey::from(id);
+        let export = self
+            .module
+            .exports
+            .iter()
+            .find(|e| ExportKey::from(e.item) == key);
+        if let Some(export) = export {
+            return export.name.clone();
         }
         let name = match id {
             Function(f) => self.module.funcs.get(f).name.as_deref(),
@@ -7464,22 +7462,8 @@ if (require('worker_threads').isMainThread) {{
         }
         .unwrap_or("__wbindgen_export");
         let name = self.generate_identifier(&to_valid_ident(name));
-        self.add_export(&name, id);
+        self.module.exports.add(&name, id);
         name
-    }
-
-    fn add_export(&mut self, name: &str, item: impl Into<walrus::ExportItem>) {
-        let export = self.module.exports.add(name, item);
-        self.record_export(export);
-    }
-
-    /// Adds the name of an export to `export_names`. Use this function for an
-    /// export that other code added to the module.
-    fn record_export(&mut self, export: walrus::ExportId) {
-        let export = self.module.exports.get(export);
-        self.export_names
-            .entry(ExportKey::from(export.item))
-            .or_insert_with(|| export.name.clone());
     }
 
     fn export_adapter_name(&mut self, adapter_id: AdapterId) -> String {
@@ -7562,7 +7546,9 @@ if (require('worker_threads').isMainThread) {{
 
         let add_to_stack_pointer_func = builder.finish(vec![arg], &mut self.module.funcs);
 
-        self.add_export("__wbindgen_add_to_stack_pointer", add_to_stack_pointer_func);
+        self.module
+            .exports
+            .add("__wbindgen_add_to_stack_pointer", add_to_stack_pointer_func);
 
         self.stack_pointer_shim_injected = true;
 
@@ -8320,6 +8306,27 @@ mod tests {
         assert_eq!(cx.export_name_of(unexported), name);
         assert_eq!(cx.module.exports.iter().count(), 2);
         assert_eq!(cx.module.exports.get_func(&name).unwrap(), unexported);
+    }
+
+    #[test]
+    fn export_name_of_finds_an_export_added_elsewhere() {
+        let mut module = parse_wat(
+            r#"(module
+                (func $a)
+                (func $b))"#,
+        );
+        let a = module.funcs.by_name("a").unwrap();
+        let b = module.funcs.by_name("b").unwrap();
+        let (config, wit, aux) = (
+            Bindgen::new(),
+            NonstandardWitSection::default(),
+            WasmBindgenAux::default(),
+        );
+        let mut cx = Context::new(&mut module, &config, &wit, &aux).unwrap();
+        assert_eq!(cx.export_name_of(a), "a");
+        cx.module.exports.add("direct", b);
+        assert_eq!(cx.export_name_of(b), "direct");
+        assert_eq!(cx.module.exports.iter().count(), 2);
     }
 
     #[test]
