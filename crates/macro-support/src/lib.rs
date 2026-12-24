@@ -199,6 +199,7 @@ struct ClassMarker {
     class: syn::Ident,
     js_class: String,
     js_namespace: Option<Vec<String>>,
+    auto_rename: bool,
     wasm_bindgen: syn::Path,
     wasm_bindgen_futures: syn::Path,
     js_sys: syn::Path,
@@ -215,6 +216,7 @@ impl Parse for ClassMarker {
             .unwrap_or(js_class);
 
         let mut js_namespace: Option<Vec<String>> = None;
+        let mut auto_rename = false;
         let mut wasm_bindgen = None;
         let mut wasm_bindgen_futures = None;
         let mut js_sys = None;
@@ -236,6 +238,14 @@ impl Parse for ClassMarker {
                     let segs: syn::punctuated::Punctuated<syn::LitStr, Token![,]> = content
                         .parse_terminated(|p: ParseStream| p.parse::<syn::LitStr>(), Token![,])?;
                     js_namespace = Some(segs.into_iter().map(|s| s.value()).collect());
+                } else if ident == "auto_rename" {
+                    if auto_rename {
+                        return Err(syn::Error::new(
+                            ident.span(),
+                            "found duplicate `auto_rename`",
+                        ));
+                    }
+                    auto_rename = true;
                 } else if ident == "wasm_bindgen" {
                     if wasm_bindgen.is_some() {
                         return Err(syn::Error::new(
@@ -266,7 +276,7 @@ impl Parse for ClassMarker {
                 } else {
                     return Err(syn::Error::new(
                         ident.span(),
-                        "expected `js_namespace`, `wasm_bindgen`, `wasm_bindgen_futures`, or `js_sys`",
+                        "expected `js_namespace`, `auto_rename`, `wasm_bindgen`, `wasm_bindgen_futures`, or `js_sys`",
                     ));
                 }
             } else {
@@ -278,6 +288,7 @@ impl Parse for ClassMarker {
             class,
             js_class,
             js_namespace,
+            auto_rename,
             wasm_bindgen: wasm_bindgen.unwrap_or_else(|| syn::parse_quote! { wasm_bindgen }),
             wasm_bindgen_futures: wasm_bindgen_futures
                 .unwrap_or_else(|| syn::parse_quote! { wasm_bindgen_futures }),

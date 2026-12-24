@@ -1,0 +1,47 @@
+error: invalid attribute auto_rename in this position
+ --> ui-tests/auto-rename.rs:5:20
+  |
+5 |     #[wasm_bindgen(auto_rename)]
+  |                    ^^^^^^^^^^^
+
+error: invalid attribute auto_rename in this position
+  --> ui-tests/auto-rename.rs:11:20
+   |
+11 |     #[wasm_bindgen(auto_rename)]
+   |                    ^^^^^^^^^^^
+
+error: invalid attribute auto_rename in this position
+  --> ui-tests/auto-rename.rs:17:20
+   |
+17 |     #[wasm_bindgen(auto_rename)]
+   |                    ^^^^^^^^^^^
+
+error: invalid attribute auto_rename in this position
+  --> ui-tests/auto-rename.rs:21:16
+   |
+21 | #[wasm_bindgen(auto_rename)]
+   |                ^^^^^^^^^^^
+
+error: invalid attribute auto_rename in this position
+  --> ui-tests/auto-rename.rs:26:16
+   |
+26 | #[wasm_bindgen(auto_rename)]
+   |                ^^^^^^^^^^^
+
+error: invalid attribute auto_rename in this position
+  --> ui-tests/auto-rename.rs:31:16
+   |
+31 | #[wasm_bindgen(auto_rename)]
+   |                ^^^^^^^^^^^
+
+error: invalid attribute auto_rename in this position
+  --> ui-tests/auto-rename.rs:34:16
+   |
+34 | #[wasm_bindgen(auto_rename, js_name = explicit_name)]
+   |                ^^^^^^^^^^^
+
+error: setters must start with `set_`, found: setter_without_prefix
+  --> ui-tests/auto-rename.rs:41:8
+   |
+41 |     fn setter_without_prefix(this: &SomeType, value: u32);
+   |        ^^^^^^^^^^^^^^^^^^^^^
