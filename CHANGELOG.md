@@ -207,6 +207,10 @@
   dominates for short strings.
   [#5548](https://github.com/wasm-bindgen/wasm-bindgen/pull/5548)
 
+* The `wasm-bindgen` binary no longer frees the module before it exits, which
+  saves time on large modules.
+  [#5556](https://github.com/wasm-bindgen/wasm-bindgen/pull/5556)
+
 ### Fixed
 
 * Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and
