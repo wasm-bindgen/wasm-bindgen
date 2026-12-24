@@ -42,7 +42,7 @@ extern "C" {
     #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
     #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
     #[wasm_bindgen(method, getter = "streamErrorCode")]
-    pub fn get_stream_error_code(this: &WebTransportErrorOptions) -> Option<u8>;
+    pub fn get_stream_error_code(this: &WebTransportErrorOptions) -> Option<u32>;
     #[cfg(web_sys_unstable_apis)]
     #[doc = "Change the `streamErrorCode` field of this object."]
     #[doc = ""]
@@ -51,7 +51,7 @@ extern "C" {
     #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
     #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
     #[wasm_bindgen(method, setter = "streamErrorCode")]
-    pub fn set_stream_error_code(this: &WebTransportErrorOptions, val: Option<u8>);
+    pub fn set_stream_error_code(this: &WebTransportErrorOptions, val: Option<u32>);
 }
 #[cfg(web_sys_unstable_apis)]
 impl WebTransportErrorOptions {
@@ -75,7 +75,7 @@ impl WebTransportErrorOptions {
     }
     #[cfg(web_sys_unstable_apis)]
     #[deprecated = "Use `set_stream_error_code()` instead."]
-    pub fn stream_error_code(&mut self, val: Option<u8>) -> &mut Self {
+    pub fn stream_error_code(&mut self, val: Option<u32>) -> &mut Self {
         self.set_stream_error_code(val);
         self
     }

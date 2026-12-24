@@ -61,6 +61,103 @@ extern "C" {
     #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
     pub fn congestion_control(this: &WebTransport) -> WebTransportCongestionControl;
     #[cfg(web_sys_unstable_apis)]
+    #[wasm_bindgen(
+        method,
+        getter,
+        js_class = "WebTransport",
+        js_name = "anticipatedConcurrentIncomingUnidirectionalStreams"
+    )]
+    #[doc = "Getter for the `anticipatedConcurrentIncomingUnidirectionalStreams` field of this object."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/anticipatedConcurrentIncomingUnidirectionalStreams)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn anticipated_concurrent_incoming_unidirectional_streams(
+        this: &WebTransport,
+    ) -> Option<u16>;
+    #[cfg(web_sys_unstable_apis)]
+    #[wasm_bindgen(
+        method,
+        setter,
+        js_class = "WebTransport",
+        js_name = "anticipatedConcurrentIncomingUnidirectionalStreams"
+    )]
+    #[doc = "Setter for the `anticipatedConcurrentIncomingUnidirectionalStreams` field of this object."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/anticipatedConcurrentIncomingUnidirectionalStreams)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn set_anticipated_concurrent_incoming_unidirectional_streams(
+        this: &WebTransport,
+        value: Option<u16>,
+    );
+    #[cfg(web_sys_unstable_apis)]
+    #[wasm_bindgen(
+        method,
+        getter,
+        js_class = "WebTransport",
+        js_name = "anticipatedConcurrentIncomingBidirectionalStreams"
+    )]
+    #[doc = "Getter for the `anticipatedConcurrentIncomingBidirectionalStreams` field of this object."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/anticipatedConcurrentIncomingBidirectionalStreams)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn anticipated_concurrent_incoming_bidirectional_streams(
+        this: &WebTransport,
+    ) -> Option<u16>;
+    #[cfg(web_sys_unstable_apis)]
+    #[wasm_bindgen(
+        method,
+        setter,
+        js_class = "WebTransport",
+        js_name = "anticipatedConcurrentIncomingBidirectionalStreams"
+    )]
+    #[doc = "Setter for the `anticipatedConcurrentIncomingBidirectionalStreams` field of this object."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/anticipatedConcurrentIncomingBidirectionalStreams)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn set_anticipated_concurrent_incoming_bidirectional_streams(
+        this: &WebTransport,
+        value: Option<u16>,
+    );
+    #[cfg(web_sys_unstable_apis)]
+    #[cfg(feature = "Headers")]
+    #[wasm_bindgen(method, getter, js_class = "WebTransport", js_name = "responseHeaders")]
+    #[doc = "Getter for the `responseHeaders` field of this object."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/responseHeaders)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `Headers`, `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn response_headers(this: &WebTransport) -> Option<Headers>;
+    #[cfg(web_sys_unstable_apis)]
+    #[wasm_bindgen(method, getter, js_class = "WebTransport", js_name = "protocol")]
+    #[doc = "Getter for the `protocol` field of this object."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/protocol)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn protocol(this: &WebTransport) -> ::alloc::string::String;
+    #[cfg(web_sys_unstable_apis)]
     #[cfg(feature = "WebTransportCloseInfo")]
     #[wasm_bindgen(method, getter, js_class = "WebTransport", js_name = "closed")]
     #[doc = "Getter for the `closed` field of this object."]
@@ -129,6 +226,22 @@ extern "C" {
     #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
     #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
     pub fn incoming_unidirectional_streams(this: &WebTransport) -> ReadableStream;
+    #[cfg(web_sys_unstable_apis)]
+    #[wasm_bindgen(
+        static_method_of = "WebTransport",
+        getter,
+        js_class = "WebTransport",
+        js_name = "supportsReliableOnly"
+    )]
+    #[doc = "Getter for the `supportsReliableOnly` field of this object."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/supportsReliableOnly)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn supports_reliable_only() -> bool;
     #[cfg(web_sys_unstable_apis)]
     #[wasm_bindgen(catch, constructor, js_class = "WebTransport")]
     #[doc = "The `new WebTransport(..)` constructor, creating a new instance of `WebTransport`."]
@@ -219,6 +332,18 @@ extern "C" {
         options: &WebTransportSendStreamOptions,
     ) -> ::js_sys::Promise<WebTransportBidirectionalStream>;
     #[cfg(web_sys_unstable_apis)]
+    #[cfg(feature = "WebTransportSendGroup")]
+    #[wasm_bindgen(catch, method, js_class = "WebTransport", js_name = "createSendGroup")]
+    #[doc = "The `createSendGroup()` method."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/createSendGroup)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`, `WebTransportSendGroup`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn create_send_group(this: &WebTransport) -> Result<WebTransportSendGroup, JsValue>;
+    #[cfg(web_sys_unstable_apis)]
     #[cfg(feature = "WebTransportSendStream")]
     #[wasm_bindgen(
         method,
@@ -259,15 +384,204 @@ extern "C" {
         options: &WebTransportSendStreamOptions,
     ) -> ::js_sys::Promise<WebTransportSendStream>;
     #[cfg(web_sys_unstable_apis)]
-    #[cfg(feature = "WebTransportStats")]
+    #[wasm_bindgen(
+        catch,
+        method,
+        js_class = "WebTransport",
+        js_name = "exportKeyingMaterial"
+    )]
+    #[doc = "The `exportKeyingMaterial()` method."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/exportKeyingMaterial)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn export_keying_material_with_buffer_source_and_buffer_source(
+        this: &WebTransport,
+        label: &::js_sys::Object,
+        context: &::js_sys::Object,
+        output_length: u32,
+    ) -> Result<::js_sys::Promise<::alloc::vec::Vec<u8>>, JsValue>;
+    #[cfg(web_sys_unstable_apis)]
+    #[wasm_bindgen(
+        catch,
+        method,
+        js_class = "WebTransport",
+        js_name = "exportKeyingMaterial"
+    )]
+    #[doc = "The `exportKeyingMaterial()` method."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/exportKeyingMaterial)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn export_keying_material_with_u8_slice_and_buffer_source(
+        this: &WebTransport,
+        label: &mut [u8],
+        context: &::js_sys::Object,
+        output_length: u32,
+    ) -> Result<::js_sys::Promise<::alloc::vec::Vec<u8>>, JsValue>;
+    #[cfg(web_sys_unstable_apis)]
+    #[wasm_bindgen(
+        catch,
+        method,
+        js_class = "WebTransport",
+        js_name = "exportKeyingMaterial"
+    )]
+    #[doc = "The `exportKeyingMaterial()` method."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/exportKeyingMaterial)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn export_keying_material_with_u8_array_and_buffer_source(
+        this: &WebTransport,
+        label: &::js_sys::Uint8Array,
+        context: &::js_sys::Object,
+        output_length: u32,
+    ) -> Result<::js_sys::Promise<::alloc::vec::Vec<u8>>, JsValue>;
+    #[cfg(web_sys_unstable_apis)]
+    #[wasm_bindgen(
+        catch,
+        method,
+        js_class = "WebTransport",
+        js_name = "exportKeyingMaterial"
+    )]
+    #[doc = "The `exportKeyingMaterial()` method."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/exportKeyingMaterial)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn export_keying_material_with_buffer_source_and_u8_slice(
+        this: &WebTransport,
+        label: &::js_sys::Object,
+        context: &mut [u8],
+        output_length: u32,
+    ) -> Result<::js_sys::Promise<::alloc::vec::Vec<u8>>, JsValue>;
+    #[cfg(web_sys_unstable_apis)]
+    #[wasm_bindgen(
+        catch,
+        method,
+        js_class = "WebTransport",
+        js_name = "exportKeyingMaterial"
+    )]
+    #[doc = "The `exportKeyingMaterial()` method."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/exportKeyingMaterial)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn export_keying_material_with_u8_slice_and_u8_slice(
+        this: &WebTransport,
+        label: &mut [u8],
+        context: &mut [u8],
+        output_length: u32,
+    ) -> Result<::js_sys::Promise<::alloc::vec::Vec<u8>>, JsValue>;
+    #[cfg(web_sys_unstable_apis)]
+    #[wasm_bindgen(
+        catch,
+        method,
+        js_class = "WebTransport",
+        js_name = "exportKeyingMaterial"
+    )]
+    #[doc = "The `exportKeyingMaterial()` method."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/exportKeyingMaterial)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn export_keying_material_with_u8_array_and_u8_slice(
+        this: &WebTransport,
+        label: &::js_sys::Uint8Array,
+        context: &mut [u8],
+        output_length: u32,
+    ) -> Result<::js_sys::Promise<::alloc::vec::Vec<u8>>, JsValue>;
+    #[cfg(web_sys_unstable_apis)]
+    #[wasm_bindgen(
+        catch,
+        method,
+        js_class = "WebTransport",
+        js_name = "exportKeyingMaterial"
+    )]
+    #[doc = "The `exportKeyingMaterial()` method."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/exportKeyingMaterial)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn export_keying_material_with_buffer_source_and_u8_array(
+        this: &WebTransport,
+        label: &::js_sys::Object,
+        context: &::js_sys::Uint8Array,
+        output_length: u32,
+    ) -> Result<::js_sys::Promise<::alloc::vec::Vec<u8>>, JsValue>;
+    #[cfg(web_sys_unstable_apis)]
+    #[wasm_bindgen(
+        catch,
+        method,
+        js_class = "WebTransport",
+        js_name = "exportKeyingMaterial"
+    )]
+    #[doc = "The `exportKeyingMaterial()` method."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/exportKeyingMaterial)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn export_keying_material_with_u8_slice_and_u8_array(
+        this: &WebTransport,
+        label: &mut [u8],
+        context: &::js_sys::Uint8Array,
+        output_length: u32,
+    ) -> Result<::js_sys::Promise<::alloc::vec::Vec<u8>>, JsValue>;
+    #[cfg(web_sys_unstable_apis)]
+    #[wasm_bindgen(
+        catch,
+        method,
+        js_class = "WebTransport",
+        js_name = "exportKeyingMaterial"
+    )]
+    #[doc = "The `exportKeyingMaterial()` method."]
+    #[doc = ""]
+    #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/exportKeyingMaterial)"]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn export_keying_material_with_u8_array_and_u8_array(
+        this: &WebTransport,
+        label: &::js_sys::Uint8Array,
+        context: &::js_sys::Uint8Array,
+        output_length: u32,
+    ) -> Result<::js_sys::Promise<::alloc::vec::Vec<u8>>, JsValue>;
+    #[cfg(web_sys_unstable_apis)]
+    #[cfg(feature = "WebTransportConnectionStats")]
     #[wasm_bindgen(method, js_class = "WebTransport", js_name = "getStats")]
     #[doc = "The `getStats()` method."]
     #[doc = ""]
     #[doc = "[MDN Documentation](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/getStats)"]
     #[doc = ""]
-    #[doc = "*This API requires the following crate features to be activated: `WebTransport`, `WebTransportStats`*"]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransport`, `WebTransportConnectionStats`*"]
     #[doc = ""]
     #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
     #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
-    pub fn get_stats(this: &WebTransport) -> ::js_sys::Promise<WebTransportStats>;
+    pub fn get_stats(this: &WebTransport) -> ::js_sys::Promise<WebTransportConnectionStats>;
 }
