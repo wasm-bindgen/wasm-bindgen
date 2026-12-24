@@ -55,6 +55,7 @@
   An imported function can take `&(A, B)`, `&[(A, B)]` and `Option<&(A, B)>`,
   which lend each part as `(&A, &B)` does. Tuples also convert with
   `JsValue::from` and `TryFromJsValue`.
+  [#5557](https://github.com/wasm-bindgen/wasm-bindgen/pull/5557)
 
 * Added `aarch64-pc-windows-msvc` release artifacts.
   [#5439](https://github.com/wasm-bindgen/wasm-bindgen/pull/5439)
