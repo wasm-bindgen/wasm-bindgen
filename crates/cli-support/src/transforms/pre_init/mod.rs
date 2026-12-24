@@ -74,9 +74,6 @@ pub enum PreInitMode {
 /// What [`wire`] added, for [`snapshot`] to use and remove.
 pub struct PreInitPlan {
     memory: MemoryId,
-    /// The mutable globals the snapshot keeps, in export order.
-    globals: Vec<GlobalId>,
-    temporary_exports: Vec<walrus::ExportId>,
     mode: PreInitMode,
     /// The guarded call, and the start function that calls it.
     run: FunctionId,
@@ -206,42 +203,12 @@ pub fn wire<S: AsRef<str>>(
         guard_imports_while(module, flag, run, imports, None);
     }
 
-    let mut plan = PreInitPlan {
+    let plan = PreInitPlan {
         memory,
-        globals: Vec::new(),
-        temporary_exports: Vec::new(),
         mode,
         run,
         start,
     };
-    if mode == PreInitMode::Snapshot {
-        plan.temporary_exports
-            .push(module.exports.add(RUN_EXPORT, run));
-        plan.temporary_exports
-            .push(module.exports.add(MEMORY_EXPORT, memory));
-        let mutable = module
-            .globals
-            .iter()
-            .filter(|g| g.mutable)
-            .map(|g| (g.id(), g.ty, matches!(g.kind, GlobalKind::Import(_))))
-            .collect::<Vec<_>>();
-        for (id, ty, imported) in mutable {
-            if imported {
-                bail!("pre-init: the module imports a mutable global, which a snapshot can't keep");
-            }
-            if !matches!(
-                ty,
-                ValType::I32 | ValType::I64 | ValType::F32 | ValType::F64
-            ) {
-                bail!(
-                    "pre-init: the module has a mutable {ty:?} global, which a snapshot can't keep"
-                );
-            }
-            let name = format!("{GLOBAL_PREFIX}{}", plan.globals.len());
-            plan.temporary_exports.push(module.exports.add(&name, id));
-            plan.globals.push(id);
-        }
-    }
     Ok(Some(plan))
 }
 
@@ -461,24 +428,50 @@ pub fn snapshot(
     plan: PreInitPlan,
     runner: &dyn PreInitRunner,
 ) -> Result<(), Error> {
+    // The runner reaches the guarded call, the memory and the mutable globals
+    // through exports that only exist in the module it's given. They're added
+    // here, after the JS and TypeScript are generated and the module's been
+    // GC'd, so neither the generated types nor the GC ever see them.
+    let mut globals = Vec::new();
+    for global in module.globals.iter().filter(|g| g.mutable) {
+        if matches!(global.kind, GlobalKind::Import(_)) {
+            bail!("pre-init: the module imports a mutable global, which a snapshot can't keep");
+        }
+        if !matches!(
+            global.ty,
+            ValType::I32 | ValType::I64 | ValType::F32 | ValType::F64
+        ) {
+            bail!(
+                "pre-init: the module has a mutable {:?} global, which a snapshot can't keep",
+                global.ty
+            );
+        }
+        globals.push(global.id());
+    }
+    let mut temporary_exports = vec![
+        module.exports.add(RUN_EXPORT, plan.run),
+        module.exports.add(MEMORY_EXPORT, plan.memory),
+    ];
+    for (i, &id) in globals.iter().enumerate() {
+        temporary_exports.push(module.exports.add(&format!("{GLOBAL_PREFIX}{i}"), id));
+    }
     let wasm = module.emit_wasm();
-    let globals = plan
-        .globals
-        .iter()
-        .map(|&g| module.globals.get(g).ty)
-        .collect();
+    for id in temporary_exports {
+        module.exports.delete(id);
+    }
+    let types = globals.iter().map(|&g| module.globals.get(g).ty).collect();
     let state = runner
         .run(&PreInitRun {
             wasm: &wasm,
-            globals,
+            globals: types,
         })
         .map_err(|e| describe_imports(module, e))
         .context("pre-init failed")?;
-    if state.globals.len() != plan.globals.len() || state.memory.len() % PAGE != 0 {
+    if state.globals.len() != globals.len() || state.memory.len() % PAGE != 0 {
         bail!("pre-init: the runner returned a malformed state");
     }
 
-    for (&id, value) in plan.globals.iter().zip(&state.globals) {
+    for (&id, value) in globals.iter().zip(&state.globals) {
         let value = match *value {
             GlobalValue::I32(v) => Value::I32(v),
             GlobalValue::I64(v) => Value::I64(v),
@@ -511,10 +504,6 @@ pub fn snapshot(
     }
     let memory = module.memories.get_mut(plan.memory);
     memory.initial = memory.initial.max((state.memory.len() / PAGE) as u64);
-
-    for id in plan.temporary_exports {
-        module.exports.delete(id);
-    }
 
     // The function's work is in the snapshot, so the start function stops
     // calling it. Unless something else calls it, the function, everything
@@ -681,6 +670,29 @@ mod tests {
         assert!(!text.contains("i32.const 1024"), "{text}");
     }
 
+    #[test]
+    fn wire_exports_nothing_for_the_snapshot() {
+        let mut module = wat_module(
+            r#"(module
+                (memory 1)
+                (global $sp (mut i32) (i32.const 1024))
+                (func $init)
+                (export "init" (func $init)))"#,
+        );
+        wire(&mut module, &["init"], PreInitMode::Snapshot)
+            .unwrap()
+            .unwrap();
+        // The JS generation and the GC run between `wire` and `snapshot`, so
+        // anything exported here would reach the generated types or keep
+        // dead globals alive.
+        let names = module
+            .exports
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect::<Vec<_>>();
+        assert!(names.is_empty(), "{names:?}");
+    }
+
     /// A module whose init export stores `value` at address 64.
     fn storing(value: i32) -> Module {
         wat_module(&format!(
@@ -782,7 +794,7 @@ mod tests {
                 (export "b" (func $b))
                 (export "c" (func $c)))"#,
         );
-        let plan = wire(&mut module, &["c", "missing", "a"], PreInitMode::Runtime)
+        wire(&mut module, &["c", "missing", "a"], PreInitMode::Runtime)
             .unwrap()
             .unwrap();
         assert!(module
@@ -798,7 +810,6 @@ mod tests {
         let (c, a) = (run.find("call $c").unwrap(), run.find("call $a").unwrap());
         assert!(c < a, "{text}");
         assert!(!run[..run.find("(func").unwrap_or(run.len())].contains("call $b"));
-        drop(plan);
     }
 
     #[test]
