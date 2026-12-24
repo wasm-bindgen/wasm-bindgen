@@ -34,9 +34,7 @@ mod suggest;
 mod transforms;
 pub mod wasm2es6js;
 
-pub use transforms::pre_init::{
-    GlobalValue, NodeRunner, PreInitMode, PreInitRun, PreInitRunner, PreInitState,
-};
+pub use transforms::pre_init::PreInitMode;
 mod wasm_conventions;
 mod wit;
 
@@ -69,7 +67,6 @@ pub struct Bindgen {
     force_enable_abort_handler: bool,
     js_string_builtins: bool,
     pre_init: Option<(Vec<String>, PreInitMode)>,
-    pre_init_runner: Option<Box<dyn PreInitRunner>>,
 }
 
 pub struct Output {
@@ -158,7 +155,6 @@ impl Bindgen {
             force_enable_abort_handler: false,
             js_string_builtins: false,
             pre_init: None,
-            pre_init_runner: None,
         }
     }
 
@@ -419,12 +415,6 @@ impl Bindgen {
             None => vec![export.to_string()],
         };
         self.pre_init = Some((exports, mode));
-        self
-    }
-
-    /// Runs the snapshot with `runner` instead of [`NodeRunner`].
-    pub fn pre_init_runner(&mut self, runner: Box<dyn PreInitRunner>) -> &mut Bindgen {
-        self.pre_init_runner = Some(runner);
         self
     }
 
@@ -752,11 +742,8 @@ impl Bindgen {
         let npm_dependencies = cx.npm_dependencies.clone();
         drop(cx);
         if let Some(plan) = pre_init_plan.filter(|p| p.snapshot()) {
-            let runner = match &self.pre_init_runner {
-                Some(runner) => runner,
-                None => &(Box::new(NodeRunner::find()?) as Box<dyn PreInitRunner>),
-            };
-            transforms::pre_init::snapshot(&mut module, plan, &**runner)?;
+            let runner = transforms::pre_init::NodeRunner::find()?;
+            transforms::pre_init::snapshot(&mut module, plan, &runner)?;
         }
         let generated = Generated {
             snippets: aux.snippets.clone(),
