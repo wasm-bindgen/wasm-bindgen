@@ -213,6 +213,11 @@
 
 ### Fixed
 
+* C-style enums no longer trip `clippy::float_cmp` in the comparisons that
+  the `f64` ABI from [#5384](https://github.com/wasm-bindgen/wasm-bindgen/pull/5384)
+  generates.
+  [#5540](https://github.com/wasm-bindgen/wasm-bindgen/pull/5540)
+
 * Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and
   `--split-debug-info` write now has location lists and local indices that
   match the emitted code, and an `if` with an empty `else` is written without
