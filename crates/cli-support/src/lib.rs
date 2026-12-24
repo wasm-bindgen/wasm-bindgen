@@ -1,4 +1,5 @@
 use anyhow::{bail, Context, Error};
+use rayon::iter::ParallelIterator;
 use std::collections::{hash_map::Entry, BTreeMap, HashMap, HashSet};
 use std::env;
 use std::fs;
@@ -791,11 +792,14 @@ fn demangle(module: &mut Module) {
     let (lower, upper) = module.funcs.iter().size_hint();
     let mut counter: HashMap<String, i32> = HashMap::with_capacity(upper.unwrap_or(lower));
 
-    let funcs = module.funcs.iter().collect();
-    let demangled = parallel::map(funcs, |func| {
-        let sym = rustc_demangle::try_demangle(func.name.as_deref()?).ok()?;
-        Some(sym.to_string())
-    });
+    let demangled: Vec<_> = module
+        .funcs
+        .par_iter()
+        .map(|func| {
+            let sym = rustc_demangle::try_demangle(func.name.as_deref()?).ok()?;
+            Some(sym.to_string())
+        })
+        .collect();
     for (func, demangled) in module.funcs.iter_mut().zip(demangled) {
         let Some(demangled) = demangled else {
             continue;
@@ -1228,8 +1232,8 @@ mod tests {
         const MANGLED: &str = "_ZN3foo3bar17h0123456789abcdefE";
         const DEMANGLED: &str = "foo::bar::h0123456789abcdef";
         let mut module = Module::default();
-        // More functions than one batch of `parallel::map`, so that
-        // `parallel::map` can give the names to more than one thread.
+        // Enough functions that the names can be demangled on more than one
+        // thread.
         for i in 0..100 {
             let id =
                 FunctionBuilder::new(&mut module.types, &[], &[]).finish(vec![], &mut module.funcs);
