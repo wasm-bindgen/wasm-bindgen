@@ -57,6 +57,32 @@ impl WasmAbi for Borrowed {
     }
 }
 
+struct Paired(u32);
+
+impl WasmAbi for Paired {
+    type Prim1 = u32;
+    type Prim2 = ();
+    type Prim3 = ();
+    type Prim4 = ();
+    type Cell = <(u32, u32) as WasmAbi>::Cell;
+
+    fn split(self) -> (u32, (), (), ()) {
+        (self.0, (), (), ())
+    }
+
+    fn join(prim: u32, _: (), _: (), _: ()) -> Self {
+        Paired(prim)
+    }
+
+    fn into_cell(self) -> Self::Cell {
+        (self.0, 0u32).into_cell()
+    }
+
+    fn from_cell(cell: Self::Cell) -> Self {
+        Paired(<(u32, u32)>::from_cell(cell).0)
+    }
+}
+
 // A subtype is another type too.
 struct Held<F>(u64, Option<F>);
 

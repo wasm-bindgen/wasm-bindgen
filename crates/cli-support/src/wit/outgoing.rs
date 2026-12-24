@@ -1,7 +1,7 @@
 use crate::descriptor::{Descriptor, Function, SeqValue, SequenceCell, VectorKind};
 use crate::wasm_conventions::get_function_table_entry;
 use crate::wit::{AdapterType, ClosureDtor, Instruction, InstructionBuilder, OptionKind};
-use crate::wit::{InstructionData, StackChange};
+use crate::wit::{CellCount, CellLayout, InstructionData, StackChange};
 use anyhow::{bail, Error};
 use walrus::{ExportId, ValType};
 use wasm_bindgen_shared::identifier::to_valid_ident;
@@ -207,6 +207,10 @@ impl InstructionBuilder<'_, '_> {
             Descriptor::Slice(_) | Descriptor::Cell(_) => {
                 bail!("unsupported argument type for calling JS function from Rust: {arg:?}")
             }
+
+            // A bare tuple spills to a single cell, which crosses
+            // as its address.
+            Descriptor::Tuple(_) => return self.outgoing_cells(arg, true, None, CellCount::One),
 
             // nothing to do
             Descriptor::Unit => {}
@@ -620,6 +624,7 @@ impl InstructionBuilder<'_, '_> {
             | Descriptor::Option(_)
             | Descriptor::Nullable(_)
             | Descriptor::Vector(_)
+            | Descriptor::Tuple(_)
             | Descriptor::Unit
             | Descriptor::NonNull
             | Descriptor::RawPointer => {
@@ -857,19 +862,37 @@ impl InstructionBuilder<'_, '_> {
             self.instruction(&[ptr_ty.clone(), ptr_ty], instr, &[ty]);
             return Ok(());
         }
-        let (words, elem, ty) = self.outgoing_cell(elem, owned)?;
-        let ty = AdapterType::Array(Box::new(ty));
+        self.outgoing_cells(elem, owned, optional, CellCount::Word)
+    }
+
+    /// The buffer of `count` cells that values of `elem` cross in.
+    fn outgoing_cells(
+        &mut self,
+        elem: &Descriptor,
+        owned: bool,
+        optional: Option<OptionKind>,
+        count: CellCount,
+    ) -> Result<(), Error> {
+        let (layout, elem, ty) = self.outgoing_cell(elem, owned)?;
         let ptr_ty = self.outgoing_internal_word_ty();
+        let (ty, words) = match count {
+            CellCount::Word => (
+                AdapterType::Array(Box::new(ty)),
+                vec![ptr_ty.clone(), ptr_ty],
+            ),
+            CellCount::One => (ty, vec![ptr_ty]),
+        };
         let mem = self.cx.memory()?;
         let free = self.cx.free()?;
         self.instruction(
-            &[ptr_ty.clone(), ptr_ty],
+            &words,
             Instruction::EncodedSliceLoad {
-                words,
+                layout,
                 elem,
                 mem,
                 free,
                 optional,
+                count,
             },
             &[match optional {
                 Some(kind) => ty.option_kind(kind),
@@ -879,14 +902,20 @@ impl InstructionBuilder<'_, '_> {
         Ok(())
     }
 
-    /// A value in stored position: its cell's words, the instructions that lift the
+    /// A value in stored position: its cell, the instructions that lift the
     /// cell's words to it, which are those of a value passed to JS, and the
     /// JS type it's given as. An `owned` value is given, and otherwise lent.
     fn outgoing_cell(
         &mut self,
         elem: &Descriptor,
         owned: bool,
-    ) -> Result<(Vec<AdapterType>, Vec<InstructionData>, AdapterType), Error> {
+    ) -> Result<(CellLayout, Vec<InstructionData>, AdapterType), Error> {
+        if let Descriptor::Tuple(parts) = elem {
+            if !owned {
+                bail!("a lent tuple isn't supported: {elem:?}")
+            }
+            return self.outgoing_tuple_cell(parts);
+        }
         let mut decode = InstructionBuilder {
             input: Vec::new(),
             output: Vec::new(),
@@ -921,7 +950,53 @@ impl InstructionBuilder<'_, '_> {
             instructions,
             ..
         } = decode;
-        Ok((words, instructions, output.remove(0)))
+        Ok((CellLayout::Words(words), instructions, output.remove(0)))
+    }
+
+    /// A tuple's cell is the record of its parts' cells, each
+    /// lifted by the part's own instructions. Each part's words are rolled
+    /// up from the bottom of what is left of the cell's, past the parts
+    /// already lifted, and the parts are then joined into an array.
+    fn outgoing_tuple_cell(
+        &mut self,
+        parts: &[Descriptor],
+    ) -> Result<(CellLayout, Vec<InstructionData>, AdapterType), Error> {
+        let n = parts.len();
+        let mut cells = Vec::with_capacity(n);
+        for part in parts {
+            cells.push(self.outgoing_cell(part, true)?);
+        }
+        let mut remaining: usize = cells.iter().map(|(layout, ..)| layout.words().len()).sum();
+        let mut layouts = Vec::with_capacity(n);
+        let mut tys = Vec::with_capacity(n);
+        let mut instructions = Vec::new();
+        for (k, (layout, part, ty)) in cells.into_iter().enumerate() {
+            let count = layout.words().len();
+            let depth = remaining + k;
+            instructions.push(InstructionData {
+                instr: Instruction::Roll { depth, count },
+                stack_change: StackChange::Modified {
+                    popped: depth,
+                    pushed: depth,
+                },
+            });
+            remaining -= count;
+            instructions.extend(part);
+            layouts.push(layout);
+            tys.push(ty);
+        }
+        instructions.push(InstructionData {
+            instr: Instruction::TupleJoin { n },
+            stack_change: StackChange::Modified {
+                popped: n,
+                pushed: 1,
+            },
+        });
+        Ok((
+            CellLayout::Record(layouts),
+            instructions,
+            AdapterType::Tuple(tys),
+        ))
     }
 
     fn outgoing_string_enum(&mut self, name: &str) {
