@@ -207,6 +207,11 @@
   saves time on large modules.
   [#5556](https://github.com/wasm-bindgen/wasm-bindgen/pull/5556)
 
+* The CLI uses a map to find export names. Before, it examined all the
+  exports of the module for each name. For modules with many exports, bindgen
+  is approximately 30% faster.
+  [#5479](https://github.com/wasm-bindgen/wasm-bindgen/pull/5479)
+
 * The CLI processes functions in parallel in the passes that visit every
   function. On a module with 100,000 functions, bindgen took 17% less time.
   [#5481](https://github.com/wasm-bindgen/wasm-bindgen/pull/5481)
