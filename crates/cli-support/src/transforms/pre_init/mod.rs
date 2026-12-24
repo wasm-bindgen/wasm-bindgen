@@ -218,6 +218,16 @@ fn pre_init_functions<S: AsRef<str>>(
     module: &Module,
     exports: &[S],
 ) -> Result<(Vec<FunctionId>, Vec<walrus::ExportId>), Error> {
+    let adapted = module
+        .customs
+        .get_typed::<crate::wit::NonstandardWitSection>()
+        .map(|wit| {
+            wit.exports
+                .iter()
+                .map(|(id, _)| *id)
+                .collect::<BTreeSet<_>>()
+        })
+        .unwrap_or_default();
     let mut funcs = Vec::new();
     let mut export_ids = Vec::new();
     for export in exports {
@@ -225,6 +235,14 @@ fn pre_init_functions<S: AsRef<str>>(
         let Some(user_export) = module.exports.iter().find(|e| e.name == export) else {
             continue;
         };
+        // A `#[wasm_bindgen]` function is exported through generated JS,
+        // which would still call the export this removes.
+        if adapted.contains(&user_export.id()) {
+            bail!(
+                "pre-init: `{export}` is a `#[wasm_bindgen]` export; the pre-init function must \
+                 be a plain export such as `#[no_mangle] pub extern \"C\" fn {export}()`"
+            );
+        }
         let ExportItem::Function(func) = user_export.item else {
             bail!("pre-init: the export `{export}` isn't a function");
         };

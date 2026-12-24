@@ -7600,6 +7600,22 @@ fn pre_init_calling_js_fails_in_both_modes() {
 }
 
 #[test]
+fn pre_init_rejects_a_wasm_bindgen_export() {
+    let name = "pre_init_rejects_a_wasm_bindgen_export";
+    let mut project = pre_init_project(name, false);
+    for args in [
+        "--target nodejs --experimental-pre-init report",
+        "--target nodejs --experimental-pre-init report --experimental-pre-init-at-runtime",
+    ] {
+        let err = project.wasm_bindgen(args).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("is a `#[wasm_bindgen]` export"),
+            "{args}: {err:?}"
+        );
+    }
+}
+
+#[test]
 fn pre_init_without_the_export_changes_nothing() {
     let name = "pre_init_without_the_export_changes_nothing";
     let mut project = pre_init_project(name, false);
