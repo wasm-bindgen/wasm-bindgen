@@ -7,7 +7,7 @@
 
 * Added unstable `web-sys` bindings for `WebTransportDatagramDuplexStream.createWritable()`,
   `WebTransportDatagramsWritable`, `WebTransportSendOptions`, and `WebTransportSendGroup`.
-  [#5554](https://github.com/wasm-bindgen/wasm-bindgen/issues/5554)
+  [#5561](https://github.com/wasm-bindgen/wasm-bindgen/pull/5561)
 
 * Added `wasm_bindgen::ExportedClass`, which every exported struct
   implements: its `js_class()` returns the JS class the struct is exported
