@@ -2,6 +2,7 @@
 //! it spills to, one held by a sequence or another tuple as an inline cell,
 //! each in both directions.
 
+use wasm_bindgen::convert::{FromWasmAbi, IntoWasmAbi, RefIntoWasmAbi};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_test::*;
 
@@ -48,6 +49,27 @@ extern "C" {
     fn js_lent_slices(p: (&[u8], &[String], u32)) -> u32;
     fn js_lent_elements(v: Vec<(&str, u32)>) -> String;
     fn js_lent_closure(p: (&dyn Fn(u32) -> u32, u32)) -> u32;
+
+    fn js_borrowed(p: &(String, u32, JsValue)) -> String;
+    fn js_borrowed_nested(p: &((u32, String), Option<(String, f64)>, &str)) -> String;
+    fn js_borrowed_slice(v: &[(String, u32)]) -> String;
+    fn js_borrowed_optional(p: Option<&(String, u32)>) -> String;
+
+    #[wasm_bindgen(experimental_generic_mono, js_name = js_identity)]
+    fn js_mono<T: IntoWasmAbi + FromWasmAbi>(x: T) -> T;
+    #[wasm_bindgen(experimental_generic_mono, js_name = js_identity)]
+    fn js_mono_vec<T: IntoWasmAbi + FromWasmAbi>(x: Vec<T>) -> Vec<T>;
+    #[wasm_bindgen(experimental_generic_mono, js_name = js_identity)]
+    fn js_mono_part<T: IntoWasmAbi + FromWasmAbi>(x: (T, Vec<(T, u32)>)) -> (T, Vec<(T, u32)>);
+    #[wasm_bindgen(experimental_generic_mono, js_name = js_show)]
+    fn js_mono_ref<T: RefIntoWasmAbi>(x: &T) -> String;
+    #[wasm_bindgen(experimental_generic_mono, js_name = js_show)]
+    fn js_mono_slice<T: RefIntoWasmAbi>(x: &[T]) -> String;
+    #[wasm_bindgen(experimental_generic_mono, js_name = js_apply)]
+    fn js_mono_callback<T, U>(x: T, f: &dyn Fn(T) -> U) -> U
+    where
+        T: IntoWasmAbi + FromWasmAbi,
+        U: IntoWasmAbi + FromWasmAbi;
 
     fn js_rejections_leak_nothing(memory: JsValue);
     #[wasm_bindgen(catch)]
@@ -439,4 +461,59 @@ fn lent_part_kinds() {
     assert_eq!(js_lent_slices((&[1, 2, 3], &strings, 4)), 13);
     assert_eq!(js_lent_elements(vec![("a", 1), ("b", 2)]), "a1b2");
     assert_eq!(js_lent_closure((&|n| n * 2, 21)), 42);
+}
+
+#[wasm_bindgen_test]
+fn borrowed() {
+    let handle = JsValue::from("h");
+    let live = wasm_bindgen::externref_heap_live_count();
+    let tuple = ("a".to_string(), 1, handle);
+    assert_eq!(js_borrowed(&tuple), r#"["a",1,"h"]"#);
+    // A borrowed tuple lends its parts, so they are all still Rust's.
+    assert_eq!(wasm_bindgen::externref_heap_live_count(), live);
+    assert_eq!(tuple, ("a".to_string(), 1, JsValue::from("h")));
+
+    let nested = ((1, "a".to_string()), Some(("b".to_string(), 1.5)), "c");
+    assert_eq!(js_borrowed_nested(&nested), r#"[[1,"a"],["b",1.5],"c"]"#);
+    let nested = ((1, "a".to_string()), None, "c");
+    assert_eq!(js_borrowed_nested(&nested), r#"[[1,"a"],null,"c"]"#);
+
+    let pairs = [("a".to_string(), 1), ("b".to_string(), 2)];
+    assert_eq!(js_borrowed_slice(&pairs), r#"[["a",1],["b",2]]"#);
+    assert_eq!(js_borrowed_slice(&[]), "[]");
+    assert_eq!(js_borrowed_optional(Some(&pairs[0])), r#"["a",1]"#);
+    assert_eq!(js_borrowed_optional(None), "undefined");
+    assert_eq!(pairs[0].0, "a");
+
+    // What is lent is released by Rust alone.
+    let big = [("a".repeat(200 * 1024), 1)];
+    assert_flat(|| {
+        js_borrowed_slice(&big);
+        js_borrowed_optional(Some(&big[0]));
+    });
+}
+
+#[wasm_bindgen_test]
+fn generic_mono() {
+    assert_eq!(js_mono((1u32, "a".to_string())), (1, "a".to_string()));
+    assert_eq!(js_mono(((1u8, 2.5f64), (true,))), ((1, 2.5), (true,)));
+    assert_eq!(js_mono(Some((1u32, 2u32))), Some((1, 2)));
+    assert_eq!(js_mono(None::<(u32, u32)>), None);
+    assert_eq!(
+        js_mono_vec(vec![(1u32, "a".to_string()), (2, "b".to_string())]),
+        [(1, "a".to_string()), (2, "b".to_string())]
+    );
+    assert_eq!(
+        js_mono_part(("a".to_string(), vec![("b".to_string(), 1)])),
+        ("a".to_string(), vec![("b".to_string(), 1)])
+    );
+    assert_eq!(js_mono_ref(&("a".to_string(), 1u32)), r#"["a",1]"#);
+    assert_eq!(
+        js_mono_slice(&[("a".to_string(), 1u32), ("b".to_string(), 2)]),
+        r#"[["a",1],["b",2]]"#
+    );
+    assert_eq!(
+        js_mono_callback((1u32, "a".to_string()), &|(n, s)| (s, n + 1)),
+        ("a".to_string(), 2)
+    );
 }

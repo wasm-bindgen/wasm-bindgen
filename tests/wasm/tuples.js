@@ -109,10 +109,7 @@ exports.js_fallible = ok => {
 };
 exports.js_callback = f => f([7, 'cb']);
 exports.js_closure = f => f([1, [2, 3]]);
-exports.js_identity = v => {
-    assert.deepStrictEqual(v, [1, ['a', 2.5]]);
-    return v;
-};
+exports.js_identity = v => v;
 
 const big = 'a'.repeat(200 * 1024);
 
@@ -203,3 +200,11 @@ exports.js_lent_slices = ([bytes, strings, n]) => {
 };
 exports.js_lent_elements = v => v.map(([s, n]) => s + n).join('');
 exports.js_lent_closure = ([f, n]) => f(n);
+
+const show = v => JSON.stringify(v) ?? 'undefined';
+exports.js_borrowed = show;
+exports.js_borrowed_nested = show;
+exports.js_borrowed_slice = show;
+exports.js_borrowed_optional = show;
+exports.js_show = show;
+exports.js_apply = (x, f) => f(x);

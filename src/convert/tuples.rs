@@ -1,12 +1,16 @@
 //! A tuple crosses as a JS array of its parts, `[a, b]`. In a signature it is
 //! one pointer word to a heap cell, and its cell is the `#[repr(C)]` record
 //! of its parts' cells, which a sequence or another tuple stores inline.
+//!
+//! A borrowed tuple lends each of its parts, as a slice lends its elements:
+//! `&(A, B)` crosses as `(&A, &B)` does, in a cell that JS frees.
 
 use alloc::boxed::Box;
 
 use crate::__rt::WasmWord;
 use crate::convert::{
-    CellOf, FromWasmAbi, IntoWasmAbi, MaybeFromWasmAbi, MaybeIntoWasmAbi, TryFromJsValue, WasmAbi,
+    CellOf, FromWasmAbi, IntoWasmAbi, MaybeFromWasmAbi, MaybeIntoWasmAbi, RefIntoWasmAbi,
+    TryFromJsValue, WasmAbi,
 };
 use crate::describe::{inform, WasmDescribe, TUPLE};
 use crate::JsValue;
@@ -135,6 +139,29 @@ macro_rules! tuples {
         }
 
         impl<$($t: IntoWasmAbi),*> MaybeIntoWasmAbi for ($($t,)*) {
+            type MaybeAbi = MaybeTuple<Self::Abi>;
+
+            #[inline]
+            fn into_maybe_abi(self) -> Self::MaybeAbi {
+                MaybeTuple(Some(self.into_abi()))
+            }
+
+            #[inline]
+            fn none() -> Self::MaybeAbi {
+                MaybeTuple(None)
+            }
+        }
+
+        impl<$($t: RefIntoWasmAbi),*> IntoWasmAbi for &($($t,)*) {
+            type Abi = ($($t::Abi,)*);
+
+            #[inline]
+            fn into_abi(self) -> Self::Abi {
+                ($(self.$i.ref_into_abi(),)*)
+            }
+        }
+
+        impl<$($t: RefIntoWasmAbi),*> MaybeIntoWasmAbi for &($($t,)*) {
             type MaybeAbi = MaybeTuple<Self::Abi>;
 
             #[inline]

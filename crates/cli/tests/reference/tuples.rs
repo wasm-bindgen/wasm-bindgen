@@ -58,10 +58,13 @@ extern "C" {
     fn give_pair(p: (u32, String));
     fn take_pair() -> (u32, String);
     fn lend_parts(p: (&str, &JsValue));
+    fn lend_tuple(p: &(String, JsValue), all: &[(String, u32)], maybe: Option<&(String, u32)>);
 }
 
 #[wasm_bindgen]
 pub fn call_imports() {
     give_pair(take_pair());
     lend_parts(("a", &JsValue::NULL));
+    let pair = (String::from("a"), 1);
+    lend_tuple(&(String::from("a"), JsValue::NULL), &[], Some(&pair));
 }

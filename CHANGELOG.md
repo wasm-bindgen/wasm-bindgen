@@ -52,7 +52,9 @@
   (including `Result<(A, B), E>`), an `Option`, a `Vec` / `Box<[T]>` element
   and a part of another tuple. Each part crosses as a value of its type does,
   and a JS value that isn't an array of the tuple's length is rejected.
-  Tuples also convert with `JsValue::from` and `TryFromJsValue`.
+  An imported function can take `&(A, B)`, `&[(A, B)]` and `Option<&(A, B)>`,
+  which lend each part as `(&A, &B)` does. Tuples also convert with
+  `JsValue::from` and `TryFromJsValue`.
 
 * Added `aarch64-pc-windows-msvc` release artifacts.
   [#5439](https://github.com/wasm-bindgen/wasm-bindgen/pull/5439)

@@ -295,6 +295,10 @@ impl InstructionBuilder<'_, '_> {
                 self.outgoing_function(mutable, descriptor, None)?;
             }
 
+            // A borrowed tuple lends its parts, in a cell that crosses as its
+            // address.
+            Descriptor::Tuple(_) => return self.outgoing_cells(arg, false, None, CellCount::One),
+
             // A borrowed borrow or scalar crosses as the value itself, by copy.
             Descriptor::Ref(d) => self.outgoing_ref(mutable, d)?,
             Descriptor::I8
@@ -794,6 +798,10 @@ impl InstructionBuilder<'_, '_> {
                     &[AdapterType::Vector(kind).option_kind(option_kind)],
                 );
             }
+            // An optional borrowed tuple's cell address is null for `None`.
+            Descriptor::Tuple(_) if !option_kind.nullable() => {
+                return self.outgoing_cells(arg, false, Some(option_kind), CellCount::One)
+            }
             Descriptor::Ref(d) => self.outgoing_option_ref(mutable, d, option_kind)?,
             Descriptor::Option(d) => {
                 if option_kind != OptionKind::Nullable {
@@ -916,10 +924,7 @@ impl InstructionBuilder<'_, '_> {
         owned: bool,
     ) -> Result<(CellLayout, Vec<InstructionData>, AdapterType), Error> {
         if let Descriptor::Tuple(parts) = elem {
-            if !owned {
-                bail!("a lent tuple isn't supported: {elem:?}")
-            }
-            return self.outgoing_tuple_cell(parts);
+            return self.outgoing_tuple_cell(parts, owned);
         }
         let mut decode = InstructionBuilder {
             input: Vec::new(),
@@ -959,17 +964,19 @@ impl InstructionBuilder<'_, '_> {
     }
 
     /// A tuple's cell is the record of its parts' cells, each
-    /// lifted by the part's own instructions. Each part's words are rolled
+    /// lifted by the part's own instructions: an `owned` tuple gives its
+    /// parts, a borrowed one lends them. Each part's words are rolled
     /// up from the bottom of what is left of the cell's, past the parts
     /// already lifted, and the parts are then joined into an array.
     fn outgoing_tuple_cell(
         &mut self,
         parts: &[Descriptor],
+        owned: bool,
     ) -> Result<(CellLayout, Vec<InstructionData>, AdapterType), Error> {
         let n = parts.len();
         let mut cells = Vec::with_capacity(n);
         for part in parts {
-            cells.push(self.outgoing_cell(part, true)?);
+            cells.push(self.outgoing_cell(part, owned)?);
         }
         let mut remaining: usize = cells.iter().map(|(layout, ..)| layout.words().len()).sum();
         let mut layouts = Vec::with_capacity(n);

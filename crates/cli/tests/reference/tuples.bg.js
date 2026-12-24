@@ -458,6 +458,43 @@ export function __wbg_lend_parts_70b18e888a9dcf3c(arg0) {
         if (b0) wasm.__wbindgen_free(b0, 12, 4);
     }
 }
+export function __wbg_lend_tuple_7de30e906862acb3(arg0, arg1, arg2, arg3) {
+    const b0 = arg0 >>> 0;
+    const b1 = arg1 >>> 0;
+    const b2 = arg3 >>> 0;
+    try {
+        let v0;
+        let p0 = b0;
+        const view0 = getDataViewMemory0();
+        const w0_0 = view0.getInt32(p0 + 0, true);
+        const w0_1 = view0.getInt32(p0 + 4, true);
+        const w0_2 = view0.getInt32(p0 + 8, true);
+        v0 = [getStringFromWasm0(w0_0, w0_1), wasm.__wbindgen_externrefs.get(w0_2)];
+        const v1 = [];
+        let p1 = b1;
+        const view1 = getDataViewMemory0();
+        for (const end1 = p1 + arg2 * 12; p1 < end1; p1 += 12) {
+            const w1_0 = view1.getInt32(p1 + 0, true);
+            const w1_1 = view1.getInt32(p1 + 4, true);
+            const w1_2 = view1.getInt32(p1 + 8, true);
+            v1.push([getStringFromWasm0(w1_0, w1_1), w1_2 >>> 0]);
+        }
+        let v2;
+        if (arg3 !== 0) {
+            let p2 = b2;
+            const view2 = getDataViewMemory0();
+            const w2_0 = view2.getInt32(p2 + 0, true);
+            const w2_1 = view2.getInt32(p2 + 4, true);
+            const w2_2 = view2.getInt32(p2 + 8, true);
+            v2 = [getStringFromWasm0(w2_0, w2_1), w2_2 >>> 0];
+        }
+        lend_tuple(v0, v1, v2);
+    } finally {
+        if (b0) wasm.__wbindgen_free(b0, 12, 4);
+        if (b1) wasm.__wbindgen_free(b1, arg2 * 12, 4);
+        if (b2) wasm.__wbindgen_free(b2, 12, 4);
+    }
+}
 export function __wbg_take_pair_c0d91334878c0e6c() {
     const ret = take_pair();
     const e1 = ret;
