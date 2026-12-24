@@ -1,11 +1,17 @@
-error: a constructor returning `Self` must be in an `impl` block annotated with `#[wasm_bindgen]`
+error: a constructor using `Self` in its return type must be in an `impl` block annotated with `#[wasm_bindgen]`
  --> ui-tests/missing-impl-constructor.rs:9:20
   |
 9 |     #[wasm_bindgen(constructor)]
   |                    ^^^^^^^^^^^
 
-error: a constructor returning `Self` must be in an `impl` block annotated with `#[wasm_bindgen]`
+error: a constructor using `Self` in its return type must be in an `impl` block annotated with `#[wasm_bindgen]`
   --> ui-tests/missing-impl-constructor.rs:14:20
    |
 14 |     #[wasm_bindgen(constructor)]
+   |                    ^^^^^^^^^^^
+
+error: a constructor using `Self` in its return type must be in an `impl` block annotated with `#[wasm_bindgen]`
+  --> ui-tests/missing-impl-constructor.rs:19:20
+   |
+19 |     #[wasm_bindgen(constructor)]
    |                    ^^^^^^^^^^^

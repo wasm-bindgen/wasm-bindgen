@@ -15,6 +15,11 @@ impl A {
     pub fn new_parenthesized() -> (Self) {
         Self {}
     }
+
+    #[wasm_bindgen(constructor)]
+    pub fn new_fallible() -> Result<Self, JsError> {
+        Ok(Self {})
+    }
 }
 
 fn main() {}

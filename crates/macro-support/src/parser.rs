@@ -2163,6 +2163,36 @@ fn extract_args_attrs(
     Ok(args_attrs)
 }
 
+/// A bare `Self` or the success type of a fallible constructor. Do not
+/// search inside arbitrary types or const expressions: they can bind their own `Self`.
+fn constructor_returns_self(ty: &syn::Type) -> bool {
+    fn path(mut ty: &syn::Type) -> Option<&syn::Path> {
+        loop {
+            match ty {
+                syn::Type::Group(group) => ty = &group.elem,
+                syn::Type::Paren(paren) => ty = &paren.elem,
+                syn::Type::Path(p) if p.qself.is_none() => return Some(&p.path),
+                _ => return None,
+            }
+        }
+    }
+
+    let Some(ret) = path(ty) else { return false };
+    if ret.is_ident("Self") {
+        return true;
+    }
+    let Some(result) = ret.segments.last() else {
+        return false;
+    };
+    if result.ident != "Result" {
+        return false;
+    }
+    let syn::PathArguments::AngleBracketed(args) = &result.arguments else {
+        return false;
+    };
+    matches!(args.args.first(), Some(syn::GenericArgument::Type(ok)) if path(ok).is_some_and(|p| p.is_ident("Self")))
+}
+
 pub(crate) trait MacroParse<Ctx> {
     /// Parse the contents of an object into our AST, with a context if necessary.
     ///
@@ -2198,20 +2228,11 @@ impl<'a> MacroParse<(Option<BindgenAttrs>, &'a mut TokenStream)> for syn::Item {
                 // A constructor returning Self parsed as a free function is likely
                 // missing #[wasm_bindgen] on the surrounding impl block.
                 if let syn::ReturnType::Type(_, ty) = &f.sig.output {
-                    let mut ty = ty.as_ref();
-                    loop {
-                        ty = match ty {
-                            syn::Type::Group(group) => &group.elem,
-                            syn::Type::Paren(paren) => &paren.elem,
-                            _ => break,
-                        };
-                    }
-                    if matches!(ty, syn::Type::Path(path) if path.qself.is_none() && path.path.is_ident("Self"))
-                    {
+                    if constructor_returns_self(ty) {
                         if let Some(span) = opts.constructor() {
                             return Err(Diagnostic::span_error(
                                 *span,
-                                "a constructor returning `Self` must be in an `impl` block \
+                                "a constructor using `Self` in its return type must be in an `impl` block \
                                  annotated with `#[wasm_bindgen]`",
                             ));
                         }

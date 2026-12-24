@@ -218,7 +218,7 @@
   generates.
   [#5540](https://github.com/wasm-bindgen/wasm-bindgen/pull/5540)
 
-* A constructor returning `Self` in an `impl` block without
+* A constructor returning `Self` or `Result<Self, E>` in an `impl` block without
   `#[wasm_bindgen]` now reports that the attribute is missing instead of
   producing errors from the generated associated items.
   [#1629](https://github.com/wasm-bindgen/wasm-bindgen/issues/1629)
