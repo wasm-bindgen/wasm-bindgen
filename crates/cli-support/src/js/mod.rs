@@ -6903,6 +6903,20 @@ if (require('worker_threads').isMainThread) {{
                 }
             }
 
+            // Subscribes the one settle callback of `js_sys::futures::JsFuture`
+            // to a promise, with the key of the future's slot.
+            Intrinsic::PromiseThen => {
+                assert_eq!(args.len(), 4);
+                prelude.push_str(&format!(
+                    "const onSettle = {}, id = {}, generation = {};\n",
+                    args[1], args[2], args[3]
+                ));
+                format!(
+                    "{}.then(value => onSettle(id, generation, 0, value), reason => onSettle(id, generation, 1, reason))",
+                    args[0]
+                )
+            }
+
             // Identity: the shim hands the pending Promise straight back to
             // `WebAssembly.Suspending`, which awaits it and resumes the fiber
             // with the settled value as the import's externref return value.

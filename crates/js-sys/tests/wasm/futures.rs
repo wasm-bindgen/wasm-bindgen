@@ -106,17 +106,31 @@ async fn promise_settles_after_future_dropped() {
     assert_eq!(wasm_bindgen::externref_heap_live_count(), live);
 }
 
-#[wasm_bindgen(
-    inline_js = "export function sync_thenable() { return { then(resolve) { resolve(1); } }; }"
-)]
+#[wasm_bindgen(inline_js = "
+    export function sync_thenable() { return { then(resolve) { resolve(1); } }; }
+    const resolvers = [];
+    export function held_promise() { return new Promise((resolve) => resolvers.push(resolve)); }
+    export function resolve_held(index, value) { resolvers[index](value); }
+")]
 extern "C" {
     fn sync_thenable() -> Promise;
+    fn held_promise() -> Promise;
+    fn resolve_held(index: u32, value: u32);
 }
 
 #[wasm_bindgen_test]
-#[should_panic(expected = "finish: called before `then` returned")]
-fn synchronous_thenable_panics() {
-    drop(JsFuture::from(sync_thenable()));
+async fn synchronous_thenable_resolves() {
+    assert_eq!(JsFuture::from(sync_thenable()).await.unwrap(), 1);
+}
+
+// The second future takes over the slot the dropped one freed.
+#[wasm_bindgen_test]
+async fn late_settlement_misses_the_next_future() {
+    drop(JsFuture::from(held_promise()));
+    let second = JsFuture::from(held_promise());
+    resolve_held(0, 1);
+    resolve_held(1, 2);
+    assert_eq!(second.await.unwrap(), 2);
 }
 
 // future_to_promise
