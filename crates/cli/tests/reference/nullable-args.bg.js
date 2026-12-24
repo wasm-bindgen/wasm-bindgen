@@ -20,26 +20,26 @@ export class Opt {
      */
     get n() {
         const ret = wasm.__wbg_get_opt_n(this.__wbg_ptr);
-        return ret === Number.MAX_SAFE_INTEGER - 1 ? null : ret;
+        return ret === -Number.MAX_VALUE ? null : ret;
     }
     /**
      * @returns {number | null | undefined}
      */
     get o() {
         const ret = wasm.__wbg_get_opt_o(this.__wbg_ptr);
-        return ret === Number.MAX_SAFE_INTEGER ? undefined : ret === Number.MAX_SAFE_INTEGER - 1 ? null : ret;
+        return ret === Number.MAX_VALUE ? undefined : ret === -Number.MAX_VALUE ? null : ret;
     }
     /**
      * @param {number | null} arg0
      */
     set n(arg0) {
-        wasm.__wbg_set_opt_n(this.__wbg_ptr, arg0 === null ? Number.MAX_SAFE_INTEGER - 1 : (arg0) >>> 0);
+        wasm.__wbg_set_opt_n(this.__wbg_ptr, arg0 === null ? -Number.MAX_VALUE : (arg0) >>> 0);
     }
     /**
      * @param {number | null} [arg0]
      */
     set o(arg0) {
-        wasm.__wbg_set_opt_o(this.__wbg_ptr, arg0 === undefined ? Number.MAX_SAFE_INTEGER : arg0 === null ? Number.MAX_SAFE_INTEGER - 1 : (arg0) >>> 0);
+        wasm.__wbg_set_opt_o(this.__wbg_ptr, arg0 === undefined ? Number.MAX_VALUE : arg0 === null ? -Number.MAX_VALUE : (arg0) >>> 0);
     }
 }
 if (Symbol.dispose) Opt.prototype[Symbol.dispose] = Opt.prototype.free;
@@ -50,7 +50,7 @@ if (Symbol.dispose) Opt.prototype[Symbol.dispose] = Opt.prototype.free;
  * @param {number | null} [c]
  */
 export function all_nullable(a, b, c) {
-    wasm.all_nullable(a === null ? Number.MAX_SAFE_INTEGER - 1 : (a) >>> 0, b === undefined ? Number.MAX_SAFE_INTEGER : b === null ? Number.MAX_SAFE_INTEGER - 1 : (b) >>> 0, c === undefined ? Number.MAX_SAFE_INTEGER : c === null ? Number.MAX_SAFE_INTEGER - 1 : (c) >>> 0);
+    wasm.all_nullable(a === null ? -Number.MAX_VALUE : (a) >>> 0, b === undefined ? Number.MAX_VALUE : b === null ? -Number.MAX_VALUE : (b) >>> 0, c === undefined ? Number.MAX_VALUE : c === null ? -Number.MAX_VALUE : (c) >>> 0);
 }
 
 /**
@@ -189,7 +189,7 @@ export function optional_nullable_struct(o, v) {
  * @param {number | null} [c]
  */
 export function some_nullable(a, b, c) {
-    wasm.some_nullable(a === undefined ? Number.MAX_SAFE_INTEGER : a === null ? Number.MAX_SAFE_INTEGER - 1 : (a) >>> 0, b === null ? Number.MAX_SAFE_INTEGER - 1 : (b) >>> 0, c === undefined ? Number.MAX_SAFE_INTEGER : c === null ? Number.MAX_SAFE_INTEGER - 1 : (c) >>> 0);
+    wasm.some_nullable(a === undefined ? Number.MAX_VALUE : a === null ? -Number.MAX_VALUE : (a) >>> 0, b === null ? -Number.MAX_VALUE : (b) >>> 0, c === undefined ? Number.MAX_VALUE : c === null ? -Number.MAX_VALUE : (c) >>> 0);
 }
 export function __wbg___wbindgen_is_undefined_d7900680c4b516fa(arg0) {
     const ret = arg0 === undefined;

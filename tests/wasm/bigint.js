@@ -61,6 +61,7 @@ exports.safe_i64_js_identity = a => {
     return a;
 };
 exports.safe_opt_js_identity = a => a;
+exports.safe_nullable_js_identity = a => a;
 exports.safe_vec_js_identity = a => {
     assert.ok(a instanceof Float64Array);
     return a;
@@ -83,6 +84,9 @@ exports.safe_js_works = () => {
     assert.strictEqual(wasm.safe_opt_rust_identity(Number.MAX_SAFE_INTEGER), Number.MAX_SAFE_INTEGER);
     assert.strictEqual(wasm.safe_opt_rust_identity(-7), -7);
     assert.strictEqual(wasm.safe_opt_rust_identity(undefined), undefined);
+    for (const value of [null, undefined, 0, Number.MAX_SAFE_INTEGER]) {
+        assert.strictEqual(wasm.safe_nullable_rust_identity(value), value);
+    }
     assert.deepStrictEqual(wasm.safe_slice_doubled([1, 2, 2 ** 51]), new Float64Array([2, 4, 2 ** 52]));
     assert.deepStrictEqual(wasm.safe_slice_doubled([]), new Float64Array());
     assert.strictEqual(wasm.safe_catch_export(true), Number.MAX_SAFE_INTEGER);

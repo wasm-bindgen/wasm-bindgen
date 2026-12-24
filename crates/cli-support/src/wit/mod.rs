@@ -2967,6 +2967,7 @@ fn verify_constructor_return(class: &str, ret: &Descriptor) -> Result<(), Error>
         | Descriptor::U32
         | Descriptor::F32
         | Descriptor::F64
+        | Descriptor::SafeInteger
         | Descriptor::I64
         | Descriptor::U64
         | Descriptor::Boolean

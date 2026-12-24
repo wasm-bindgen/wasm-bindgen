@@ -57,8 +57,8 @@ export function mixed(a, b) {
  * @returns {number | undefined}
  */
 export function optional(a) {
-    const ret = wasm.optional(!isLikeNone(a), isLikeNone(a) ? 0 : a);
-    return ret[0] === 0 ? undefined : ret[1];
+    const ret = wasm.optional(isLikeNone(a) ? Number.MAX_VALUE : Number(a));
+    return ret === Number.MAX_VALUE ? undefined : ret;
 }
 export function __wbg_Error_562e9416b3d784fb(arg0, arg1) {
     const ret = Error(getStringFromWasm0(arg0, arg1));

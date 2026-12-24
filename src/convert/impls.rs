@@ -184,22 +184,17 @@ impl UpcastFrom<i64> for i128 {}
 impl UpcastFrom<i64> for JsOption<i128> {}
 impl UpcastFrom<i64> for JsNullable<i128> {}
 
-/// Sentinel value used to encode `None` for optional pointer-sized and
-/// 32-bit numeric values transferred over the JS `number` ABI.
+/// `None` for an optional value that crosses as a JS `number`.
 ///
-/// `2^53 - 1` (`Number.MAX_SAFE_INTEGER`) is chosen because it is:
-/// - exactly representable as an `f64` (so JS round-trips it losslessly),
-/// - outside the range of any valid `i32`/`u32`/`f32` value (so it can't
-///   collide with a real `Some(...)` payload from those types), and
-/// - far above any plausible wasm64 pointer (which is bounded by the
-///   memory-64 address space limit, well below `2^53`).
-const F64_ABI_OPTION_SENTINEL: f64 = 9007199254740991_f64;
+/// `f64::MAX` (`Number.MAX_VALUE`) is the conversion of no integer and of no
+/// `f32`, so no payload collides with it, including the 64-bit words of
+/// wasm64 and a [`SafeInteger`](crate::SafeInteger).
+pub(crate) const F64_ABI_OPTION_SENTINEL: f64 = f64::MAX;
 
-/// `Nullable::Null` over the JS `number` ABI: the safe integer below
-/// [`F64_ABI_OPTION_SENTINEL`], outside every value range for the same
-/// reasons.
+/// `Nullable::Null` over the JS `number` ABI: `-Number.MAX_VALUE`, outside
+/// every value range for the same reasons.
 #[doc(hidden)]
-pub const F64_ABI_NULL_SENTINEL: f64 = 9007199254740990_f64;
+pub const F64_ABI_NULL_SENTINEL: f64 = -f64::MAX;
 
 macro_rules! type_wasm_native_f64_option {
     ($($t:tt as $c:tt)*) => ($(

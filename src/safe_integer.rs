@@ -10,9 +10,10 @@ use crate::__rt::marker::ErasableGeneric;
 use crate::convert::{
     FromWasmAbi, IntoWasmAbi, LongRefFromWasmAbi, MaybeFromWasmAbi, MaybeIntoWasmAbi,
     NullableFromWasmAbi, NullableIntoWasmAbi, RefFromWasmAbi, TryFromJsValue, UpcastFrom,
-    VectorFromWasmAbi, VectorIntoWasmAbi, WasmSlice,
+    VectorFromWasmAbi, VectorIntoWasmAbi, WasmSlice, F64_ABI_NULL_SENTINEL,
+    F64_ABI_OPTION_SENTINEL,
 };
-use crate::describe::{inform, WasmDescribe, WasmDescribeVector, F64, VECTOR};
+use crate::describe::{inform, WasmDescribe, WasmDescribeVector, F64, SAFE_INTEGER, VECTOR};
 use crate::sys::{JsNullable, JsOption, Promising};
 use crate::{JsValue, Nullable};
 
@@ -288,7 +289,7 @@ concrete!(u64 i64);
 impl<T: SafeIntegerPrimitive> WasmDescribe for SafeInteger<T> {
     #[cfg_attr(wasm_bindgen_unstable_test_coverage, coverage(off))]
     fn describe() {
-        inform(F64)
+        inform(SAFE_INTEGER)
     }
 }
 
@@ -310,47 +311,47 @@ impl<T: SafeIntegerPrimitive> FromWasmAbi for SafeInteger<T> {
     }
 }
 
-// `Option` and `Nullable` take `f64`'s presence-tagged ABI rather than a
-// sentinel, since every safe integer is a valid value.
+// `Option` and `Nullable` cross as one `number`: the empty states are
+// sentinels outside the range of every integer.
 impl<T: SafeIntegerPrimitive> MaybeIntoWasmAbi for SafeInteger<T> {
-    type MaybeAbi = <f64 as MaybeIntoWasmAbi>::MaybeAbi;
+    type MaybeAbi = f64;
 
     #[inline]
-    fn into_maybe_abi(self) -> Self::MaybeAbi {
-        self.to_f64().into_maybe_abi()
+    fn into_maybe_abi(self) -> f64 {
+        self.to_f64()
     }
 
     #[inline]
-    fn none() -> Self::MaybeAbi {
-        <f64 as MaybeIntoWasmAbi>::none()
+    fn none() -> f64 {
+        F64_ABI_OPTION_SENTINEL
     }
 }
 
 impl<T: SafeIntegerPrimitive> NullableIntoWasmAbi for SafeInteger<T> {
     #[inline]
-    fn null() -> Self::MaybeAbi {
-        <f64 as NullableIntoWasmAbi>::null()
+    fn null() -> f64 {
+        F64_ABI_NULL_SENTINEL
     }
 }
 
 impl<T: SafeIntegerPrimitive> MaybeFromWasmAbi for SafeInteger<T> {
-    type MaybeAbi = <f64 as MaybeFromWasmAbi>::MaybeAbi;
+    type MaybeAbi = f64;
 
     #[inline]
-    unsafe fn from_maybe_abi(js: Self::MaybeAbi) -> Self {
-        Self::from_f64(f64::from_maybe_abi(js))
+    unsafe fn from_maybe_abi(js: f64) -> Self {
+        Self::from_f64(js)
     }
 
     #[inline]
-    fn is_none(js: &Self::MaybeAbi) -> bool {
-        <f64 as MaybeFromWasmAbi>::is_none(js)
+    fn is_none(js: &f64) -> bool {
+        *js == F64_ABI_OPTION_SENTINEL
     }
 }
 
 impl<T: SafeIntegerPrimitive> NullableFromWasmAbi for SafeInteger<T> {
     #[inline]
-    fn is_null(js: &Self::MaybeAbi) -> bool {
-        <f64 as NullableFromWasmAbi>::is_null(js)
+    fn is_null(js: &f64) -> bool {
+        *js == F64_ABI_NULL_SENTINEL
     }
 }
 
@@ -365,23 +366,23 @@ impl<T: SafeIntegerPrimitive> IntoWasmAbi for &SafeInteger<T> {
 }
 
 impl<T: SafeIntegerPrimitive> MaybeIntoWasmAbi for &SafeInteger<T> {
-    type MaybeAbi = <f64 as MaybeIntoWasmAbi>::MaybeAbi;
+    type MaybeAbi = f64;
 
     #[inline]
-    fn into_maybe_abi(self) -> Self::MaybeAbi {
+    fn into_maybe_abi(self) -> f64 {
         (*self).into_maybe_abi()
     }
 
     #[inline]
-    fn none() -> Self::MaybeAbi {
-        <f64 as MaybeIntoWasmAbi>::none()
+    fn none() -> f64 {
+        F64_ABI_OPTION_SENTINEL
     }
 }
 
 impl<T: SafeIntegerPrimitive> NullableIntoWasmAbi for &SafeInteger<T> {
     #[inline]
-    fn null() -> Self::MaybeAbi {
-        <f64 as NullableIntoWasmAbi>::null()
+    fn null() -> f64 {
+        F64_ABI_NULL_SENTINEL
     }
 }
 

@@ -11,6 +11,7 @@ exports.optional_i32_js_identity = a => a;
 exports.optional_u32_js_identity = a => a;
 exports.optional_isize_js_identity = a => a;
 exports.optional_usize_js_identity = a => a;
+exports.nullable_usize_js_identity = a => a;
 exports.optional_f32_js_identity = a => a;
 exports.optional_f64_js_identity = a => a;
 exports.optional_i8_js_identity = a => a;
@@ -79,6 +80,16 @@ exports.js_works = () => {
         wasm.optional_usize_identity(2 ** 32 + 1),
         isWasm64() ? 2 ** 32 + 1 : 1,
     );
+    assert.strictEqual(wasm.nullable_usize_identity(null), null);
+    assert.strictEqual(wasm.nullable_usize_identity(7), 7);
+    if (isWasm64()) {
+        // Every safe integer is a word here, so none can stand for an empty value.
+        for (const n of [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER - 1]) {
+            assert.strictEqual(wasm.optional_usize_identity(n), n);
+            assert.strictEqual(wasm.optional_isize_identity(n), n);
+            assert.strictEqual(wasm.nullable_usize_identity(n), n);
+        }
+    }
 
     assert.strictEqual(wasm.optional_f32_identity(wasm.optional_f32_none()), undefined);
     assert.strictEqual(wasm.optional_f32_identity(wasm.optional_f32_zero()), 0);

@@ -103,7 +103,7 @@ impl InstructionBuilder<'_, '_> {
                 self.get(AdapterType::F32);
                 self.output.push(AdapterType::F32);
             }
-            Descriptor::F64 => {
+            Descriptor::F64 | Descriptor::SafeInteger => {
                 self.get(AdapterType::F64);
                 self.output.push(AdapterType::F64);
             }
@@ -302,6 +302,7 @@ impl InstructionBuilder<'_, '_> {
             | Descriptor::U128
             | Descriptor::F32
             | Descriptor::F64
+            | Descriptor::SafeInteger
             | Descriptor::Boolean
             | Descriptor::Char => self._outgoing(arg)?,
 
@@ -438,8 +439,9 @@ impl InstructionBuilder<'_, '_> {
             Descriptor::U16 => self.out_option_sentinel32(AdapterType::U16, option_kind),
             Descriptor::I32 => self.out_option_sentinel64(AdapterType::S32, option_kind),
             Descriptor::U32 => self.out_option_sentinel64(AdapterType::U32, option_kind),
-            Descriptor::I64AsF64 => self.out_option_sentinel64(AdapterType::I64, option_kind),
-            Descriptor::U64AsF64 => self.out_option_sentinel64(AdapterType::U64, option_kind),
+            Descriptor::I64AsF64 | Descriptor::U64AsF64 | Descriptor::SafeInteger => {
+                self.out_option_sentinel64(AdapterType::F64, option_kind)
+            }
             Descriptor::I64 => self.option_native(true, ValType::I64, option_kind),
             Descriptor::U64 => self.option_native(false, ValType::I64, option_kind),
             Descriptor::F32 => self.out_option_sentinel64(AdapterType::F32, option_kind),
@@ -587,6 +589,7 @@ impl InstructionBuilder<'_, '_> {
             | Descriptor::U32
             | Descriptor::F32
             | Descriptor::F64
+            | Descriptor::SafeInteger
             | Descriptor::I64
             | Descriptor::U64
             | Descriptor::I64AsF64
@@ -785,6 +788,7 @@ impl InstructionBuilder<'_, '_> {
             | Descriptor::U128
             | Descriptor::F32
             | Descriptor::F64
+            | Descriptor::SafeInteger
             | Descriptor::Boolean
             | Descriptor::Char => self.outgoing_option(arg, option_kind)?,
             _ => bail!(

@@ -7,6 +7,7 @@ extern "C" {
     fn optional_u32_js_identity(a: Option<u32>) -> Option<u32>;
     fn optional_isize_js_identity(a: Option<isize>) -> Option<isize>;
     fn optional_usize_js_identity(a: Option<usize>) -> Option<usize>;
+    fn nullable_usize_js_identity(a: Nullable<usize>) -> Nullable<usize>;
     fn optional_f32_js_identity(a: Option<f32>) -> Option<f32>;
     fn optional_f64_js_identity(a: Option<f64>) -> Option<f64>;
     fn optional_i8_js_identity(a: Option<i8>) -> Option<i8>;
@@ -151,6 +152,11 @@ pub fn optional_usize_max() -> Option<usize> {
 #[wasm_bindgen]
 pub fn optional_usize_identity(a: Option<usize>) -> Option<usize> {
     optional_usize_js_identity(a)
+}
+
+#[wasm_bindgen]
+pub fn nullable_usize_identity(a: Nullable<usize>) -> Nullable<usize> {
+    nullable_usize_js_identity(a)
 }
 
 #[wasm_bindgen]

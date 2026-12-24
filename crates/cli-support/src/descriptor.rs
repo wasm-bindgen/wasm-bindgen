@@ -47,6 +47,9 @@ pub enum Descriptor {
     U128,
     F32,
     F64,
+    /// An integer that crosses as a JS `number`, so its empty states can be
+    /// `number` sentinels, where any `F64` needs a separate presence word.
+    SafeInteger,
     Boolean,
     Function(Box<Function>),
     Closure(Box<Closure>),
@@ -237,6 +240,7 @@ impl Descriptor {
             U128 => Descriptor::U128,
             F32 => Descriptor::F32,
             F64 => Descriptor::F64,
+            SAFE_INTEGER => Descriptor::SafeInteger,
             BOOLEAN => Descriptor::Boolean,
             FUNCTION => Descriptor::Function(Box::new(Function::decode(data))),
             CLOSURE => Descriptor::Closure(Box::new(Closure::decode(data))),
@@ -531,7 +535,7 @@ impl Descriptor {
             Descriptor::U32 => Some(VectorKind::U32),
             Descriptor::U64 | Descriptor::U64AsF64 => Some(VectorKind::U64),
             Descriptor::F32 => Some(VectorKind::F32),
-            Descriptor::F64 => Some(VectorKind::F64),
+            Descriptor::F64 | Descriptor::SafeInteger => Some(VectorKind::F64),
             Descriptor::Externref => Some(VectorKind::Externref),
             Descriptor::NamedExternref(ref name) | Descriptor::RustStruct { ref name, .. } => {
                 Some(VectorKind::NamedExternref(name.clone()))

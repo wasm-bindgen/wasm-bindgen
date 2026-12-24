@@ -8,7 +8,7 @@
 export function option_then_numbers(n, a, x, m) {
     const val1 = +n;
     const val2 = +x;
-    const val3 = +(isLikeNone(m) ? Number.MAX_SAFE_INTEGER : (m) >> 0);
+    const val3 = +(isLikeNone(m) ? Number.MAX_VALUE : (m) >> 0);
     const ret = wasm.option_then_numbers(val1, isLikeNone(a) ? 0 : addToExternrefTable0(a), val2, val3);
     return ret !== 0;
 }
