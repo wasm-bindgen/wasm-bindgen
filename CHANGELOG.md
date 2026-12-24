@@ -207,6 +207,10 @@
   dominates for short strings.
   [#5548](https://github.com/wasm-bindgen/wasm-bindgen/pull/5548)
 
+* The `wasm-bindgen` binary no longer frees the module before it exits, which
+  saves time on large modules.
+  [#5556](https://github.com/wasm-bindgen/wasm-bindgen/pull/5556)
+
 ### Fixed
 
 * A truncated `__wasm_bindgen_unstable` custom section now returns an error
