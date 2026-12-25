@@ -425,9 +425,7 @@ impl InstructionBuilder<'_, '_> {
                 );
             }
             Descriptor::DynamicUnion { name, .. } => {
-                validate_optional_dynamic_union(arg, option_kind, &|name, uci, module_hash| {
-                    self.cx.dynamic_union_is_fallback(name, uci, module_hash)
-                })?;
+                validate_optional_dynamic_union(arg, option_kind)?;
                 // Dynamic unions share the externref ABI; reuse the externref
                 // option lifting.
                 self.instruction(

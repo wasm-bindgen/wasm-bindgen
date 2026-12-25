@@ -4,7 +4,7 @@ export function exported() {
         throw takeFromExternrefTable0(ret[0]);
     }
 }
-export function __wbg___wbindgen_throw_4c88d8bf264fd984(arg0, arg1) {
+export function __wbg___wbindgen_throw_a69a1cfc42edeaa0(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
 }
 export function __wbg_foo_6190afcda52b7825() { return handleError(function () {
@@ -26,6 +26,22 @@ function addToExternrefTable0(obj) {
 
 function getStringFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
+    if (len <= 12) {
+        const mem = getUint8ArrayMemory0();
+        const end = ptr + len;
+        let str = '';
+        let i = ptr;
+        for (; i + 4 <= end; i += 4) {
+            const a = mem[i], b = mem[i + 1], c = mem[i + 2], d = mem[i + 3];
+            if ((a | b | c | d) > 0x7F) break;
+            str += String.fromCharCode(a, b, c, d);
+        }
+        for (; i < end; i++) {
+            if (mem[i] > 0x7F) break;
+            str += String.fromCharCode(mem[i]);
+        }
+        if (i === end) return str;
+    }
     return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));
 }
 
@@ -43,6 +59,7 @@ function handleError(f, args) {
     } catch (e) {
         const idx = addToExternrefTable0(e);
         wasm.__wbindgen_exn_store(idx);
+        return null;
     }
 }
 

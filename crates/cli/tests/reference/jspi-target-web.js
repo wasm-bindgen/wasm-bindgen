@@ -20,7 +20,7 @@ export async function do_work() {
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
-        __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
+        __wbg___wbindgen_throw_a69a1cfc42edeaa0: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
         __wbg_fetch_number_5170522aaa809683: ((__inner) => new WebAssembly.Suspending(function(...args) {
@@ -93,6 +93,22 @@ function getDataViewMemory0() {
 
 function getStringFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
+    if (len <= 12) {
+        const mem = getUint8ArrayMemory0();
+        const end = ptr + len;
+        let str = '';
+        let i = ptr;
+        for (; i + 4 <= end; i += 4) {
+            const a = mem[i], b = mem[i + 1], c = mem[i + 2], d = mem[i + 3];
+            if ((a | b | c | d) > 0x7F) break;
+            str += String.fromCharCode(a, b, c, d);
+        }
+        for (; i < end; i++) {
+            if (mem[i] > 0x7F) break;
+            str += String.fromCharCode(mem[i]);
+        }
+        if (i === end) return str;
+    }
     return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));
 }
 

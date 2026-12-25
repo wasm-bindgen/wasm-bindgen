@@ -12,14 +12,14 @@ export function maybe_panic(x) {
     }
     return ret >>> 0;
 }
-export function __wbg___wbindgen_panic_error_0057a448c5707437(arg0) {
+export function __wbg___wbindgen_panic_error_ca020a0b6d571555(arg0) {
     const ret = new PanicError(arg0);
     return ret;
 }
-export function __wbg___wbindgen_rethrow_d953c34c2e20677f(arg0) {
+export function __wbg___wbindgen_rethrow_33f757ec6f087233(arg0) {
     throw new WebAssembly.Exception(__wbindgen_wrapped_jstag, [arg0]);
 }
-export function __wbg___wbindgen_throw_4c88d8bf264fd984(arg0, arg1) {
+export function __wbg___wbindgen_throw_a69a1cfc42edeaa0(arg0, arg1) {
     throw new WebAssembly.Exception(__wbindgen_wrapped_jstag, [new Error(getStringFromWasm0(arg0, arg1))]);
 }
 export function __wbindgen_generic_0000000000000000(arg0, arg1) {
@@ -82,6 +82,22 @@ function getInt32ArrayMemory0() {
 
 function getStringFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
+    if (len <= 12) {
+        const mem = getUint8ArrayMemory0();
+        const end = ptr + len;
+        let str = '';
+        let i = ptr;
+        for (; i + 4 <= end; i += 4) {
+            const a = mem[i], b = mem[i + 1], c = mem[i + 2], d = mem[i + 3];
+            if ((a | b | c | d) > 0x7F) break;
+            str += String.fromCharCode(a, b, c, d);
+        }
+        for (; i < end; i++) {
+            if (mem[i] > 0x7F) break;
+            str += String.fromCharCode(mem[i]);
+        }
+        if (i === end) return str;
+    }
     return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));
 }
 

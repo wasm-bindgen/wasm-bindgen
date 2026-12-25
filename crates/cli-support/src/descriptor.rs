@@ -437,63 +437,26 @@ impl Descriptor {
         }
     }
 
-    /// Whether this type can be `undefined` when represented as one untagged
-    /// JavaScript value, as dynamic-union payloads are. Imported extern types
-    /// are nominal in general, but their descriptor retains only their
-    /// TypeScript type. The erased `undefined` and `any` types used by
-    /// `sys::Undefined`, `sys::JsOption` and `sys::JsNullable` therefore have
-    /// to be treated as potentially empty. A dynamic union with a fallback
-    /// variant accepts every JavaScript value as that variant.
-    pub fn untagged_js_may_be_undefined(
-        &self,
-        dynamic_union_is_fallback: &impl Fn(&str, &str, u32) -> bool,
-    ) -> bool {
+    /// Only declared empty states overlap the outer wrapper. Opaque imports
+    /// and fallback variants have no empty state of their own.
+    pub fn untagged_js_may_be_undefined(&self) -> bool {
         match self {
-            Descriptor::Externref | Descriptor::Unit | Descriptor::Option(_) => true,
-            Descriptor::NamedExternref(name) => matches!(name.as_str(), "undefined" | "any"),
-            Descriptor::Nullable(inner) => {
-                inner.untagged_js_may_be_undefined(dynamic_union_is_fallback)
-            }
-            Descriptor::DynamicUnion {
-                name,
-                variant_types,
-                unique_crate_identifier,
-                module_hash,
-            } => {
-                (!variant_types.is_empty()
-                    && dynamic_union_is_fallback(name, unique_crate_identifier, *module_hash))
-                    || variant_types
-                        .iter()
-                        .any(|d| d.untagged_js_may_be_undefined(dynamic_union_is_fallback))
+            Descriptor::Unit | Descriptor::Option(_) => true,
+            Descriptor::NamedExternref(name) => name == "undefined",
+            Descriptor::Nullable(inner) => inner.untagged_js_may_be_undefined(),
+            Descriptor::DynamicUnion { variant_types, .. } => {
+                variant_types.iter().any(Self::untagged_js_may_be_undefined)
             }
             _ => false,
         }
     }
 
-    /// Whether this type can be `null` when represented as one untagged
-    /// JavaScript value, as dynamic-union payloads are. `Option` accepts both
-    /// `undefined` and `null` as `None`, while `Nullable` has its own `null`
-    /// case regardless of the wrapped type. As with `undefined`, the erased
-    /// `null` and `any` imported types are potentially empty, and a fallback
-    /// variant accepts every JavaScript value.
-    pub fn untagged_js_may_be_null(
-        &self,
-        dynamic_union_is_fallback: &impl Fn(&str, &str, u32) -> bool,
-    ) -> bool {
+    pub fn untagged_js_may_be_null(&self) -> bool {
         match self {
-            Descriptor::Externref | Descriptor::Option(_) | Descriptor::Nullable(_) => true,
-            Descriptor::NamedExternref(name) => matches!(name.as_str(), "null" | "any"),
-            Descriptor::DynamicUnion {
-                name,
-                variant_types,
-                unique_crate_identifier,
-                module_hash,
-            } => {
-                (!variant_types.is_empty()
-                    && dynamic_union_is_fallback(name, unique_crate_identifier, *module_hash))
-                    || variant_types
-                        .iter()
-                        .any(|d| d.untagged_js_may_be_null(dynamic_union_is_fallback))
+            Descriptor::Option(_) | Descriptor::Nullable(_) => true,
+            Descriptor::NamedExternref(name) => name == "null",
+            Descriptor::DynamicUnion { variant_types, .. } => {
+                variant_types.iter().any(Self::untagged_js_may_be_null)
             }
             _ => false,
         }
@@ -703,41 +666,37 @@ fn seq_modes_apply_by_shape() {
 
 #[test]
 fn untagged_js_empty_values() {
-    fn no_fallback(_: &str, _: &str, _: u32) -> bool {
-        false
-    }
-
     let option = Descriptor::Option(Box::new(Descriptor::U32));
-    assert!(option.untagged_js_may_be_undefined(&no_fallback));
-    assert!(option.untagged_js_may_be_null(&no_fallback));
+    assert!(option.untagged_js_may_be_undefined());
+    assert!(option.untagged_js_may_be_null());
 
     let nullable = Descriptor::Nullable(Box::new(Descriptor::U32));
-    assert!(!nullable.untagged_js_may_be_undefined(&no_fallback));
-    assert!(nullable.untagged_js_may_be_null(&no_fallback));
+    assert!(!nullable.untagged_js_may_be_undefined());
+    assert!(nullable.untagged_js_may_be_null());
 
     let nullable_option = Descriptor::Nullable(Box::new(option.clone()));
-    assert!(nullable_option.untagged_js_may_be_undefined(&no_fallback));
-    assert!(nullable_option.untagged_js_may_be_null(&no_fallback));
+    assert!(nullable_option.untagged_js_may_be_undefined());
+    assert!(nullable_option.untagged_js_may_be_null());
 
-    assert!(Descriptor::Externref.untagged_js_may_be_undefined(&no_fallback));
-    assert!(Descriptor::Externref.untagged_js_may_be_null(&no_fallback));
-    assert!(Descriptor::Unit.untagged_js_may_be_undefined(&no_fallback));
-    assert!(!Descriptor::Unit.untagged_js_may_be_null(&no_fallback));
-    assert!(!Descriptor::U32.untagged_js_may_be_undefined(&no_fallback));
-    assert!(!Descriptor::U32.untagged_js_may_be_null(&no_fallback));
+    assert!(!Descriptor::Externref.untagged_js_may_be_undefined());
+    assert!(!Descriptor::Externref.untagged_js_may_be_null());
+    assert!(Descriptor::Unit.untagged_js_may_be_undefined());
+    assert!(!Descriptor::Unit.untagged_js_may_be_null());
+    assert!(!Descriptor::U32.untagged_js_may_be_undefined());
+    assert!(!Descriptor::U32.untagged_js_may_be_null());
 
     let undefined = Descriptor::NamedExternref("undefined".into());
-    assert!(undefined.untagged_js_may_be_undefined(&no_fallback));
-    assert!(!undefined.untagged_js_may_be_null(&no_fallback));
+    assert!(undefined.untagged_js_may_be_undefined());
+    assert!(!undefined.untagged_js_may_be_null());
     let null = Descriptor::NamedExternref("null".into());
-    assert!(!null.untagged_js_may_be_undefined(&no_fallback));
-    assert!(null.untagged_js_may_be_null(&no_fallback));
+    assert!(!null.untagged_js_may_be_undefined());
+    assert!(null.untagged_js_may_be_null());
     let any = Descriptor::NamedExternref("any".into());
-    assert!(any.untagged_js_may_be_undefined(&no_fallback));
-    assert!(any.untagged_js_may_be_null(&no_fallback));
+    assert!(!any.untagged_js_may_be_undefined());
+    assert!(!any.untagged_js_may_be_null());
     let nominal = Descriptor::NamedExternref("Shape".into());
-    assert!(!nominal.untagged_js_may_be_undefined(&no_fallback));
-    assert!(!nominal.untagged_js_may_be_null(&no_fallback));
+    assert!(!nominal.untagged_js_may_be_undefined());
+    assert!(!nominal.untagged_js_may_be_null());
 
     let nested = Descriptor::DynamicUnion {
         name: "Nested".into(),
@@ -745,8 +704,8 @@ fn untagged_js_empty_values() {
         unique_crate_identifier: String::new(),
         module_hash: 0,
     };
-    assert!(nested.untagged_js_may_be_undefined(&no_fallback));
-    assert!(nested.untagged_js_may_be_null(&no_fallback));
+    assert!(nested.untagged_js_may_be_undefined());
+    assert!(nested.untagged_js_may_be_null());
 
     let safe = Descriptor::DynamicUnion {
         name: "Safe".into(),
@@ -754,8 +713,8 @@ fn untagged_js_empty_values() {
         unique_crate_identifier: String::new(),
         module_hash: 0,
     };
-    assert!(!safe.untagged_js_may_be_undefined(&no_fallback));
-    assert!(!safe.untagged_js_may_be_null(&no_fallback));
+    assert!(!safe.untagged_js_may_be_undefined());
+    assert!(!safe.untagged_js_may_be_null());
 }
 
 impl Function {

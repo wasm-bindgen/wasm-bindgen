@@ -262,7 +262,7 @@ pub(crate) struct OperationData<'src> {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Signature<'src> {
     pub(crate) args: Vec<Arg<'src>>,
-    pub(crate) ret: weedle::types::ReturnType<'src>,
+    pub(crate) ret: weedle::types::Type<'src>,
     pub(crate) attrs: &'src Option<ExtendedAttributeList<'src>>,
     pub(crate) stability: ApiStability,
 }
@@ -469,7 +469,7 @@ fn first_pass_operation<'src, A: Into<Arg<'src>> + 'src>(
     self_name: &'src str,
     ids: &[OperationId<'src>],
     arguments: impl IntoIterator<Item = A>,
-    ret: &weedle::types::ReturnType<'src>,
+    ret: &weedle::types::Type<'src>,
     attrs: &'src Option<ExtendedAttributeList<'src>>,
     is_static: bool,
     stability: ApiStability,
@@ -564,7 +564,7 @@ fn process_interface_attribute<'src>(
     let non_any = weedle::types::NonAnyType::Identifier(non_null);
     let single = weedle::types::SingleType::NonAny(non_any);
     let ty = weedle::types::Type::Single(single);
-    let return_ty = weedle::types::ReturnType::Type(ty);
+    let return_ty = ty;
     match attr {
         ExtendedAttribute::ArgList(list) if list.identifier.0 == "Constructor" => {
             first_pass_operation(
@@ -730,7 +730,7 @@ impl<'src> FirstPass<'src, (&'src str, ApiStability)>
         let non_any = weedle::types::NonAnyType::Identifier(non_null);
         let single = weedle::types::SingleType::NonAny(non_any);
         let ty = weedle::types::Type::Single(single);
-        let return_ty = weedle::types::ReturnType::Type(ty);
+        let return_ty = ty;
 
         first_pass_operation(
             record,
@@ -772,8 +772,8 @@ impl<'src> FirstPass<'src, (&'src str, ApiStability)>
             optional: false,
             variadic: false,
         };
-        let opt_value_ret = || ReturnType::Type(util::nullable(value_ty.type_.clone()));
-        let undefined_ret = || ReturnType::Undefined(term!(undefined));
+        let opt_value_ret = || util::nullable(value_ty.type_.clone());
+        let undefined_ret = || util::undefined();
 
         // readonly attribute unsigned long size;
         record
@@ -810,12 +810,10 @@ impl<'src> FirstPass<'src, (&'src str, ApiStability)>
             self_name,
             &[OperationId::Operation(Some("has"))],
             [key_arg()],
-            &ReturnType::Type(Type::Single(SingleType::NonAny(NonAnyType::Boolean(
-                MayBeNull {
-                    type_: term!(boolean),
-                    q_mark: None,
-                },
-            )))),
+            &(Type::Single(SingleType::NonAny(NonAnyType::Boolean(MayBeNull {
+                type_: term!(boolean),
+                q_mark: None,
+            })))),
             &None,
             false,
             stability,
@@ -910,12 +908,10 @@ impl<'src> FirstPass<'src, (&'src str, ApiStability)>
                 self_name,
                 &[OperationId::Operation(Some("delete"))],
                 [key_arg()],
-                &ReturnType::Type(Type::Single(SingleType::NonAny(NonAnyType::Boolean(
-                    MayBeNull {
-                        type_: term!(boolean),
-                        q_mark: None,
-                    },
-                )))),
+                &(Type::Single(SingleType::NonAny(NonAnyType::Boolean(MayBeNull {
+                    type_: term!(boolean),
+                    q_mark: None,
+                })))),
                 &None,
                 false,
                 stability,
@@ -928,12 +924,10 @@ impl<'src> FirstPass<'src, (&'src str, ApiStability)>
                 self_name,
                 &[OperationId::Operation(Some("set"))],
                 [key_arg(), value_arg()],
-                &ReturnType::Type(Type::Single(SingleType::NonAny(NonAnyType::Identifier(
-                    MayBeNull {
-                        type_: Identifier(self_name),
-                        q_mark: None,
-                    },
-                )))),
+                &(Type::Single(SingleType::NonAny(NonAnyType::Identifier(MayBeNull {
+                    type_: Identifier(self_name),
+                    q_mark: None,
+                })))),
                 &None,
                 false,
                 stability,
@@ -961,7 +955,7 @@ impl<'src> FirstPass<'src, (&'src str, ApiStability)>
             variadic: false,
         };
 
-        let undefined_ret = || ReturnType::Undefined(term!(undefined));
+        let undefined_ret = || util::undefined();
 
         // readonly attribute unsigned long size;
         record
@@ -998,12 +992,10 @@ impl<'src> FirstPass<'src, (&'src str, ApiStability)>
             ctx.0,
             &[OperationId::Operation(Some("has"))],
             [value_arg()],
-            &ReturnType::Type(Type::Single(SingleType::NonAny(NonAnyType::Boolean(
-                MayBeNull {
-                    type_: term!(boolean),
-                    q_mark: None,
-                },
-            )))),
+            &(Type::Single(SingleType::NonAny(NonAnyType::Boolean(MayBeNull {
+                type_: term!(boolean),
+                q_mark: None,
+            })))),
             &None,
             false,
             ctx.1,
@@ -1077,12 +1069,10 @@ impl<'src> FirstPass<'src, (&'src str, ApiStability)>
                 ctx.0,
                 &[OperationId::Operation(Some("delete"))],
                 [value_arg()],
-                &ReturnType::Type(Type::Single(SingleType::NonAny(NonAnyType::Boolean(
-                    MayBeNull {
-                        type_: term!(boolean),
-                        q_mark: None,
-                    },
-                )))),
+                &(Type::Single(SingleType::NonAny(NonAnyType::Boolean(MayBeNull {
+                    type_: term!(boolean),
+                    q_mark: None,
+                })))),
                 &None,
                 false,
                 ctx.1,
@@ -1095,12 +1085,10 @@ impl<'src> FirstPass<'src, (&'src str, ApiStability)>
                 ctx.0,
                 &[OperationId::Operation(Some("add"))],
                 [value_arg()],
-                &ReturnType::Type(Type::Single(SingleType::NonAny(NonAnyType::Identifier(
-                    MayBeNull {
-                        type_: Identifier(ctx.0),
-                        q_mark: None,
-                    },
-                )))),
+                &(Type::Single(SingleType::NonAny(NonAnyType::Identifier(MayBeNull {
+                    type_: Identifier(ctx.0),
+                    q_mark: None,
+                })))),
                 &None,
                 false,
                 ctx.1,
@@ -1173,7 +1161,7 @@ impl<'src> FirstPass<'src, (&'src str, ApiStability)>
                     variadic: false,
                 };
 
-                let undefined_ret = || ReturnType::Undefined(term!(undefined));
+                let undefined_ret = || util::undefined();
 
                 first_pass_operation(
                     record,
@@ -1232,7 +1220,7 @@ impl<'src> FirstPass<'src, (&'src str, ApiStability)>
                     variadic: false,
                 };
 
-                let undefined_ret = || ReturnType::Undefined(term!(undefined));
+                let undefined_ret = || util::undefined();
 
                 first_pass_operation(
                     record,
@@ -1307,7 +1295,7 @@ fn async_iterable_operation<'src>(
             args: signature_args,
             // The return type is determined by the caller,
             // depending on which method is generated.
-            ret: ReturnType::Undefined(term!(undefined)),
+            ret: util::undefined(),
             attrs,
             stability,
         }],
@@ -1618,8 +1606,8 @@ impl<'src> FirstPass<'src, ()> for weedle::CallbackDefinition<'src> {
             .collect();
 
         let return_type = match &self.return_type {
-            ReturnType::Undefined(_) => None,
-            ReturnType::Type(ty) => Some(ty.to_wbg_type(record)),
+            Type::Single(SingleType::NonAny(NonAnyType::Undefined(_))) => None,
+            ty => Some(ty.to_wbg_type(record)),
         };
 
         let data = CallbackData {
@@ -1698,8 +1686,8 @@ impl<'src> FirstPass<'src, ()> for weedle::CallbackInterfaceDefinition<'src> {
                 .collect();
 
             let return_type = match &op.return_type {
-                weedle::types::ReturnType::Undefined(_) => None,
-                weedle::types::ReturnType::Type(ty) => Some(ty.to_wbg_type(record)),
+                Type::Single(SingleType::NonAny(NonAnyType::Undefined(_))) => None,
+                ty => Some(ty.to_wbg_type(record)),
             };
 
             (params, return_type)

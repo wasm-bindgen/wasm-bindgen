@@ -180,6 +180,9 @@ pub use crate::cast::JsCast;
 mod parent;
 pub use crate::parent::Parent;
 
+mod exported_class;
+pub use crate::exported_class::ExportedClass;
+
 mod cache;
 pub use cache::intern::{intern, unintern};
 

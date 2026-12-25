@@ -1,4 +1,5 @@
 use anyhow::{bail, Context, Error};
+use rayon::iter::ParallelIterator;
 use std::collections::{hash_map::Entry, BTreeMap, HashMap, HashSet};
 use std::env;
 use std::fs;
@@ -18,6 +19,8 @@ pub(crate) const STRING_CONSTANTS_MODULE: &str = "wasm:js/string-constants";
 /// Must be kept in sync with `src/rt/mod.rs` of the `wasm-bindgen` crate.
 pub(crate) const INITIAL_HEAP_OFFSET: usize = 1024;
 pub(crate) const INITIAL_HEAP_VALUES: &[&str] = &["undefined", "null", "true", "false"];
+/// The fixed handle of `null`, its position in `INITIAL_HEAP_VALUES`.
+pub(crate) const NULL_HANDLE: usize = INITIAL_HEAP_OFFSET + 1;
 
 mod decode;
 mod descriptor;
@@ -789,16 +792,18 @@ fn demangle(module: &mut Module) {
     let (lower, upper) = module.funcs.iter().size_hint();
     let mut counter: HashMap<String, i32> = HashMap::with_capacity(upper.unwrap_or(lower));
 
-    for func in module.funcs.iter_mut() {
-        let Some(name) = &func.name else {
+    let demangled: Vec<_> = module
+        .funcs
+        .par_iter()
+        .map(|func| {
+            let sym = rustc_demangle::try_demangle(func.name.as_deref()?).ok()?;
+            Some(sym.to_string())
+        })
+        .collect();
+    for (func, demangled) in module.funcs.iter_mut().zip(demangled) {
+        let Some(demangled) = demangled else {
             continue;
         };
-
-        let Ok(sym) = rustc_demangle::try_demangle(name) else {
-            continue;
-        };
-
-        let demangled = sym.to_string();
         match counter.entry(demangled) {
             Entry::Occupied(mut entry) => {
                 func.name = Some(format!("{}[{}]", entry.key(), entry.get()));
@@ -1191,13 +1196,13 @@ fn gc_module_and_adapters(module: &mut Module) {
             .retain(|pair| imports_remaining.contains(&pair.0));
 
         // ... and after we delete the `implements` directive we try to
-        // delete some adapters themselves. If nothing is deleted, then we're
-        // good to go. If something is deleted though then we may have free'd up
-        // some functions in the main module to get deleted, so go again to gc
-        // things.
-        let any_removed = section.gc();
+        // delete some adapters themselves. If a deleted adapter was the only
+        // user of some Wasm items, the GC may now be able to delete those
+        // items, so run it again. Otherwise the GC roots have not changed,
+        // and another run would delete nothing.
+        let may_have_unrooted_items = section.gc();
         module.customs.add(*section);
-        if !any_removed {
+        if !may_have_unrooted_items {
             break;
         }
     }
@@ -1216,4 +1221,40 @@ where
     let mut pairs = map.iter().collect::<Vec<_>>();
     pairs.sort_by_key(|(k, _)| *k);
     pairs.into_iter()
+}
+
+#[cfg(test)]
+mod tests {
+    use walrus::{FunctionBuilder, Module};
+
+    #[test]
+    fn demangle_adds_suffixes_in_function_order() {
+        const MANGLED: &str = "_ZN3foo3bar17h0123456789abcdefE";
+        const DEMANGLED: &str = "foo::bar::h0123456789abcdef";
+        let mut module = Module::default();
+        // Enough functions that the names can be demangled on more than one
+        // thread.
+        for i in 0..100 {
+            let id =
+                FunctionBuilder::new(&mut module.types, &[], &[]).finish(vec![], &mut module.funcs);
+            let name = if i % 7 == 0 { "not_mangled" } else { MANGLED };
+            module.funcs.get_mut(id).name = Some(name.to_string());
+        }
+
+        super::demangle(&mut module);
+
+        let mut seen = 0;
+        for (i, func) in module.funcs.iter().enumerate() {
+            let expected = if i % 7 == 0 {
+                "not_mangled".to_string()
+            } else {
+                seen += 1;
+                match seen {
+                    1 => DEMANGLED.to_string(),
+                    n => format!("{DEMANGLED}[{}]", n - 1),
+                }
+            };
+            assert_eq!(func.name.as_deref(), Some(expected.as_str()));
+        }
+    }
 }

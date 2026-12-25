@@ -24,7 +24,7 @@
 //! [`Display`](core::fmt::Display) trait (which provides `to_string()` via
 //! [`ToString`]) and still expose the JavaScript `toString()` functionality.
 
-#![doc(html_root_url = "https://docs.rs/js-sys/0.2")]
+#![doc(html_root_url = "https://docs.rs/js-sys/0.3")]
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(target_feature = "atomics", feature(thread_local))]
 #![cfg_attr(target_feature = "atomics", feature(stdarch_wasm_atomic_wait))]
@@ -5742,7 +5742,7 @@ extern "C" {
     /// something returned by `myArray[Symbol.iterator]()`.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Iteration_protocols)
-    #[derive(Clone, Debug)]
+    #[derive(Clone, Debug, PartialEq, Eq)]
     #[wasm_bindgen(is_type_of = Iterator::looks_like_iterator, typescript_type = "Iterator<any>")]
     pub type Iterator<T = JsValue>;
 
@@ -5919,7 +5919,7 @@ extern "C" {
     /// something returned by `myObject[Symbol.asyncIterator]()`.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/for-await...of)
-    #[derive(Clone, Debug)]
+    #[derive(Clone, Debug, PartialEq, Eq)]
     #[wasm_bindgen(is_type_of = Iterator::looks_like_iterator, typescript_type = "AsyncIterator<any>")]
     pub type AsyncIterator<T = JsValue>;
 

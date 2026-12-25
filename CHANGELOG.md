@@ -5,6 +5,22 @@
 
 ### Added
 
+### Changed
+
+### Fixed
+
+### Removed
+
+## [0.2.131](https://github.com/wasm-bindgen/wasm-bindgen/compare/0.2.130...0.2.131)
+
+### Added
+
+* Added `wasm_bindgen::ExportedClass`, which every exported struct
+  implements: its `js_class()` returns the JS class the struct is exported
+  as, so Rust can pass the class to JS or change it, such as its prototype
+  chain.
+  [#5536](https://github.com/wasm-bindgen/wasm-bindgen/pull/5536)
+
 * Added `--source-map`, which writes a source map of the Wasm file built from
   its DWARF, with the scopes of inlined calls, and `--source-map-url` to set
   the URL recorded in its `sourceMappingURL` custom section.
@@ -82,10 +98,24 @@
   `BufferSourceLike`.
   [#5444](https://github.com/wasm-bindgen/wasm-bindgen/pull/5444)
 
+* `js_sys::Iterator` and `js_sys::AsyncIterator` implement `PartialEq` and
+  `Eq`, comparing by identity as `Generator` and the other js-sys types do,
+  so an imported type that `extends` one can derive them.
+  [#5538](https://github.com/wasm-bindgen/wasm-bindgen/pull/5538)
+
+* `#[wasm_bindgen(readonly)]` can now be placed on an exported struct to mark
+  all of its `pub` fields read-only, instead of repeating the attribute on
+  each field.
+  [#4754](https://github.com/wasm-bindgen/wasm-bindgen/issues/4754)
+
 ### Changed
 
 * CLI MSRV bumped from 1.86 to 1.88, which `walrus` 0.29 requires.
   [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
+
+* The CLI skips the second Wasm GC pass when the adapters it deleted were
+  not the only users of any Wasm item, which saves time on large modules.
+  [#5480](https://github.com/wasm-bindgen/wasm-bindgen/pull/5480)
 
 * Stabilized the `js_sys::Temporal` bindings and `Date::to_temporal_instant`,
   previously behind `js_sys_unstable_apis`, now that Temporal is Stage 4 and
@@ -117,24 +147,29 @@
   the value as its `cause`. `unchecked_into` remains the unchecked cast.
   [#5446](https://github.com/wasm-bindgen/wasm-bindgen/pull/5446)
 
-* The experimental `#[wasm_bindgen(experimental_tokio)]` support targets the
-  hosted event loop of the current Tokio patchset (`1.54.1-cf.emscripten`),
-  which ticks itself from host callbacks and needs Emscripten 6.0.12 or
-  later. The mio patch is no longer needed. A `jspi, experimental_tokio`
-  export no longer admits a second invocation while one is parked, and
-  `--cfg tokio_unstable_jspi_hooks` is gone.
-  [#5466](https://github.com/wasm-bindgen/wasm-bindgen/pull/5466)
-
-* **Breaking (experimental):** `wasm_bindgen_futures::tokio` is reduced to one
-  type, `EventLoop`, a hosted event loop held by every root and task on it.
-  `schedule` becomes `EventLoop::current().schedule`, `schedule_isolated`
-  becomes `EventLoop::new().schedule`, `try_set_ambient` becomes
-  `EventLoop::from_local(rt).set_ambient()`, and `with_ambient` is removed
-  (`EventLoop::ambient()` returns the ambient loop). `EventLoop::spawn` keeps
+* **Breaking (experimental):** the experimental
+  `#[wasm_bindgen(experimental_tokio)]` support moves to Tokio's host-driven
+  `LocalEventLoop`, released in Tokio 1.55 behind `--cfg tokio_unstable`. It
+  needs Emscripten 6.0.12 or later, and the Tokio and mio patches and
+  `--cfg tokio_unstable_jspi_hooks` are gone. The glue registers the loop
+  with Emscripten's host loop itself, and lives in `js_sys::futures::tokio`,
+  re-exported as `wasm_bindgen_futures::tokio`, as one type: `EventLoop`, a
+  hosted event loop held by every root and task on it. `schedule` becomes
+  `EventLoop::current().schedule`, `schedule_isolated` becomes
+  `EventLoop::new().schedule`, `try_set_ambient(rt)` becomes
+  `EventLoop::from_builder(&mut builder)?.set_ambient()`, `with_ambient` is
+  removed (`EventLoop::ambient()` returns the ambient loop), and the
+  `LocalEventLoop` and `Runtime` re-exports are gone. `EventLoop::spawn` keeps
   an isolated loop alive past its root, for work such as a `ctx.waitUntil`,
   and `EventLoop::enter` roots the `experimental_tokio` exports it calls on a
-  host-owned loop, such as one per Durable Object instance.
-  [#5467](https://github.com/wasm-bindgen/wasm-bindgen/pull/5467)
+  host-owned loop, such as one per Durable Object instance. A `jspi,
+  experimental_tokio` export no longer admits a second invocation while one
+  is parked, a JavaScript exception thrown through a tick aborts with either
+  panic strategy, a loop may be dropped inside another loop's tick, and
+  `--cfg wasm_bindgen_unstable_tokio` is a compile error with threads.
+  [#5466](https://github.com/wasm-bindgen/wasm-bindgen/pull/5466),
+  [#5467](https://github.com/wasm-bindgen/wasm-bindgen/pull/5467),
+  [#5485](https://github.com/wasm-bindgen/wasm-bindgen/pull/5485)
 
 * Awaiting a `js_sys::Promise<T, E>` converts the rejection reason through
   `E: From<JsValue>` rather than `E: FromWasmAbi`, as a `catch` import's
@@ -159,17 +194,9 @@
   from Rust is still `undefined`.
   [#5463](https://github.com/wasm-bindgen/wasm-bindgen/pull/5463)
 
-* **Breaking:** generating bindings now rejects a dynamic union inside
-  `Option`, `Nullable` or `Nullable<Option<..>>` when a variant payload can be
-  the outer type's empty JavaScript value (`undefined` or `null`). This
-  includes erased values such as `wasm_bindgen::sys::Undefined`, `Null`,
-  `JsOption<T>` and `JsNullable<T>`, as well as unions with a fallback variant.
-  Such a value was previously indistinguishable from the outer empty value, so
-  `Some(Variant(None))` could come back as `None` and the equivalent
-  `Nullable` case as `Null`. Dynamic unions without those payloads are
-  unchanged, as are unions carrying them when the union itself is not wrapped.
-  Imported extern types without an explicit `typescript_type` share `JsValue`'s
-  erased descriptor and are conservatively treated as potentially empty.
+* **Breaking:** generating bindings now rejects an optional dynamic union
+  when a variant explicitly declares an empty value reserved by the outer
+  wrapper. Opaque imports and fallback variants remain supported.
   [#5500](https://github.com/wasm-bindgen/wasm-bindgen/issues/5500)
 
 * **Breaking:** `T | null | undefined` is now `Nullable<Option<T>>` rather than
@@ -186,7 +213,36 @@
   so those uses need updating by hand.
   [#5468](https://github.com/wasm-bindgen/wasm-bindgen/pull/5468)
 
+* Strings of up to 12 ASCII characters passed from Rust to JS are now built in
+  the generated glue instead of with `TextDecoder`, whose fixed cost per call
+  dominates for short strings.
+  [#5548](https://github.com/wasm-bindgen/wasm-bindgen/pull/5548)
+
+* The `wasm-bindgen` binary no longer frees the module before it exits, which
+  saves time on large modules.
+  [#5556](https://github.com/wasm-bindgen/wasm-bindgen/pull/5556)
+
+* The CLI uses a map to find export names. Before, it examined all the
+  exports of the module for each name. For modules with many exports, bindgen
+  is approximately 30% faster.
+  [#5479](https://github.com/wasm-bindgen/wasm-bindgen/pull/5479)
+
+* The CLI processes functions in parallel in the passes that visit every
+  function. On a module with 100,000 functions, bindgen took 17% less time.
+  [#5481](https://github.com/wasm-bindgen/wasm-bindgen/pull/5481)
+  [#5482](https://github.com/wasm-bindgen/wasm-bindgen/pull/5482)
+
 ### Fixed
+
+* C-style enums no longer trip `clippy::float_cmp` in the comparisons that
+  the `f64` ABI from [#5384](https://github.com/wasm-bindgen/wasm-bindgen/pull/5384)
+  generates.
+  [#5540](https://github.com/wasm-bindgen/wasm-bindgen/pull/5540)
+
+* Methods using the `Self` type in their signature now report a missing
+  `#[wasm_bindgen]` on the surrounding `impl` block instead of producing
+  errors from the generated associated items.
+  [#5558](https://github.com/wasm-bindgen/wasm-bindgen/pull/5558)
 
 * Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and
   `--split-debug-info` write now has location lists and local indices that
@@ -239,6 +295,13 @@
   builds are unchanged.
   [#5494](https://github.com/wasm-bindgen/wasm-bindgen/pull/5494)
 
+* `#[wasm_bindgen(catch)]` imports returning a JS value no longer leak one
+  `externref` table slot each time JS throws, which affected `JsValue`,
+  imported types and the promise of an `async` import alike. A `null` import
+  return now takes the fixed `null` slot rather than a new one, and a caught
+  exception leaves `null` in place of the discarded return value.
+  [#5497](https://github.com/wasm-bindgen/wasm-bindgen/pull/5497)
+
 * Value async iterables in WebIDL (`async iterable<V>`) now only generate a
   `values()` method, matching the WebIDL spec. Previously, they also generated
   `entries()` and `keys()` methods, which do not exist at runtime
@@ -268,7 +331,10 @@
   of a sync export.
   [#5474](https://github.com/wasm-bindgen/wasm-bindgen/pull/5474)
 
-### Removed
+* Exports that return through a stack slot (`retptr`) no longer throw
+  `Cannot convert <n> to a BigInt` on `wasm64-unknown-unknown`. The slot
+  pointer is now passed as a `BigInt`, matching the export's `i64` parameter.
+  [#5452](https://github.com/wasm-bindgen/wasm-bindgen/pull/5452)
 
 ## [0.2.130](https://github.com/wasm-bindgen/wasm-bindgen/compare/0.2.129...0.2.130)
 

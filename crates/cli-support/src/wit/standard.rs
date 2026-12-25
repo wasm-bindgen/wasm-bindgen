@@ -158,35 +158,21 @@ fn optional_empty_overlap(
 pub fn validate_optional_dynamic_union(
     union: &Descriptor,
     option_kind: OptionKind,
-    dynamic_union_is_fallback: &impl Fn(&str, &str, u32) -> bool,
 ) -> Result<(), Error> {
     let Descriptor::DynamicUnion {
         name,
         variant_types,
-        unique_crate_identifier,
-        module_hash,
+        ..
     } = union
     else {
         bail!("optional dynamic-union validation received a non-union descriptor");
     };
 
-    if !variant_types.is_empty()
-        && dynamic_union_is_fallback(name, unique_crate_identifier, *module_hash)
-    {
-        if let Some((wrapper, empty)) = optional_empty_overlap(option_kind, true, true) {
-            bail!(
-                "dynamic union `{name}` cannot be used inside {wrapper}: its fallback variant \
-                 can be {empty}, which the outer type already uses as an empty value; \
-                 the untagged JavaScript representation cannot distinguish them"
-            );
-        }
-    }
-
     for variant in variant_types {
         let Some((wrapper, empty)) = optional_empty_overlap(
             option_kind,
-            variant.untagged_js_may_be_undefined(dynamic_union_is_fallback),
-            variant.untagged_js_may_be_null(dynamic_union_is_fallback),
+            variant.untagged_js_may_be_undefined(),
+            variant.untagged_js_may_be_null(),
         ) else {
             continue;
         };
@@ -662,8 +648,8 @@ impl NonstandardWitSection {
     /// Removes any dead entries in `adapters` that are no longer necessary
     /// and/or no longer referenced.
     ///
-    /// Returns `true` if any adapters were deleted, or `false` if the adapters
-    /// did not change.
+    /// Returns `true` if a deleted adapter used a Wasm item that no remaining
+    /// adapter uses, in which case a Wasm GC may now delete more items.
     pub fn gc(&mut self) -> bool {
         // Populate the live set with the exports, implements directives, and
         // anything transitively referenced by those adapters.
@@ -677,9 +663,25 @@ impl NonstandardWitSection {
 
         // And now that we have the live set we can filter out our list of
         // adapter definitions.
-        let before = self.adapters.len();
-        self.adapters.retain(|id, _| live.contains(id));
-        before != self.adapters.len()
+        let mut dead_roots = HashSet::new();
+        self.adapters.retain(|id, adapter| {
+            let is_live = live.contains(id);
+            if !is_live {
+                adapter_gc_roots(adapter, &mut |root| {
+                    dead_roots.insert(root);
+                });
+            }
+            is_live
+        });
+        if dead_roots.is_empty() {
+            return false;
+        }
+        for adapter in self.adapters.values() {
+            adapter_gc_roots(adapter, &mut |root| {
+                dead_roots.remove(&root);
+            });
+        }
+        !dead_roots.is_empty()
     }
 
     fn add_live(&self, id: AdapterId, live: &mut HashSet<AdapterId>) {
@@ -711,88 +713,107 @@ impl walrus::CustomSection for NonstandardWitSection {
     }
 
     fn add_gc_roots(&self, roots: &mut walrus::passes::Roots) {
-        use Instruction::*;
-
         for adapter in self.adapters.values() {
-            let instrs = match &adapter.kind {
-                AdapterKind::Local { instructions } => instructions,
-                AdapterKind::Import { .. } => continue,
-            };
-            visit_instructions(instrs, &mut |instr| match instr.instr {
-                DeferFree { free: f, .. } => {
-                    roots.push_func(f);
-                }
-                StoreRetptr { mem, .. }
-                | LoadRetptr { mem, .. }
-                | View { mem, .. }
-                | OptionView { mem, .. }
-                | MemoryToString(mem) => {
-                    roots.push_memory(mem);
-                }
-                VectorToMemory {
-                    malloc, free, mem, ..
-                }
-                | OptionVector {
-                    malloc, free, mem, ..
-                }
-                | MutableSliceToMemory {
-                    malloc, free, mem, ..
-                } => {
-                    roots.push_memory(mem);
-                    roots.push_func(malloc);
-                    roots.push_func(free);
-                }
-                EncodedSliceStore {
-                    malloc, free, mem, ..
-                } => {
-                    roots.push_memory(mem);
-                    roots.push_func(malloc);
-                    roots.push_func(free);
-                }
-                VectorLoad { free, mem, .. }
-                | OptionVectorLoad { free, mem, .. }
-                | EncodedSliceLoad { free, mem, .. }
-                | CachedStringLoad { free, mem, .. } => {
-                    roots.push_memory(mem);
-                    roots.push_func(free);
-                }
-                OptionString {
-                    mem,
-                    malloc,
-                    free,
-                    realloc,
-                    ..
-                }
-                | StringToMemory {
-                    mem,
-                    malloc,
-                    free,
-                    realloc,
-                } => {
-                    roots.push_memory(mem);
-                    roots.push_func(malloc);
-                    roots.push_func(free);
-                    if let Some(id) = realloc {
-                        roots.push_func(id);
-                    }
-                }
-                I32FromOptionExternref {
-                    table_and_alloc: Some((table, alloc)),
-                    ..
-                } => {
-                    roots.push_table(table);
-                    roots.push_func(alloc);
-                }
-                UnwrapResult { table_and_drop } | UnwrapResultString { table_and_drop } => {
-                    if let Some((table, drop)) = table_and_drop {
-                        roots.push_table(table);
-                        roots.push_func(drop);
-                    }
-                }
-                _ => {}
+            adapter_gc_roots(adapter, &mut |root| {
+                match root {
+                    GcRoot::Func(id) => roots.push_func(id),
+                    GcRoot::Memory(id) => roots.push_memory(id),
+                    GcRoot::Table(id) => roots.push_table(id),
+                };
             });
         }
     }
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Hash)]
+enum GcRoot {
+    Func(FunctionId),
+    Memory(walrus::MemoryId),
+    Table(walrus::TableId),
+}
+
+/// Calls `roots` with each Wasm item that the instructions of `adapter` use.
+/// An item can appear more than once.
+fn adapter_gc_roots(adapter: &Adapter, roots: &mut impl FnMut(GcRoot)) {
+    use Instruction::*;
+
+    let instrs = match &adapter.kind {
+        AdapterKind::Local { instructions } => instructions,
+        AdapterKind::Import { .. } => return,
+    };
+    visit_instructions(instrs, &mut |instr| match instr.instr {
+        DeferFree { free: f, .. } => {
+            roots(GcRoot::Func(f));
+        }
+        StoreRetptr { mem, .. }
+        | LoadRetptr { mem, .. }
+        | View { mem, .. }
+        | OptionView { mem, .. }
+        | MemoryToString(mem) => {
+            roots(GcRoot::Memory(mem));
+        }
+        VectorToMemory {
+            malloc, free, mem, ..
+        }
+        | OptionVector {
+            malloc, free, mem, ..
+        }
+        | MutableSliceToMemory {
+            malloc, free, mem, ..
+        } => {
+            roots(GcRoot::Memory(mem));
+            roots(GcRoot::Func(malloc));
+            roots(GcRoot::Func(free));
+        }
+        EncodedSliceStore {
+            malloc, free, mem, ..
+        } => {
+            roots(GcRoot::Memory(mem));
+            roots(GcRoot::Func(malloc));
+            roots(GcRoot::Func(free));
+        }
+        VectorLoad { free, mem, .. }
+        | OptionVectorLoad { free, mem, .. }
+        | EncodedSliceLoad { free, mem, .. }
+        | CachedStringLoad { free, mem, .. } => {
+            roots(GcRoot::Memory(mem));
+            roots(GcRoot::Func(free));
+        }
+        OptionString {
+            mem,
+            malloc,
+            free,
+            realloc,
+            ..
+        }
+        | StringToMemory {
+            mem,
+            malloc,
+            free,
+            realloc,
+        } => {
+            roots(GcRoot::Memory(mem));
+            roots(GcRoot::Func(malloc));
+            roots(GcRoot::Func(free));
+            if let Some(id) = realloc {
+                roots(GcRoot::Func(id));
+            }
+        }
+        I32FromOptionExternref {
+            table_and_alloc: Some((table, alloc)),
+            ..
+        } => {
+            roots(GcRoot::Table(table));
+            roots(GcRoot::Func(alloc));
+        }
+        UnwrapResult { table_and_drop } | UnwrapResultString { table_and_drop } => {
+            if let Some((table, drop)) = table_and_drop {
+                roots(GcRoot::Table(table));
+                roots(GcRoot::Func(drop));
+            }
+        }
+        _ => {}
+    });
 }
 
 #[cfg(test)]
@@ -808,31 +829,23 @@ mod tests {
         }
     }
 
-    fn no_fallback(_: &str, _: &str, _: u32) -> bool {
-        false
-    }
-
-    fn validate_no_fallback(union: &Descriptor, option_kind: OptionKind) -> Result<(), Error> {
-        validate_optional_dynamic_union(union, option_kind, &no_fallback)
-    }
-
     #[test]
     fn optional_dynamic_union_validation() {
         let safe = union("Safe", vec![Descriptor::U32, Descriptor::String]);
-        assert!(validate_no_fallback(&safe, OptionKind::Option).is_ok());
-        assert!(validate_no_fallback(&safe, OptionKind::Nullable).is_ok());
+        assert!(validate_optional_dynamic_union(&safe, OptionKind::Option).is_ok());
+        assert!(validate_optional_dynamic_union(&safe, OptionKind::Nullable).is_ok());
 
         let option_payload = Descriptor::Option(Box::new(Descriptor::U32));
         let option = union("Maybe", vec![option_payload.clone()]);
-        let err = validate_no_fallback(&option, OptionKind::Option)
+        let err = validate_optional_dynamic_union(&option, OptionKind::Option)
             .unwrap_err()
             .to_string();
         assert!(err.contains("`undefined` or `null`"), "{err}");
         assert!(err.contains("dynamic union `Maybe`"), "{err}");
 
         let unit = union("Unit", vec![Descriptor::Unit]);
-        assert!(validate_no_fallback(&unit, OptionKind::Nullable).is_ok());
-        let err = validate_no_fallback(&unit, OptionKind::Option)
+        assert!(validate_optional_dynamic_union(&unit, OptionKind::Nullable).is_ok());
+        let err = validate_optional_dynamic_union(&unit, OptionKind::Option)
             .unwrap_err()
             .to_string();
         assert!(err.contains("`undefined`"), "{err}");
@@ -841,16 +854,16 @@ mod tests {
             "Null",
             vec![Descriptor::Nullable(Box::new(Descriptor::U32))],
         );
-        let err = validate_no_fallback(&nullable, OptionKind::Nullable)
+        let err = validate_optional_dynamic_union(&nullable, OptionKind::Nullable)
             .unwrap_err()
             .to_string();
         assert!(err.contains("`null`"), "{err}");
 
         let externref = union("Any", vec![Descriptor::Externref]);
-        assert!(validate_no_fallback(&externref, OptionKind::OptionNullable).is_err());
+        assert!(validate_optional_dynamic_union(&externref, OptionKind::OptionNullable).is_ok());
 
         let nested = union("Outer", vec![union("Inner", vec![option_payload])]);
-        assert!(validate_no_fallback(&nested, OptionKind::Option).is_err());
+        assert!(validate_optional_dynamic_union(&nested, OptionKind::Option).is_err());
     }
 
     #[test]
@@ -859,49 +872,23 @@ mod tests {
             "Undefined",
             vec![Descriptor::NamedExternref("undefined".into())],
         );
-        let err = validate_no_fallback(&undefined, OptionKind::Option)
+        let err = validate_optional_dynamic_union(&undefined, OptionKind::Option)
             .unwrap_err()
             .to_string();
         assert!(err.contains("`undefined`"), "{err}");
-        assert!(validate_no_fallback(&undefined, OptionKind::Nullable).is_ok());
+        assert!(validate_optional_dynamic_union(&undefined, OptionKind::Nullable).is_ok());
 
         let null = union("Null", vec![Descriptor::NamedExternref("null".into())]);
-        let err = validate_no_fallback(&null, OptionKind::Nullable)
+        let err = validate_optional_dynamic_union(&null, OptionKind::Nullable)
             .unwrap_err()
             .to_string();
         assert!(err.contains("`null`"), "{err}");
 
         let any = union("Any", vec![Descriptor::NamedExternref("any".into())]);
-        let err = validate_no_fallback(&any, OptionKind::Nullable)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("`null`"), "{err}");
-        let err = validate_no_fallback(&any, OptionKind::Option)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("`undefined` or `null`"), "{err}");
+        assert!(validate_optional_dynamic_union(&any, OptionKind::Nullable).is_ok());
+        assert!(validate_optional_dynamic_union(&any, OptionKind::Option).is_ok());
 
         let nominal = union("Nominal", vec![Descriptor::NamedExternref("Shape".into())]);
-        assert!(validate_no_fallback(&nominal, OptionKind::Option).is_ok());
-    }
-
-    #[test]
-    fn optional_dynamic_union_validation_recognizes_fallback_unions() {
-        let fallback_union = union("Fallback", vec![Descriptor::U32]);
-        let is_fallback = |name: &str, _: &str, _: u32| name == "Fallback";
-        let err =
-            validate_optional_dynamic_union(&fallback_union, OptionKind::Option, &is_fallback)
-                .unwrap_err()
-                .to_string();
-        assert!(err.contains("fallback variant"), "{err}");
-        assert!(err.contains("`undefined` or `null`"), "{err}");
-
-        let inner = union("Inner", vec![Descriptor::U32]);
-        let outer = union("Outer", vec![inner]);
-        let inner_is_fallback = |name: &str, _: &str, _: u32| name == "Inner";
-        assert!(
-            validate_optional_dynamic_union(&outer, OptionKind::Option, &inner_is_fallback)
-                .is_err()
-        );
+        assert!(validate_optional_dynamic_union(&nominal, OptionKind::Option).is_ok());
     }
 }

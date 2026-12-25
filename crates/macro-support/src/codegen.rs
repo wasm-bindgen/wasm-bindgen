@@ -443,6 +443,8 @@ impl ToTokens for ast::Struct {
         // only the wasm symbols carry the per-crate hash.
         let new_fn = Ident::new(&shared::new_function(&name_str), Span::call_site());
         let new_fn_symbol = crate::hash::crate_mangled_symbol(&shared::new_function(&name_str));
+        let class_fn = Ident::new(&shared::class_function(&name_str), Span::call_site());
+        let class_fn_symbol = crate::hash::crate_mangled_symbol(&shared::class_function(&name_str));
         let free_fn = Ident::new(&shared::free_function(&name_str), Span::call_site());
         let free_fn_symbol = crate::hash::crate_mangled_symbol(&shared::free_function(&name_str));
         let unwrap_fn = Ident::new(&shared::unwrap_function(&name_str), Span::call_site());
@@ -531,6 +533,28 @@ impl ToTokens for ast::Struct {
                     unsafe {
                         <#wasm_bindgen::JsValue as #wasm_bindgen::convert::FromWasmAbi>
                             ::from_abi(#new_fn(ptr))
+                    }
+                }
+            }
+
+            #[automatically_derived]
+            impl #wasm_bindgen::ExportedClass for #name {
+                fn js_class() -> #wasm_bindgen::JsValue {
+                    #[link(wasm_import_module = "__wbindgen_placeholder__")]
+                    #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
+                    extern "C" {
+                        #[link_name = #class_fn_symbol]
+                        fn #class_fn() -> u32;
+                    }
+
+                    #[cfg(not(all(target_family = "wasm", not(target_os = "wasi"))))]
+                    unsafe fn #class_fn() -> u32 {
+                        panic!("cannot get a JS class outside of the Wasm target")
+                    }
+
+                    unsafe {
+                        <#wasm_bindgen::JsValue as #wasm_bindgen::convert::FromWasmAbi>
+                            ::from_abi(#class_fn())
                     }
                 }
             }
@@ -1229,7 +1253,7 @@ impl TryToTokens for ast::Export {
             (
                 quote! { #syn_ret },
                 quote! { #syn_ret },
-                quote! { #wasm_bindgen_futures::tokio::#block_on(async move { #ret.await }) },
+                quote! { #futures::tokio::#block_on(async move { #ret.await }) },
             )
         } else if self.function.r#async {
             if self.start.is_start() {
@@ -1305,7 +1329,7 @@ impl TryToTokens for ast::Export {
                 // `experimental_tokio = "isolated"` a fresh one held by this
                 // invocation. `schedule` ticks the loop before returning
                 // when safe. Off emscripten (or without the unstable cfg)
-                // `wasm_bindgen_futures::tokio` is a stub whose bound
+                // the `tokio` module is a stub whose bound
                 // reports the unsupported target at the attribute.
                 let promise = if ast::use_js_sys_futures() {
                     quote! { #js_sys::Promise }
@@ -1332,7 +1356,7 @@ impl TryToTokens for ast::Export {
                             let __wbg_fut = __wbg_fut
                                 .take()
                                 .expect("Promise executor invoked more than once");
-                            #wasm_bindgen_futures::tokio::EventLoop::#event_loop().schedule(__wbg_fut, move |__wbg_out| {
+                            #futures::tokio::EventLoop::#event_loop().schedule(__wbg_fut, move |__wbg_out| {
                                 match __wbg_out {
                                     ::core::result::Result::Ok(::core::result::Result::Ok(__wbg_val)) => {
                                         let _ = resolve.call(&#wasm_bindgen::JsValue::UNDEFINED, (&__wbg_val,));
@@ -2745,7 +2769,7 @@ impl ToTokens for ast::DynamicUnion {
             // Allows this union to appear inside `Option<...>`. Reuses
             // `JsValue`'s `undefined` sentinel since the union ABI is a
             // single externref slot. cli-support rejects unions used this
-            // way when a payload can itself be `undefined` or `null`, since
+            // way when a payload declares `undefined` or `null`, since
             // the untagged JS representation cannot distinguish those values
             // from the outer empty value.
             #[automatically_derived]
@@ -5584,6 +5608,8 @@ impl ToTokens for ast::Enum {
                 }
 
                 #[inline]
+                // Discriminants and the hole are integers, exact as `f64`
+                #[allow(clippy::float_cmp)]
                 unsafe fn try_from_abi(js: f64) -> #wasm_bindgen::__rt::core::result::Result<Self, &'static str> {
                     #wasm_bindgen::__rt::core::result::Result::Ok(
                         #(#abi_clauses else)* {
@@ -5596,6 +5622,7 @@ impl ToTokens for ast::Enum {
             #[automatically_derived]
             impl #wasm_bindgen::convert::OptionFromWasmAbi for #enum_name {
                 #[inline]
+                #[allow(clippy::float_cmp)]
                 fn is_none(val: &Self::Abi) -> bool { *val == #hole as f64 }
             }
 
