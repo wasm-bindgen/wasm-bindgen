@@ -7669,6 +7669,51 @@ fn pre_init_runs_named_and_listed_exports() {
     }
 }
 
+const PRE_INIT_ONLY_IMPORT_LIB: &str = r#"
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    use wasm_bindgen::prelude::*;
+
+    static VERBOSE: AtomicBool = AtomicBool::new(false);
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_name = "onlyPreInitReaches")]
+        fn only_pre_init_reaches();
+    }
+
+    #[no_mangle]
+    pub extern "C" fn init() {
+        if VERBOSE.load(SeqCst) {
+            only_pre_init_reaches();
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn set_verbose() {
+        VERBOSE.store(true, SeqCst);
+    }
+"#;
+
+/// After the snapshot, an import only the pre-init function reached is gone
+/// from the JS as well as the module.
+#[test]
+fn pre_init_snapshot_drops_imports_only_it_reached_from_the_js() {
+    let name = "pre_init_snapshot_drops_imports_only_it_reached_from_the_js";
+    let mut project = pre_init_project(name, false);
+    project.file("src/lib.rs", PRE_INIT_ONLY_IMPORT_LIB);
+    for (args, kept) in [
+        ("--target nodejs --experimental-pre-init init", true),
+        (
+            "--target nodejs --experimental-pre-init init --experimental-pre-init-snapshot",
+            false,
+        ),
+    ] {
+        let out_dir = project.wasm_bindgen(args).unwrap();
+        let js = fs::read_to_string(out_dir.join(format!("{name}.js"))).unwrap();
+        assert_eq!(js.contains("onlyPreInitReaches"), kept, "{args}: {js}");
+    }
+}
+
 #[test]
 fn pre_init_without_the_export_changes_nothing() {
     let name = "pre_init_without_the_export_changes_nothing";

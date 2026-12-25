@@ -726,6 +726,12 @@ impl Bindgen {
             }
             plan
         };
+        // Take the snapshot before the GC and the JS generation, so that what
+        // only the pre-init functions reached is gone from both.
+        if let Some(plan) = pre_init_plan.filter(|p| p.takes_snapshot()) {
+            let runner = transforms::pre_init::NodeRunner::find()?;
+            transforms::pre_init::snapshot(&mut module, plan, &runner)?;
+        }
 
         // We've done a whole bunch of transformations to the Wasm module, many
         // of which leave "garbage" lying around, so let's prune out all our
@@ -754,10 +760,6 @@ impl Bindgen {
         } = cx.finalize(stem)?;
         let npm_dependencies = cx.npm_dependencies.clone();
         drop(cx);
-        if let Some(plan) = pre_init_plan.filter(|p| p.takes_snapshot()) {
-            let runner = transforms::pre_init::NodeRunner::find()?;
-            transforms::pre_init::snapshot(&mut module, plan, &runner)?;
-        }
         let generated = Generated {
             snippets: aux.snippets.clone(),
             local_modules: aux.local_modules.clone(),

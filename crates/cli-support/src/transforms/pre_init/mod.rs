@@ -15,12 +15,12 @@
 //! (the externref table, `#[wasm_bindgen(start)]` functions), on every
 //! instantiation, including the ones `__wbg_reset_state` makes.
 //!
-//! With [`PreInitMode::Snapshot`], [`snapshot`] then runs the guarded call on
-//! the finished module with a [`PreInitRunner`], and writes the memory and the
-//! mutable globals it left back into the module as its data segments and its
-//! globals' initial values. `done` is one of those globals, so the snapshot
-//! starts with it set and the start function skips the call. The JS glue is
-//! the same in both modes: it calls the start function as it always does.
+//! With [`PreInitMode::Snapshot`], [`snapshot`] then runs the guarded call
+//! with a [`PreInitRunner`], before the JS is generated, and writes the memory
+//! and the mutable globals it left back into the module as its data segments
+//! and its globals' initial values. The module's start function is then the
+//! one it had before, so the functions, and the code and imports only they
+//! reached, are gone from both the module and its JS.
 //!
 //! The function may only run Wasm code. Before the snapshot there's no JS to
 //! answer an import, so a call to one fails the build. With
@@ -97,9 +97,11 @@ impl PreInitNames {
 pub struct PreInitPlan {
     memory: MemoryId,
     mode: PreInitMode,
-    /// The guarded call, and the start function that calls it.
+    /// The guarded call, and the start function that calls it and then
+    /// the module's previous start function, if it had one.
     run: FunctionId,
     start: FunctionId,
+    previous_start: Option<FunctionId>,
     names: PreInitNames,
 }
 
@@ -117,7 +119,7 @@ impl PreInitPlan {
 
 /// What a [`PreInitRunner`] runs.
 pub struct PreInitRun<'a> {
-    /// The finished module, with [`RUN_EXPORT`], [`MEMORY_EXPORT`] and a
+    /// The module, with [`RUN_EXPORT`], [`MEMORY_EXPORT`] and a
     /// [`GLOBAL_PREFIX`] export for each mutable global.
     pub wasm: &'a [u8],
     /// The type of each [`GLOBAL_PREFIX`] global, by position.
@@ -243,6 +245,7 @@ pub fn wire<S: AsRef<str>>(
         mode,
         run,
         start,
+        previous_start: previous,
         names,
     };
     Ok(Some(plan))
@@ -503,17 +506,18 @@ const MAX_DATA_SEGMENTS: usize = 10_000;
 const MIN_GAP: usize = 8;
 const PAGE: usize = 65536;
 
-/// Runs the function on the finished module and writes the state it left
-/// back into `module`, then removes what [`wire`] exported for it.
+/// Runs the functions on the module, before its JS is generated, and writes
+/// the state they left back into it, then removes what [`wire`] added.
 pub fn snapshot(
     module: &mut Module,
     plan: PreInitPlan,
     runner: &dyn PreInitRunner,
 ) -> Result<(), Error> {
     // The runner reaches the guarded call, the memory and the mutable globals
-    // through exports that only exist in the module it's given. They're added
-    // here, after the JS and TypeScript are generated and the module's been
-    // GC'd, so neither the generated types nor the GC ever see them.
+    // through exports that only exist in the module it's given, so neither
+    // the generated types nor the GC ever see them. It's given no start
+    // function: the runner calls the guarded call itself, and the rest of the
+    // start sequence calls the JS that the snapshot comes before.
     let mut globals = Vec::new();
     for global in module.globals.iter().filter(|g| g.mutable) {
         if matches!(global.kind, GlobalKind::Import(_)) {
@@ -537,7 +541,20 @@ pub fn snapshot(
     for (i, &id) in globals.iter().enumerate() {
         temporary_exports.push(module.exports.add(&format!("{GLOBAL_PREFIX}{i}"), id));
     }
+    let start = module.start.take();
+    // wasm-bindgen's own sections are only encoded with the JS.
+    let wit = module
+        .customs
+        .delete_typed::<crate::wit::NonstandardWitSection>();
+    let aux = module.customs.delete_typed::<crate::wit::WasmBindgenAux>();
     let wasm = module.emit_wasm();
+    if let Some(wit) = wit {
+        module.customs.add(*wit);
+    }
+    if let Some(aux) = aux {
+        module.customs.add(*aux);
+    }
+    module.start = start;
     for id in temporary_exports {
         module.exports.delete(id);
     }
@@ -587,15 +604,12 @@ pub fn snapshot(
     let memory = module.memories.get_mut(plan.memory);
     memory.initial = memory.initial.max((state.memory.len() / PAGE) as u64);
 
-    // The function's work is in the snapshot, so the start function stops
-    // calling it. Unless something else calls it, the function, everything
-    // only it reached and the `done` flag are now unreachable and the GC
-    // removes them.
-    if let FunctionKind::Local(start) = &mut module.funcs.get_mut(plan.start).kind {
-        start.builder_mut().func_body().instrs_mut().retain(
-            |(instr, _)| !matches!(instr, walrus::ir::Instr::Call(c) if c.func == plan.run),
-        );
-    }
+    // The functions' work is in the snapshot, so the module's start function
+    // is the one it had before. Unless something else calls them, the
+    // functions, everything only they reached and the `done` flag are now
+    // unreachable and the GC removes them, before the JS is generated.
+    debug_assert_eq!(module.start, Some(plan.start));
+    module.start = plan.previous_start;
     walrus::passes::gc::run(module);
     Ok(())
 }
@@ -764,9 +778,9 @@ mod tests {
         wire(&mut module, &["init"], PreInitMode::Snapshot)
             .unwrap()
             .unwrap();
-        // The JS generation and the GC run between `wire` and `snapshot`, so
-        // anything exported here would reach the generated types or keep
-        // dead globals alive.
+        // Without the snapshot the module goes on to the GC and the JS
+        // generation as it is, so anything exported here would reach the
+        // generated types or keep dead globals alive.
         let names = module
             .exports
             .iter()

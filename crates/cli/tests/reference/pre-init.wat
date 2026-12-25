@@ -9,7 +9,6 @@
   (export "memory" (memory 0))
   (export "square" (func $square))
   (export "__wbindgen_externrefs" (table $__wbindgen_externrefs))
-  (export "__wbindgen_start" (func $__wbindgen_pre_init_start))
+  (export "__wbindgen_start" (func 1))
   (func $square (;2;) (type 1) (param i32) (result i32))
-  (func $__wbindgen_pre_init_start (;3;) (type 2))
 )
