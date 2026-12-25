@@ -67,6 +67,7 @@
 
 use crate::wit::{AdapterKind, Instruction, NonstandardWitSection, WasmBindgenAux};
 use anyhow::{anyhow, bail, Error};
+use rayon::iter::ParallelIterator;
 
 /// The raw wasm export name of the `jspi::spawn_local` poll trampoline in
 /// `js_sys::futures::jspi`.
@@ -892,13 +893,16 @@ fn wrap_suspending(
 /// Rewrite all calls to suspending imports to go through the wrappers.
 pub(super) fn rewrite_calls(module: &mut Module, wrappers: &HashMap<FunctionId, FunctionId>) {
     let wrapper_ids: std::collections::HashSet<_> = wrappers.values().copied().collect();
-    for (func_id, func) in module.funcs.iter_local_mut() {
-        if wrapper_ids.contains(&func_id) {
-            continue;
-        }
-        let entry = func.entry_block();
-        ir::dfs_pre_order_mut(&mut CallRewriter { wrappers }, func, entry);
-    }
+    module
+        .funcs
+        .par_iter_local_mut()
+        .for_each(|(func_id, func)| {
+            if wrapper_ids.contains(&func_id) {
+                return;
+            }
+            let entry = func.entry_block();
+            ir::dfs_pre_order_mut(&mut CallRewriter { wrappers }, func, entry);
+        });
 }
 
 struct CallRewriter<'a> {

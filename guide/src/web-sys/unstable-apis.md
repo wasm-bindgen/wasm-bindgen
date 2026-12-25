@@ -40,3 +40,7 @@ Within `./.cargo/config.toml`:
 [build]
 rustflags = ["--cfg=web_sys_unstable_apis"]
 ```
+
+This flag only applies to `web-sys`. See
+[Experimental bindings and Temporal](../reference/types/js-sys.md#experimental-bindings-and-temporal)
+for the separate `js-sys` opt-ins.

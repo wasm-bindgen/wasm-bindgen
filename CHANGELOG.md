@@ -5,6 +5,20 @@
 
 ### Added
 
+### Changed
+
+* The `enable-interning` cache uses a faster hasher, and no longer hashes
+  strings that are longer than every interned one.
+  [#5550](https://github.com/wasm-bindgen/wasm-bindgen/pull/5550)
+
+### Fixed
+
+### Removed
+
+## [0.2.131](https://github.com/wasm-bindgen/wasm-bindgen/compare/0.2.130...0.2.131)
+
+### Added
+
 * Added `wasm_bindgen::ExportedClass`, which every exported struct
   implements: its `js_class()` returns the JS class the struct is exported
   as, so Rust can pass the class to JS or change it, such as its prototype
@@ -103,6 +117,10 @@
 * CLI MSRV bumped from 1.86 to 1.88, which `walrus` 0.29 requires.
   [#5495](https://github.com/wasm-bindgen/wasm-bindgen/pull/5495)
 
+* The CLI skips the second Wasm GC pass when the adapters it deleted were
+  not the only users of any Wasm item, which saves time on large modules.
+  [#5480](https://github.com/wasm-bindgen/wasm-bindgen/pull/5480)
+
 * Stabilized the `js_sys::Temporal` bindings and `Date::to_temporal_instant`,
   previously behind `js_sys_unstable_apis`, now that Temporal is Stage 4 and
   ships unflagged in Firefox 139, Chrome 144 and Node 26. They stay behind the
@@ -133,37 +151,29 @@
   the value as its `cause`. `unchecked_into` remains the unchecked cast.
   [#5446](https://github.com/wasm-bindgen/wasm-bindgen/pull/5446)
 
-* The experimental `#[wasm_bindgen(experimental_tokio)]` support targets the
-  hosted event loop of the current Tokio patchset (`1.54.1-cf.emscripten`),
-  which ticks itself from host callbacks and needs Emscripten 6.0.12 or
-  later. The mio patch is no longer needed. A `jspi, experimental_tokio`
-  export no longer admits a second invocation while one is parked, and
-  `--cfg tokio_unstable_jspi_hooks` is gone.
-  [#5466](https://github.com/wasm-bindgen/wasm-bindgen/pull/5466)
-
 * **Breaking (experimental):** the experimental
   `#[wasm_bindgen(experimental_tokio)]` support moves to Tokio's host-driven
-  `LocalEventLoop`, released in Tokio 1.55, so the Tokio patchset is no
-  longer needed. It leaves the host to the embedder: the
-  glue now registers the loop with Emscripten's host loop itself, and lives
-  in `js_sys::futures::tokio`, re-exported as `wasm_bindgen_futures::tokio`.
-  `EventLoop::from_local(rt)` becomes `EventLoop::from_builder(&mut builder)`,
-  which takes the builder's `on_work_available`, and the `Runtime` re-export
-  is gone. A JavaScript exception thrown through a tick aborts with either
-  panic strategy, a loop may be dropped inside another loop's tick, and
-  `--cfg wasm_bindgen_unstable_tokio` is a compile error with threads.
-  [#5485](https://github.com/wasm-bindgen/wasm-bindgen/pull/5485)
-
-* **Breaking (experimental):** `wasm_bindgen_futures::tokio` is reduced to one
-  type, `EventLoop`, a hosted event loop held by every root and task on it.
-  `schedule` becomes `EventLoop::current().schedule`, `schedule_isolated`
-  becomes `EventLoop::new().schedule`, `try_set_ambient` becomes
-  `EventLoop::from_local(rt).set_ambient()`, and `with_ambient` is removed
-  (`EventLoop::ambient()` returns the ambient loop). `EventLoop::spawn` keeps
+  `LocalEventLoop`, released in Tokio 1.55 behind `--cfg tokio_unstable`. It
+  needs Emscripten 6.0.12 or later, and the Tokio and mio patches and
+  `--cfg tokio_unstable_jspi_hooks` are gone. The glue registers the loop
+  with Emscripten's host loop itself, and lives in `js_sys::futures::tokio`,
+  re-exported as `wasm_bindgen_futures::tokio`, as one type: `EventLoop`, a
+  hosted event loop held by every root and task on it. `schedule` becomes
+  `EventLoop::current().schedule`, `schedule_isolated` becomes
+  `EventLoop::new().schedule`, `try_set_ambient(rt)` becomes
+  `EventLoop::from_builder(&mut builder)?.set_ambient()`, `with_ambient` is
+  removed (`EventLoop::ambient()` returns the ambient loop), and the
+  `LocalEventLoop` and `Runtime` re-exports are gone. `EventLoop::spawn` keeps
   an isolated loop alive past its root, for work such as a `ctx.waitUntil`,
   and `EventLoop::enter` roots the `experimental_tokio` exports it calls on a
-  host-owned loop, such as one per Durable Object instance.
-  [#5467](https://github.com/wasm-bindgen/wasm-bindgen/pull/5467)
+  host-owned loop, such as one per Durable Object instance. A `jspi,
+  experimental_tokio` export no longer admits a second invocation while one
+  is parked, a JavaScript exception thrown through a tick aborts with either
+  panic strategy, a loop may be dropped inside another loop's tick, and
+  `--cfg wasm_bindgen_unstable_tokio` is a compile error with threads.
+  [#5466](https://github.com/wasm-bindgen/wasm-bindgen/pull/5466),
+  [#5467](https://github.com/wasm-bindgen/wasm-bindgen/pull/5467),
+  [#5485](https://github.com/wasm-bindgen/wasm-bindgen/pull/5485)
 
 * Awaiting a `js_sys::Promise<T, E>` converts the rejection reason through
   `E: From<JsValue>` rather than `E: FromWasmAbi`, as a `catch` import's
@@ -202,11 +212,36 @@
   so those uses need updating by hand.
   [#5468](https://github.com/wasm-bindgen/wasm-bindgen/pull/5468)
 
-* The `enable-interning` cache uses a faster hasher, and no longer hashes
-  strings that are longer than every interned one.
-  [#5550](https://github.com/wasm-bindgen/wasm-bindgen/pull/5550)
+* Strings of up to 12 ASCII characters passed from Rust to JS are now built in
+  the generated glue instead of with `TextDecoder`, whose fixed cost per call
+  dominates for short strings.
+  [#5548](https://github.com/wasm-bindgen/wasm-bindgen/pull/5548)
+
+* The `wasm-bindgen` binary no longer frees the module before it exits, which
+  saves time on large modules.
+  [#5556](https://github.com/wasm-bindgen/wasm-bindgen/pull/5556)
+
+* The CLI uses a map to find export names. Before, it examined all the
+  exports of the module for each name. For modules with many exports, bindgen
+  is approximately 30% faster.
+  [#5479](https://github.com/wasm-bindgen/wasm-bindgen/pull/5479)
+
+* The CLI processes functions in parallel in the passes that visit every
+  function. On a module with 100,000 functions, bindgen took 17% less time.
+  [#5481](https://github.com/wasm-bindgen/wasm-bindgen/pull/5481)
+  [#5482](https://github.com/wasm-bindgen/wasm-bindgen/pull/5482)
 
 ### Fixed
+
+* C-style enums no longer trip `clippy::float_cmp` in the comparisons that
+  the `f64` ABI from [#5384](https://github.com/wasm-bindgen/wasm-bindgen/pull/5384)
+  generates.
+  [#5540](https://github.com/wasm-bindgen/wasm-bindgen/pull/5540)
+
+* Methods using the `Self` type in their signature now report a missing
+  `#[wasm_bindgen]` on the surrounding `impl` block instead of producing
+  errors from the generated associated items.
+  [#5558](https://github.com/wasm-bindgen/wasm-bindgen/pull/5558)
 
 * Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and
   `--split-debug-info` write now has location lists and local indices that
@@ -295,7 +330,10 @@
   of a sync export.
   [#5474](https://github.com/wasm-bindgen/wasm-bindgen/pull/5474)
 
-### Removed
+* Exports that return through a stack slot (`retptr`) no longer throw
+  `Cannot convert <n> to a BigInt` on `wasm64-unknown-unknown`. The slot
+  pointer is now passed as a `BigInt`, matching the export's `i64` parameter.
+  [#5452](https://github.com/wasm-bindgen/wasm-bindgen/pull/5452)
 
 ## [0.2.130](https://github.com/wasm-bindgen/wasm-bindgen/compare/0.2.129...0.2.130)
 

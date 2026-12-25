@@ -24,7 +24,7 @@
 //! [`Display`](core::fmt::Display) trait (which provides `to_string()` via
 //! [`ToString`]) and still expose the JavaScript `toString()` functionality.
 
-#![doc(html_root_url = "https://docs.rs/js-sys/0.2")]
+#![doc(html_root_url = "https://docs.rs/js-sys/0.3")]
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(target_feature = "atomics", feature(thread_local))]
 #![cfg_attr(target_feature = "atomics", feature(stdarch_wasm_atomic_wait))]
