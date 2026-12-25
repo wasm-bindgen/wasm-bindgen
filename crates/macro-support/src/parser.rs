@@ -4004,6 +4004,7 @@ mod tests {
             Vec::new(),
             syn::parse_quote!(pub),
             FunctionPosition::Free,
+            false,
             None,
         );
         assert!(result.is_ok());
