@@ -31,6 +31,7 @@ pub mod char;
 pub mod classes;
 pub mod closures;
 pub mod comments;
+pub mod double_ref;
 pub mod duplicate_deps;
 pub mod duplicates;
 pub mod enum_vecs;
