@@ -12,6 +12,10 @@ export function maybe_panic(x) {
     }
     return ret >>> 0;
 }
+export function __wbg___wbindgen_jsval_eq_a6eb8430514a3851(arg0, arg1) {
+    const ret = arg0 === arg1;
+    return ret;
+}
 export function __wbg___wbindgen_panic_error_ca020a0b6d571555(arg0) {
     const ret = new PanicError(arg0);
     return ret;
