@@ -9,6 +9,10 @@
 
 ### Fixed
 
+* The `wasm-bindgen` CLI reports an error instead of panicking when it
+  encounters an unknown descriptor or slice mode.
+  [#5528](https://github.com/wasm-bindgen/wasm-bindgen/pull/5528)
+
 ### Removed
 
 ## [0.2.131](https://github.com/wasm-bindgen/wasm-bindgen/compare/0.2.130...0.2.131)
