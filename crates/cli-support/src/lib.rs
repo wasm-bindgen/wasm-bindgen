@@ -34,6 +34,9 @@ mod suggest;
 mod transforms;
 pub mod wasm2es6js;
 
+pub use transforms::pre_init::emscripten::{
+    shift_source_map, write_snapshot as write_pre_init_snapshot,
+};
 pub use transforms::pre_init::PreInitMode;
 mod wasm_conventions;
 mod wit;
@@ -125,6 +128,13 @@ impl Bindgen {
         let externref =
             env::var("WASM_BINDGEN_ANYREF").is_ok() || env::var("WASM_BINDGEN_EXTERNREF").is_ok();
         let multi_value = env::var("WASM_BINDGEN_MULTI_VALUE").is_ok();
+        // How an Emscripten build asks for the snapshot, since emcc runs
+        // wasm-bindgen with arguments of its own.
+        let pre_init_mode = if env::var_os("WASM_BINDGEN_PRE_INIT_SNAPSHOT").is_some() {
+            PreInitMode::Snapshot
+        } else {
+            PreInitMode::Runtime
+        };
         Bindgen {
             input: Input::None,
             out_name: None,
@@ -156,7 +166,7 @@ impl Bindgen {
             force_enable_abort_handler: false,
             js_string_builtins: false,
             pre_init_exports: Vec::new(),
-            pre_init_mode: PreInitMode::Runtime,
+            pre_init_mode,
         }
     }
 
@@ -419,7 +429,12 @@ impl Bindgen {
     /// [`PreInitMode::Snapshot`] they run at build time and the module starts
     /// from the memory they left; a call to an import fails the build. With
     /// [`PreInitMode::Runtime`], the default, they run at instantiation, and a
-    /// call to an import throws.
+    /// call to an import throws. `WASM_BINDGEN_PRE_INIT_SNAPSHOT` in the
+    /// environment makes [`PreInitMode::Snapshot`] the default.
+    ///
+    /// An Emscripten build's snapshot is taken from emcc's output instead:
+    /// its glue hands it to a hook, and [`write_pre_init_snapshot`] writes it
+    /// into the module.
     pub fn pre_init_mode(&mut self, mode: PreInitMode) -> &mut Bindgen {
         self.pre_init_mode = mode;
         self
@@ -710,12 +725,8 @@ impl Bindgen {
                 transforms::pre_init::describe_requests(&self.pre_init_exports, &listed_pre_init)
             );
         } else if self.mode.emscripten() {
-            if self.pre_init_mode == PreInitMode::Snapshot {
-                bail!(
-                    "the pre-init snapshot of an Emscripten build has to be taken from \
-                     Emscripten's final output, not by wasm-bindgen"
-                );
-            }
+            // The snapshot is taken through the glue, which hands it to a
+            // hook (`transforms::pre_init::emscripten`).
             pre_init_names = transforms::pre_init::wire_emscripten(&mut module, &pre_init_exports)?;
             None
         } else {

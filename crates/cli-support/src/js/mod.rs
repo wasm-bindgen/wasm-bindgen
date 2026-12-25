@@ -1935,16 +1935,21 @@ if (require('worker_threads').isMainThread) {{
         };
         // Pre-init functions (`transforms::pre_init::wire_emscripten`) run
         // before the start function.
+        // With the snapshot asked for, the glue then hands the memory to the
+        // snapshot hook, if one is set, and starts nothing else.
         let pre_init_logic = if self
             .module
             .exports
             .iter()
             .any(|e| e.name == crate::transforms::pre_init::RUN_EXPORT)
         {
-            format!(
-                "{}();",
-                emscripten_mangle(crate::transforms::pre_init::RUN_EXPORT)
-            )
+            let run = emscripten_mangle(crate::transforms::pre_init::RUN_EXPORT);
+            let hook = if self.config.pre_init_mode == crate::PreInitMode::Snapshot {
+                crate::transforms::pre_init::emscripten::hook_js(&run)
+            } else {
+                String::new()
+            };
+            format!("{run}();\n{hook}")
         } else {
             String::new()
         };

@@ -42,8 +42,10 @@
 //! is how Emscripten builds get them: Emscripten's linker runs wasm-bindgen
 //! with arguments of its own. There, [`wire_emscripten`] wires them for the
 //! JS start sequence Emscripten has instead of a start function, and the
-//! snapshot is a step on the linker's final output.
+//! snapshot is taken through the glue, from the linker's final output (see
+//! [`emscripten`]).
 
+pub mod emscripten;
 mod node;
 
 pub use node::NodeRunner;
@@ -331,13 +333,11 @@ pub fn describe_requests(named: &[String], listed: &[String]) -> String {
 ///
 /// While they run, each call to one of wasm-bindgen's imports calls
 /// [`ERROR_IMPORT`] first, which aborts naming the function: only Wasm code
-/// may run. The C
-/// runtime's imports (heap growth, clocks) are left alone. The snapshot, a
-/// step on Emscripten's final output, answers them with Emscripten's own JS
-/// and keeps the state only if it's reproducible; it then empties
-/// [`RUN_EXPORT`], so nothing writes `in_pre_init` and an optimizer folds the
-/// checks away. Returns the names [`ERROR_IMPORT`]'s JS needs, which are
-/// empty when the module has none of the exports.
+/// may run. The C runtime's imports (heap growth, clocks) are left alone:
+/// the glue answers them. The snapshot (see [`emscripten`]) empties
+/// [`RUN_EXPORT`], so nothing writes `in_pre_init` any more and an optimizer
+/// can fold the checks away. Returns the names [`ERROR_IMPORT`]'s JS needs,
+/// which are empty when the module has none of the exports.
 pub fn wire_emscripten<S: AsRef<str>>(
     module: &mut Module,
     exports: &[S],
@@ -653,7 +653,7 @@ pub fn snapshot(
         })
         .map_err(|e| describe_imports(module, e))
         .context("pre-init failed")?;
-    if state.memory.len() % PAGE != 0 {
+    if !state.memory.len().is_multiple_of(PAGE) {
         bail!("pre-init: the runner returned a malformed state");
     }
 
