@@ -82,7 +82,7 @@ pub struct PreInitPlan {
 
 impl PreInitPlan {
     /// Whether [`snapshot`] has to run.
-    pub fn snapshot(&self) -> bool {
+    pub fn takes_snapshot(&self) -> bool {
         self.mode == PreInitMode::Snapshot
     }
 }

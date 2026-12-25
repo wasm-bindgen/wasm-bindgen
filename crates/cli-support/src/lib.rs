@@ -741,7 +741,7 @@ impl Bindgen {
         } = cx.finalize(stem)?;
         let npm_dependencies = cx.npm_dependencies.clone();
         drop(cx);
-        if let Some(plan) = pre_init_plan.filter(|p| p.snapshot()) {
+        if let Some(plan) = pre_init_plan.filter(|p| p.takes_snapshot()) {
             let runner = transforms::pre_init::NodeRunner::find()?;
             transforms::pre_init::snapshot(&mut module, plan, &runner)?;
         }
