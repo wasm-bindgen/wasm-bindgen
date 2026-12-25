@@ -83,6 +83,28 @@ pub struct FinalizedOutput {
     pub emscripten_extern_pre_js: String,
 }
 
+/// A `walrus::ExportItem` that can be a `HashMap` key.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum ExportKey {
+    Function(walrus::FunctionId),
+    Table(walrus::TableId),
+    Memory(walrus::MemoryId),
+    Global(walrus::GlobalId),
+    Tag(walrus::TagId),
+}
+
+impl From<walrus::ExportItem> for ExportKey {
+    fn from(item: walrus::ExportItem) -> Self {
+        match item {
+            walrus::ExportItem::Function(id) => ExportKey::Function(id),
+            walrus::ExportItem::Table(id) => ExportKey::Table(id),
+            walrus::ExportItem::Memory(id) => ExportKey::Memory(id),
+            walrus::ExportItem::Global(id) => ExportKey::Global(id),
+            walrus::ExportItem::Tag(id) => ExportKey::Tag(id),
+        }
+    }
+}
+
 pub struct Context<'a> {
     globals: String,
     /// ES module `import` statements collected during codegen, emitted at the
@@ -121,6 +143,11 @@ pub struct Context<'a> {
 
     /// All identifiers defined at module scope through exports or imports.
     defined_identifiers: IdentScope,
+
+    /// Names already returned by `export_name_of`, which otherwise scans
+    /// every export of the module. Exports are never removed or renamed
+    /// during JS generation, so an entry stays valid.
+    export_names: HashMap<ExportKey, String>,
 
     /// Module-scope identifiers handed out while generating the current
     /// adapter body, which its arguments must not shadow. Reset by
@@ -359,6 +386,7 @@ impl<'a> Context<'a> {
             imported_names: Default::default(),
             js_imports: Default::default(),
             defined_identifiers: Default::default(),
+            export_names: Default::default(),
             body_refs: Default::default(),
             wasm_import_definitions: Default::default(),
             typescript_refs: Default::default(),
@@ -7401,17 +7429,27 @@ if (require('worker_threads').isMainThread) {{
     }
 
     fn export_name_of(&mut self, id: impl Into<walrus::ExportItem>) -> String {
+        let id = id.into();
+        let key = ExportKey::from(id);
+        if let Some(name) = self.export_names.get(&key) {
+            return name.clone();
+        }
+        let name = self.find_or_add_export(id);
+        self.export_names.insert(key, name.clone());
+        name
+    }
+
+    /// Returns the name of the first export of `id`, adding an export if
+    /// there is none.
+    fn find_or_add_export(&mut self, id: walrus::ExportItem) -> String {
         use walrus::ExportItem::*;
 
-        let id = id.into();
-        let export = self.module.exports.iter().find(|e| match (e.item, id) {
-            (Function(a), Function(b)) => a == b,
-            (Table(a), Table(b)) => a == b,
-            (Memory(a), Memory(b)) => a == b,
-            (Global(a), Global(b)) => a == b,
-            (Tag(a), Tag(b)) => a == b,
-            _ => false,
-        });
+        let key = ExportKey::from(id);
+        let export = self
+            .module
+            .exports
+            .iter()
+            .find(|e| ExportKey::from(e.item) == key);
         if let Some(export) = export {
             return export.name.clone();
         }
@@ -8224,7 +8262,72 @@ fn write_es_import(dest: &mut String, module: &str, items: &[(String, Option<Str
 
 #[cfg(test)]
 mod tests {
-    use super::IdentScope;
+    use super::{Context, IdentScope};
+    use crate::transforms::parse_wat;
+    use crate::wit::{NonstandardWitSection, WasmBindgenAux};
+    use crate::Bindgen;
+
+    #[test]
+    fn export_name_of_returns_the_first_export_name() {
+        let mut module = parse_wat(
+            r#"(module
+                (func $f)
+                (export "first" (func $f))
+                (export "second" (func $f)))"#,
+        );
+        let f = module.exports.get_func("second").unwrap();
+        let (config, wit, aux) = (
+            Bindgen::new(),
+            NonstandardWitSection::default(),
+            WasmBindgenAux::default(),
+        );
+        let mut cx = Context::new(&mut module, &config, &wit, &aux).unwrap();
+        assert_eq!(cx.export_name_of(f), "first");
+        assert_eq!(cx.module.exports.iter().count(), 2);
+    }
+
+    #[test]
+    fn export_name_of_returns_the_export_that_it_added() {
+        let mut module = parse_wat(
+            r#"(module
+                (func $unexported)
+                (func $exported)
+                (export "exported" (func $exported)))"#,
+        );
+        let unexported = module.funcs.by_name("unexported").unwrap();
+        let (config, wit, aux) = (
+            Bindgen::new(),
+            NonstandardWitSection::default(),
+            WasmBindgenAux::default(),
+        );
+        let mut cx = Context::new(&mut module, &config, &wit, &aux).unwrap();
+        let name = cx.export_name_of(unexported);
+        assert_eq!(name, "unexported");
+        assert_eq!(cx.export_name_of(unexported), name);
+        assert_eq!(cx.module.exports.iter().count(), 2);
+        assert_eq!(cx.module.exports.get_func(&name).unwrap(), unexported);
+    }
+
+    #[test]
+    fn export_name_of_finds_an_export_added_elsewhere() {
+        let mut module = parse_wat(
+            r#"(module
+                (func $a)
+                (func $b))"#,
+        );
+        let a = module.funcs.by_name("a").unwrap();
+        let b = module.funcs.by_name("b").unwrap();
+        let (config, wit, aux) = (
+            Bindgen::new(),
+            NonstandardWitSection::default(),
+            WasmBindgenAux::default(),
+        );
+        let mut cx = Context::new(&mut module, &config, &wit, &aux).unwrap();
+        assert_eq!(cx.export_name_of(a), "a");
+        cx.module.exports.add("direct", b);
+        assert_eq!(cx.export_name_of(b), "direct");
+        assert_eq!(cx.module.exports.iter().count(), 2);
+    }
 
     #[test]
     fn ident_scope_suffixes_taken_names() {

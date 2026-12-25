@@ -5,6 +5,22 @@
 
 ### Added
 
+* Added the `#[wasm_bindgen(auto_rename)]` attribute, which gives `snake_case`
+  functions, methods, getters, setters, struct fields and parameters a
+  `camelCase` JS name. It applies to exported structs, `impl` blocks and
+  functions, and to `extern "C"` blocks.
+  [#5560](https://github.com/wasm-bindgen/wasm-bindgen/pull/5560)
+
+### Changed
+
+### Fixed
+
+### Removed
+
+## [0.2.131](https://github.com/wasm-bindgen/wasm-bindgen/compare/0.2.130...0.2.131)
+
+### Added
+
 * Added `wasm_bindgen::ExportedClass`, which every exported struct
   implements: its `js_class()` returns the JS class the struct is exported
   as, so Rust can pass the class to JS or change it, such as its prototype
@@ -97,12 +113,6 @@
   all of its `pub` fields read-only, instead of repeating the attribute on
   each field.
   [#4754](https://github.com/wasm-bindgen/wasm-bindgen/issues/4754)
-
-* Added the `#[wasm_bindgen(auto_rename)]` attribute, which gives `snake_case`
-  functions, methods, getters, setters, struct fields and parameters a
-  `camelCase` JS name. It applies to exported structs, `impl` blocks and
-  functions, and to `extern "C"` blocks.
-  [#5560](https://github.com/wasm-bindgen/wasm-bindgen/pull/5560)
 
 ### Changed
 
@@ -213,9 +223,15 @@
   saves time on large modules.
   [#5556](https://github.com/wasm-bindgen/wasm-bindgen/pull/5556)
 
+* The CLI uses a map to find export names. Before, it examined all the
+  exports of the module for each name. For modules with many exports, bindgen
+  is approximately 30% faster.
+  [#5479](https://github.com/wasm-bindgen/wasm-bindgen/pull/5479)
+
 * The CLI processes functions in parallel in the passes that visit every
   function. On a module with 100,000 functions, bindgen took 17% less time.
   [#5481](https://github.com/wasm-bindgen/wasm-bindgen/pull/5481)
+  [#5482](https://github.com/wasm-bindgen/wasm-bindgen/pull/5482)
 
 ### Fixed
 
@@ -223,6 +239,11 @@
   the `f64` ABI from [#5384](https://github.com/wasm-bindgen/wasm-bindgen/pull/5384)
   generates.
   [#5540](https://github.com/wasm-bindgen/wasm-bindgen/pull/5540)
+
+* Methods using the `Self` type in their signature now report a missing
+  `#[wasm_bindgen]` on the surrounding `impl` block instead of producing
+  errors from the generated associated items.
+  [#5558](https://github.com/wasm-bindgen/wasm-bindgen/pull/5558)
 
 * Updated `walrus` to 0.29.1. The DWARF that `--keep-debug` and
   `--split-debug-info` write now has location lists and local indices that
@@ -311,7 +332,10 @@
   of a sync export.
   [#5474](https://github.com/wasm-bindgen/wasm-bindgen/pull/5474)
 
-### Removed
+* Exports that return through a stack slot (`retptr`) no longer throw
+  `Cannot convert <n> to a BigInt` on `wasm64-unknown-unknown`. The slot
+  pointer is now passed as a `BigInt`, matching the export's `i64` parameter.
+  [#5452](https://github.com/wasm-bindgen/wasm-bindgen/pull/5452)
 
 ## [0.2.130](https://github.com/wasm-bindgen/wasm-bindgen/compare/0.2.129...0.2.130)
 

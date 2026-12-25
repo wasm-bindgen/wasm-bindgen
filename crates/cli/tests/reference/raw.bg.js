@@ -51,7 +51,7 @@ export function test1(test) {
     const ret = wasm.test1(test);
     return ret >>> 0;
 }
-export function __wbg___wbindgen_throw_4c88d8bf264fd984(arg0, arg1) {
+export function __wbg___wbindgen_throw_a69a1cfc42edeaa0(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
 }
 export function __wbg_do_a0ba2606225d4465(arg0) {

@@ -191,11 +191,11 @@ export function optional_nullable_struct(o, v) {
 export function some_nullable(a, b, c) {
     wasm.some_nullable(a === undefined ? Number.MAX_SAFE_INTEGER : a === null ? Number.MAX_SAFE_INTEGER - 1 : (a) >>> 0, b === null ? Number.MAX_SAFE_INTEGER - 1 : (b) >>> 0, c === undefined ? Number.MAX_SAFE_INTEGER : c === null ? Number.MAX_SAFE_INTEGER - 1 : (c) >>> 0);
 }
-export function __wbg___wbindgen_is_undefined_be5b34249ff1fc15(arg0) {
+export function __wbg___wbindgen_is_undefined_d7900680c4b516fa(arg0) {
     const ret = arg0 === undefined;
     return ret;
 }
-export function __wbg___wbindgen_throw_4c88d8bf264fd984(arg0, arg1) {
+export function __wbg___wbindgen_throw_a69a1cfc42edeaa0(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
 }
 export function __wbindgen_init_externref_table() {
