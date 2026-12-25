@@ -1,39 +1,35 @@
 use core::hash::{BuildHasherDefault, Hasher};
 
-pub(crate) type BuildFxHasher = BuildHasherDefault<FxHasher>;
+pub(crate) type BuildKeyHasher = BuildHasherDefault<KeyHasher>;
 
-const SEED: u64 = 0x517c_c1b7_2722_0a95;
-
-/// The multiply-rotate hash from Firefox and older versions of rustc. It is
-/// cheap on short strings but isn't collision resistant.
+/// A multiply-xorshift hash over 8-byte words. It is cheap on short strings
+/// but isn't collision resistant.
 #[derive(Default)]
-pub(crate) struct FxHasher(u64);
+pub(crate) struct KeyHasher(u64);
 
-impl FxHasher {
-    fn add(&mut self, word: u64) {
-        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(SEED);
-    }
+/// Multiplying only moves bits up, so the shift brings them back down. Without
+/// it, a change at the end of one word could be cancelled out by the next word.
+fn mix(hash: u64) -> u64 {
+    let hash = hash.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    hash ^ (hash >> 32)
 }
 
-impl Hasher for FxHasher {
+impl Hasher for KeyHasher {
     fn write(&mut self, bytes: &[u8]) {
         let mut words = bytes.chunks_exact(8);
         for word in &mut words {
-            self.add(u64::from_le_bytes(word.try_into().unwrap()));
+            self.0 = mix(self.0 ^ u64::from_le_bytes(word.try_into().unwrap()));
         }
-        for byte in words.remainder() {
-            self.add(u64::from(*byte));
+        let tail = words.remainder();
+        if !tail.is_empty() {
+            let word = tail.iter().fold(0, |word, b| (word << 8) | u64::from(*b));
+            self.0 = mix(self.0 ^ word);
         }
     }
 
-    fn write_usize(&mut self, n: usize) {
-        self.add(n as u64);
-    }
-
+    // Mixed once more so that the end of the last word reaches the low bits,
+    // which pick the bucket.
     fn finish(&self) -> u64 {
-        // Without this, keys that differ only in the last bytes of a word share
-        // their low bits, which are the ones that pick a bucket.
-        let hash = (self.0 ^ (self.0 >> 32)).wrapping_mul(SEED);
-        hash ^ (hash >> 32)
+        mix(self.0)
     }
 }

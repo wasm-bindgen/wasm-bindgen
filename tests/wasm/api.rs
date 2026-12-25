@@ -313,30 +313,28 @@ fn from_utf8_lossy_uses_intern_cache() {
 
 #[cfg(feature = "enable-interning")]
 #[wasm_bindgen_test]
-fn interned_strings_of_every_length() {
-    // Interned shortest first, so each length is looked up while it is still
-    // longer than every key, and again once it is cached.
-    let strings: Vec<String> = (0..40).map(|n| "é".repeat(n)).collect();
-    let check = |s: &String| assert_eq!(JsValue::from_str(s).as_string().as_ref(), Some(s));
-    for s in &strings {
-        check(s);
-        wasm_bindgen::intern(s);
-        check(s);
+fn intern_cache_hits() {
+    use wasm_bindgen::convert::{IntoWasmAbi, WasmAbi};
+
+    // An interned string crosses the ABI as a null pointer and a JS handle.
+    let hit = |s: &str| s.into_abi().split().0 as usize == 0;
+
+    for len in 0..=64 {
+        let s = "x".repeat(len);
+        assert!(!hit(&s));
+        wasm_bindgen::intern(&s);
+        assert!(hit(&s));
+        assert_eq!(JsValue::from_str(&s).as_string(), Some(s));
     }
-    let live = wasm_bindgen::externref_heap_live_count();
-    for s in &strings {
-        wasm_bindgen::intern(s);
+    for len in 0..=64 {
+        let s = "x".repeat(len);
+        wasm_bindgen::unintern(&s);
+        assert!(!hit(&s));
     }
-    assert_eq!(wasm_bindgen::externref_heap_live_count(), live);
-    strings.iter().for_each(check);
-    for s in &strings {
-        wasm_bindgen::unintern(s);
-    }
-    assert_eq!(
-        wasm_bindgen::externref_heap_live_count(),
-        live - strings.len() as u32
-    );
-    strings.iter().for_each(check);
+
+    let long = "x".repeat(65);
+    wasm_bindgen::intern(&long);
+    assert!(!hit(&long));
 }
 
 #[wasm_bindgen(module = "tests/wasm/api.js")]

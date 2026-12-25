@@ -7,8 +7,8 @@
 
 ### Changed
 
-* The `enable-interning` cache uses a faster hasher, and no longer hashes
-  strings that are longer than every interned one.
+* The `enable-interning` cache uses a faster hasher, and no longer caches or
+  looks up strings longer than 64 bytes, which cost more to look up than to send.
   [#5550](https://github.com/wasm-bindgen/wasm-bindgen/pull/5550)
 
 ### Fixed
