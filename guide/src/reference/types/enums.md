@@ -228,6 +228,15 @@ export type Outer = "loading" | Inner | Theme | Foo;
 export function maybe(o?: Outer | null): Outer | undefined;
 ```
 
+An optional dynamic union cannot declare a variant with the same empty
+value as the outer wrapper. `Option` reads both `undefined` and `null` as
+`None`, while `Nullable` reserves `null`. For example, `Option<Union>` is
+rejected if a variant contains `Option<T>`, `Nullable<T>`, `()`,
+`wasm_bindgen::sys::Undefined` or `Null`, even through a nested union.
+
+An opaque payload (`JsValue`, an untyped import, or a fallback variant)
+holding `undefined` or `null` is read as the corresponding outer empty value.
+
 ### Hiding the type alias
 
 By default the generated TypeScript alias is emitted as `export type`. To

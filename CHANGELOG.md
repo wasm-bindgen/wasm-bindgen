@@ -194,6 +194,11 @@
   from Rust is still `undefined`.
   [#5463](https://github.com/wasm-bindgen/wasm-bindgen/pull/5463)
 
+* **Breaking:** generating bindings now rejects an optional dynamic union
+  when a variant explicitly declares an empty value reserved by the outer
+  wrapper. Opaque imports and fallback variants remain supported.
+  [#5500](https://github.com/wasm-bindgen/wasm-bindgen/issues/5500)
+
 * **Breaking:** `T | null | undefined` is now `Nullable<Option<T>>` rather than
   `Option<Nullable<T>>`, which no longer crosses the boundary. The outer
   `Nullable` claims `null` and the `Option` inside reads the rest, so

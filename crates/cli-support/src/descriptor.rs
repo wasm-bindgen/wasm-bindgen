@@ -437,6 +437,31 @@ impl Descriptor {
         }
     }
 
+    /// Only declared empty states overlap the outer wrapper. Opaque imports
+    /// and fallback variants have no empty state of their own.
+    pub fn untagged_js_may_be_undefined(&self) -> bool {
+        match self {
+            Descriptor::Unit | Descriptor::Option(_) => true,
+            Descriptor::NamedExternref(name) => name == "undefined",
+            Descriptor::Nullable(inner) => inner.untagged_js_may_be_undefined(),
+            Descriptor::DynamicUnion { variant_types, .. } => {
+                variant_types.iter().any(Self::untagged_js_may_be_undefined)
+            }
+            _ => false,
+        }
+    }
+
+    pub fn untagged_js_may_be_null(&self) -> bool {
+        match self {
+            Descriptor::Option(_) | Descriptor::Nullable(_) => true,
+            Descriptor::NamedExternref(name) => name == "null",
+            Descriptor::DynamicUnion { variant_types, .. } => {
+                variant_types.iter().any(Self::untagged_js_may_be_null)
+            }
+            _ => false,
+        }
+    }
+
     /// How `mode` fits this import argument: whether it acts, which it does
     /// only on a sequence of its key's shape with a typed-array form, or why it
     /// can't be honoured. Elsewhere an inherited mode has nothing to do, as
@@ -637,6 +662,59 @@ fn seq_modes_apply_by_shape() {
     assert!(fit(explicit, &[REF, SLICE, REF, STRING]).is_err());
     assert!(fit(copy, &[REFMUT, SLICE, U8]).is_err());
     assert!(fit(copy, &[OPTIONAL, REFMUT, SLICE, U8]).is_err());
+}
+
+#[test]
+fn untagged_js_empty_values() {
+    let option = Descriptor::Option(Box::new(Descriptor::U32));
+    assert!(option.untagged_js_may_be_undefined());
+    assert!(option.untagged_js_may_be_null());
+
+    let nullable = Descriptor::Nullable(Box::new(Descriptor::U32));
+    assert!(!nullable.untagged_js_may_be_undefined());
+    assert!(nullable.untagged_js_may_be_null());
+
+    let nullable_option = Descriptor::Nullable(Box::new(option.clone()));
+    assert!(nullable_option.untagged_js_may_be_undefined());
+    assert!(nullable_option.untagged_js_may_be_null());
+
+    assert!(!Descriptor::Externref.untagged_js_may_be_undefined());
+    assert!(!Descriptor::Externref.untagged_js_may_be_null());
+    assert!(Descriptor::Unit.untagged_js_may_be_undefined());
+    assert!(!Descriptor::Unit.untagged_js_may_be_null());
+    assert!(!Descriptor::U32.untagged_js_may_be_undefined());
+    assert!(!Descriptor::U32.untagged_js_may_be_null());
+
+    let undefined = Descriptor::NamedExternref("undefined".into());
+    assert!(undefined.untagged_js_may_be_undefined());
+    assert!(!undefined.untagged_js_may_be_null());
+    let null = Descriptor::NamedExternref("null".into());
+    assert!(!null.untagged_js_may_be_undefined());
+    assert!(null.untagged_js_may_be_null());
+    let any = Descriptor::NamedExternref("any".into());
+    assert!(!any.untagged_js_may_be_undefined());
+    assert!(!any.untagged_js_may_be_null());
+    let nominal = Descriptor::NamedExternref("Shape".into());
+    assert!(!nominal.untagged_js_may_be_undefined());
+    assert!(!nominal.untagged_js_may_be_null());
+
+    let nested = Descriptor::DynamicUnion {
+        name: "Nested".into(),
+        variant_types: vec![nullable_option],
+        unique_crate_identifier: String::new(),
+        module_hash: 0,
+    };
+    assert!(nested.untagged_js_may_be_undefined());
+    assert!(nested.untagged_js_may_be_null());
+
+    let safe = Descriptor::DynamicUnion {
+        name: "Safe".into(),
+        variant_types: vec![Descriptor::U32, Descriptor::String],
+        unique_crate_identifier: String::new(),
+        module_hash: 0,
+    };
+    assert!(!safe.untagged_js_may_be_undefined());
+    assert!(!safe.untagged_js_may_be_null());
 }
 
 impl Function {

@@ -6886,6 +6886,7 @@ fn run_jspi_test(
     };
 
     let mut project = Project::new(name);
+    let repo = REPO_ROOT.display();
     project.file("src/lib.rs", lib_rs).file(
         "Cargo.toml",
         &format!(
@@ -6911,8 +6912,6 @@ fn run_jspi_test(
                 [profile.dev]
                 codegen-units = 1
             ",
-            name = name,
-            repo = REPO_ROOT.display(),
         ),
     );
 
@@ -7406,6 +7405,202 @@ assert.strictEqual(wasm.parse_ok('{}'), true);
         .current_dir(&out_dir)
         .assert()
         .success();
+}
+
+#[test]
+fn optional_dynamic_union_with_empty_variant_is_rejected() {
+    let union = r#"
+        use wasm_bindgen::prelude::*;
+
+        #[wasm_bindgen]
+        pub enum MyUnion {
+            Idle = "idle",
+            Maybe(Option<u32>),
+        }
+    "#;
+
+    let mut argument = Project::new("optional_dynamic_union_argument_empty_variant");
+    argument.file(
+        "src/lib.rs",
+        &format!(
+            r#"{union}
+            #[wasm_bindgen]
+            pub fn take(value: Option<MyUnion>) {{
+                let _ = value;
+            }}
+        "#
+        ),
+    );
+    let err = argument.wasm_bindgen("--target web").unwrap_err();
+    let err = format!("{err:#}");
+    assert!(
+        err.contains("failed to generate a binding for argument 1 of `take`"),
+        "{err}"
+    );
+    assert!(
+        err.contains("dynamic union `MyUnion` cannot be used inside `Option`"),
+        "{err}"
+    );
+    assert!(err.contains("untagged JavaScript representation"), "{err}");
+
+    let mut result = Project::new("optional_dynamic_union_result_empty_variant");
+    result.file(
+        "src/lib.rs",
+        &format!(
+            r#"{union}
+            #[wasm_bindgen]
+            pub fn make() -> Option<MyUnion> {{
+                Some(MyUnion::Maybe(None))
+            }}
+        "#
+        ),
+    );
+    let err = result.wasm_bindgen("--target web").unwrap_err();
+    let err = format!("{err:#}");
+    assert!(
+        err.contains("failed to generate a binding for the return value of `make`"),
+        "{err}"
+    );
+    assert!(
+        err.contains("dynamic union `MyUnion` cannot be used inside `Option`"),
+        "{err}"
+    );
+}
+
+#[test]
+fn nullable_dynamic_union_with_null_variant_is_rejected() {
+    let mut project = Project::new("nullable_dynamic_union_null_variant");
+    project.file(
+        "src/lib.rs",
+        r#"
+            use wasm_bindgen::prelude::*;
+
+            #[wasm_bindgen]
+            pub enum MyUnion {
+                Idle = "idle",
+                MaybeNull(Nullable<u32>),
+            }
+
+            #[wasm_bindgen]
+            pub fn take(value: Nullable<MyUnion>) {
+                let _ = value;
+            }
+        "#,
+    );
+    let err = project.wasm_bindgen("--target web").unwrap_err();
+    let err = format!("{err:#}");
+    assert!(
+        err.contains("dynamic union `MyUnion` cannot be used inside `Nullable`"),
+        "{err}"
+    );
+    assert!(err.contains("can be `null`"), "{err}");
+}
+
+#[test]
+fn optional_dynamic_union_with_empty_imported_variant_is_rejected() {
+    for (case, imported_type, empty) in [
+        ("undefined", "Undefined", "`undefined`"),
+        ("null", "Null", "`null`"),
+    ] {
+        let mut project = Project::new(format!(
+            "optional_dynamic_union_imported_{case}_empty_variant"
+        ));
+        project.file(
+            "src/lib.rs",
+            &format!(
+                r#"
+                    use wasm_bindgen::prelude::*;
+                    use wasm_bindgen::sys::{{Null, Undefined}};
+
+                    #[wasm_bindgen]
+                    pub enum MyUnion {{
+                        Idle = "idle",
+                        Empty({imported_type}),
+                    }}
+
+                    #[wasm_bindgen]
+                    pub fn take(value: Option<MyUnion>) {{
+                        let _ = value;
+                    }}
+                "#
+            ),
+        );
+        let err = project.wasm_bindgen("--target web").unwrap_err();
+        let err = format!("{err:#}");
+        assert!(
+            err.contains("dynamic union `MyUnion` cannot be used inside `Option`"),
+            "{case}: {err}"
+        );
+        assert!(err.contains(empty), "{case}: {err}");
+    }
+}
+
+#[test]
+fn optional_dynamic_union_with_fallback_is_allowed() {
+    let mut project = Project::new("optional_dynamic_union_fallback");
+    project.file(
+        "src/lib.rs",
+        r#"
+            use wasm_bindgen::prelude::*;
+
+            #[wasm_bindgen]
+            extern "C" {
+                pub type Shape;
+            }
+
+            #[wasm_bindgen(fallback)]
+            pub enum MyUnion {
+                Idle = "idle",
+                Anything(Shape),
+            }
+
+            #[wasm_bindgen]
+            pub fn take(value: Option<MyUnion>) {
+                let _ = value;
+            }
+        "#,
+    );
+    project.wasm_bindgen("--target web").unwrap();
+}
+
+#[test]
+fn optional_dynamic_union_with_nominal_imported_variant_is_allowed() {
+    let mut project = Project::new("optional_dynamic_union_nominal_imported_variant");
+    project.file(
+        "src/lib.rs",
+        r#"
+            use wasm_bindgen::prelude::*;
+            use wasm_bindgen::sys::Undefined;
+
+            #[wasm_bindgen]
+            extern "C" {
+                pub type Shape;
+            }
+
+            #[wasm_bindgen]
+            pub enum NominalUnion {
+                Idle = "idle",
+                Anything(Shape),
+            }
+
+            #[wasm_bindgen]
+            pub enum UndefinedUnion {
+                Idle = "idle",
+                Empty(Undefined),
+            }
+
+            #[wasm_bindgen]
+            pub fn take_nominal(value: Option<NominalUnion>) {
+                let _ = value;
+            }
+
+            #[wasm_bindgen]
+            pub fn take_nullable_undefined(value: Nullable<UndefinedUnion>) {
+                let _ = value;
+            }
+        "#,
+    );
+    project.wasm_bindgen("--target web").unwrap();
 }
 
 #[test]
