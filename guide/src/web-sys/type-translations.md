@@ -19,4 +19,11 @@ all Web APIs)][webidl] have relatively straightforward translations into
   `Closure<dyn FnMut(...)>`, extract the underlying `JsValue` with `as_ref`, and
   then use `JsCast::unchecked_ref` to convert it to a `js_sys::Function`.
 
+* Dictionary constructors take the required members, not necessarily in the
+  order they appear in the WebIDL file. Inherited members come first; within
+  each dictionary, parameters are sorted by their WebIDL names. For example,
+  the WebIDL for `StaticRangeInit` lists the start of the range first, but the
+  Rust constructor takes `(end_container, end_offset, start_container, start_offset)`.
+  Optional members are set separately with setter methods.
+
 [webidl]: https://heycam.github.io/webidl/
