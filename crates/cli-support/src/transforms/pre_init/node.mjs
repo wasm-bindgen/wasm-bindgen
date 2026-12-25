@@ -2,24 +2,30 @@
 // stdout. It's run as `node --input-type=module -e <this> -- <config>`, with
 // the module on stdin, so nothing touches the file system:
 //
-//   <config>  JSON: the run, memory and global-prefix export names, and the
-//             type of each exported mutable global
-//   stdout    one line of JSON (`{"globals": [...], "memory": <bytes>}`),
-//             then the memory's bytes
+//   <config>  JSON: the run and memory export names, the import the module
+//             calls when a pre-init function breaks a rule, and the JS
+//             expression for its message, of its arguments `f` and `g`
+//   stdout    one line of JSON (`{"memory": <bytes>}`), then the memory's
+//             bytes
 //
-// Every import goes through `host`, which fails the build: there's no JS to
-// answer an import before the snapshot.
+// Every other import goes through `host`, which fails the build: there's no
+// JS to answer an import before the snapshot.
 import fs from "node:fs";
 
 const config = JSON.parse(process.argv[1]);
 const RUN = config.run;
 const MEMORY = config.memory;
-const GLOBAL_PREFIX = config.globalPrefix;
-const types = config.globals;
+const errorMessage = new Function("f", "g", `return ${config.errorMessage};`);
 const module = new WebAssembly.Module(fs.readFileSync(0));
 
 const called = [];
+class RuleBroken extends Error {}
 function host(imp) {
+  if (imp.module === config.error.module && imp.name === config.error.name) {
+    return (f, g) => {
+      throw new RuleBroken(errorMessage(f, g));
+    };
+  }
   return () => {
     called.push(`${imp.module}.${imp.name}`);
     throw new Error(`pre-init called the import ${imp.module}.${imp.name}`);
@@ -60,6 +66,9 @@ try {
 if (called.length) {
   fail(`pre-init called JavaScript (${called[0]}). It may only run Wasm code: no console, Date, randomness or bindings.`);
 }
+if (error instanceof RuleBroken) {
+  fail(error.message);
+}
 if (error) {
   fail(error instanceof WebAssembly.RuntimeError ? `pre-init trapped: ${error.message} (a panic aborts)` : String(error?.stack ?? error));
 }
@@ -70,26 +79,8 @@ for (const [i, t] of tables.entries()) {
   }
 }
 
-const view = new DataView(new ArrayBuffer(8));
-const globals = types.map((ty, i) => {
-  const value = exports[`${GLOBAL_PREFIX}${i}`].value;
-  switch (ty) {
-    case "i32":
-      return { i32: value };
-    case "i64":
-      return { i64: String(value) };
-    case "f32":
-      view.setFloat32(0, value, true);
-      return { f32: view.getUint32(0, true) };
-    case "f64":
-      view.setFloat64(0, value, true);
-      return { f64: String(view.getBigUint64(0, true)) };
-    default:
-      fail(`unexpected global type ${ty}`);
-  }
-});
 // Node flushes stdout before it exits, as long as nothing calls
 // `process.exit` after this.
 const memory = new Uint8Array(exports[MEMORY].buffer);
-process.stdout.write(`${JSON.stringify({ globals, memory: memory.length })}\n`);
+process.stdout.write(`${JSON.stringify({ memory: memory.length })}\n`);
 process.stdout.write(memory);

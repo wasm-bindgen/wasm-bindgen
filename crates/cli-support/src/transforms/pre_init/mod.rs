@@ -7,20 +7,30 @@
 //!
 //! ```text
 //! start:
-//!     if !done { done = 1; call $pre_init_0; call $pre_init_1; ... }
+//!     call $__wbindgen_pre_init
 //!     call $previous_start
+//!
+//! __wbindgen_pre_init:
+//!     call $pre_init_0; check the mutable globals are unchanged
+//!     call $pre_init_1; check ...
 //! ```
 //!
 //! so it always runs at the same point: before wasm-bindgen's own start work
 //! (the externref table, `#[wasm_bindgen(start)]` functions), on every
 //! instantiation, including the ones `__wbg_reset_state` makes.
 //!
-//! With [`PreInitMode::Snapshot`], [`snapshot`] then runs the guarded call
-//! with a [`PreInitRunner`], before the JS is generated, and writes the memory
-//! and the mutable globals it left back into the module as its data segments
-//! and its globals' initial values. The module's start function is then the
-//! one it had before, so the functions, and the code and imports only they
-//! reached, are gone from both the module and its JS.
+//! With [`PreInitMode::Snapshot`], [`snapshot`] then runs the functions with
+//! a [`PreInitRunner`], before the JS is generated, and writes the memory they
+//! left back into the module as its data segments. The module's start
+//! function is then the one it had before, so the functions, and the code and
+//! imports only they reached, are gone from both the module and its JS.
+//!
+//! A snapshot keeps only the memory, so the functions mustn't change
+//! anything else: every mutable global, and the size of every table, must be
+//! as it was when one returns. The generated code checks that itself, so the
+//! check holds in code optimized after wasm-bindgen too. The mutable globals
+//! in these modules are the stack pointer and its bounds, which a function
+//! restores before it returns.
 //!
 //! The function may only run Wasm code. Before the snapshot there's no JS to
 //! answer an import, so a call to one fails the build. With
@@ -43,25 +53,24 @@ use std::collections::{BTreeMap, BTreeSet};
 use anyhow::{bail, Context, Error};
 use walrus::ir::{Call, ReturnCall, Value, VisitorMut};
 use walrus::{
-    ConstExpr, DataKind, ExportItem, FunctionBuilder, FunctionId, FunctionKind, GlobalId,
-    GlobalKind, MemoryId, Module, ValType,
+    ConstExpr, DataKind, ExportItem, FunctionBuilder, FunctionId, FunctionKind, GlobalId, MemoryId,
+    Module, TableId, ValType,
 };
 
-/// The export the snapshot runner calls: the guarded call to the function.
+/// The function that runs the pre-init functions, and the export the
+/// snapshot runner calls it through.
 pub const RUN_EXPORT: &str = "__wbindgen_pre_init";
 /// The export the snapshot runner reads the memory through.
 pub const MEMORY_EXPORT: &str = "__wbindgen_pre_init_memory";
-/// The snapshot runner reads mutable global `N` through the export with this
-/// prefix and `N`, the global's position in `PreInitPlan::globals`.
-pub const GLOBAL_PREFIX: &str = "__wbindgen_pre_init_global_";
 
 /// The custom section a crate lists its pre-init exports in, each name
 /// followed by a NUL byte. The linker joins the entries of every crate.
 pub const SECTION: &str = "__wasm_bindgen_pre_init";
 /// The import the module calls when a pre-init function breaks a rule, with
 /// the 1-based position of the function in [`PreInitNames::functions`] and
-/// `0`: it was about to call JavaScript. The JS glue throws from it, naming
-/// the function.
+/// what it did: `0` when it was about to call JavaScript, or the 1-based
+/// position in [`PreInitNames::checked`] of what it changed. The JS glue
+/// throws from it, naming both.
 pub const ERROR_IMPORT: &str = "__wbindgen_pre_init_error";
 
 /// How `Bindgen::pre_init` handles the function.
@@ -79,6 +88,9 @@ pub enum PreInitMode {
 pub struct PreInitNames {
     /// The pre-init exports, in the order they run.
     pub functions: Vec<String>,
+    /// What's checked to be unchanged when a function returns: each mutable
+    /// global and the size of each table, described for a message.
+    pub checked: Vec<String>,
 }
 
 impl PreInitNames {
@@ -86,9 +98,12 @@ impl PreInitNames {
     /// the arguments `f` and `g`.
     pub fn error_message_js(&self) -> String {
         let functions = serde_json::to_string(&self.functions).expect("strings serialize");
+        let checked = serde_json::to_string(&self.checked).expect("strings serialize");
         format!(
-            "`pre-init: ${{{functions}[f - 1]}} called JavaScript, but pre-init runs before the \
-             module starts, so it may only run Wasm code`"
+            "`pre-init: ${{{functions}[f - 1]}} ` + (g === 0 ? `called JavaScript, but pre-init \
+             runs before the module starts, so it may only run Wasm code` : `changed \
+             ${{{checked}[g - 1]}}, but pre-init may only change memory, the only state a \
+             snapshot keeps`)"
         )
     }
 }
@@ -119,32 +134,22 @@ impl PreInitPlan {
 
 /// What a [`PreInitRunner`] runs.
 pub struct PreInitRun<'a> {
-    /// The module, with [`RUN_EXPORT`], [`MEMORY_EXPORT`] and a
-    /// [`GLOBAL_PREFIX`] export for each mutable global.
+    /// The module, with [`RUN_EXPORT`] and [`MEMORY_EXPORT`], and no start
+    /// function.
     pub wasm: &'a [u8],
-    /// The type of each [`GLOBAL_PREFIX`] global, by position.
-    pub globals: Vec<ValType>,
+    /// What the [`ERROR_IMPORT`] it imports names.
+    pub names: &'a PreInitNames,
 }
 
-/// A mutable global's value after the function ran.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum GlobalValue {
-    I32(i32),
-    I64(i64),
-    F32(u32),
-    F64(u64),
-}
-
-/// The state the function left.
+/// The state the functions left.
 pub struct PreInitState {
     pub memory: Vec<u8>,
-    /// By position in [`PreInitRun::globals`].
-    pub globals: Vec<GlobalValue>,
 }
 
 /// Runs [`RUN_EXPORT`] on an instance of a module and returns the state it
 /// left. A runner must fail when the module calls any imported function: an
-/// import's result can't be kept in a snapshot.
+/// import's result can't be kept in a snapshot. [`ERROR_IMPORT`] fails with
+/// the message [`PreInitNames::error_message_js`] describes.
 pub trait PreInitRunner {
     fn run(&self, run: &PreInitRun) -> Result<PreInitState, Error>;
 }
@@ -161,12 +166,10 @@ pub fn wire<S: AsRef<str>>(
     if funcs.is_empty() {
         return Ok(None);
     }
-    let names = PreInitNames {
-        functions: export_ids
-            .iter()
-            .map(|&id| module.exports.get(id).name.clone())
-            .collect(),
-    };
+    let functions = export_ids
+        .iter()
+        .map(|&id| module.exports.get(id).name.clone())
+        .collect();
     let memory = single_local_memory(module)?;
     if module
         .data
@@ -184,39 +187,26 @@ pub fn wire<S: AsRef<str>>(
         module.exports.delete(id);
     }
 
-    let done = module
-        .globals
-        .add_local(ValType::I32, true, false, ConstExpr::Value(Value::I32(0)));
+    let checked = checked_state(module)?;
+    let names = PreInitNames {
+        functions,
+        checked: checked.iter().map(|c| c.1.clone()).collect(),
+    };
+    // At instantiation, a call to an import is rejected while the functions
+    // run. A snapshot runner rejects them itself.
     let in_pre_init = (mode == PreInitMode::Runtime).then(|| {
         module
             .globals
             .add_local(ValType::I32, true, false, ConstExpr::Value(Value::I32(0)))
     });
-
-    // run: if !done { done = 1; [in_pre_init = i + 1;] call $func_i; ... [in_pre_init = 0;] }
-    let mut builder = FunctionBuilder::new(&mut module.types, &[], &[]);
-    builder.name("__wbindgen_pre_init".to_string());
-    builder
-        .func_body()
-        .global_get(done)
-        .unop(walrus::ir::UnaryOp::I32Eqz)
-        .if_else(
-            None,
-            |then| {
-                then.i32_const(1).global_set(done);
-                for (index, &func) in funcs.iter().enumerate() {
-                    if let Some(flag) = in_pre_init {
-                        then.i32_const(index as i32 + 1).global_set(flag);
-                    }
-                    then.call(func);
-                }
-                if let Some(flag) = in_pre_init {
-                    then.i32_const(0).global_set(flag);
-                }
-            },
-            |_| {},
-        );
-    let run = builder.finish(Vec::new(), &mut module.funcs);
+    let imports = module
+        .funcs
+        .iter()
+        .filter(|f| matches!(f.kind, FunctionKind::Import(_)))
+        .map(|f| f.id())
+        .collect();
+    let error = add_error_import(module);
+    let run = build_run(module, &funcs, in_pre_init, error, &checked);
 
     // start: call $run; call $previous_start
     let previous = module.start.take();
@@ -230,13 +220,6 @@ pub fn wire<S: AsRef<str>>(
     module.start = Some(start);
 
     if let Some(flag) = in_pre_init {
-        let imports = module
-            .funcs
-            .iter()
-            .filter(|f| matches!(f.kind, FunctionKind::Import(_)))
-            .map(|f| f.id())
-            .collect();
-        let error = add_error_import(module);
         guard_imports_while(module, flag, run, imports, error);
     }
 
@@ -341,7 +324,8 @@ pub fn describe_requests(named: &[String], listed: &[String]) -> String {
 ///
 /// ```text
 /// __wbindgen_pre_init:
-///     in_pre_init = 1; call $pre_init_0; in_pre_init = 2; call $pre_init_1; ...
+///     in_pre_init = 1; call $pre_init_0; check the mutable globals
+///     in_pre_init = 2; call $pre_init_1; check ...
 ///     in_pre_init = 0
 /// ```
 ///
@@ -362,11 +346,13 @@ pub fn wire_emscripten<S: AsRef<str>>(
     if funcs.is_empty() {
         return Ok(PreInitNames::default());
     }
+    let checked = checked_state(module)?;
     let names = PreInitNames {
         functions: export_ids
             .iter()
             .map(|&id| module.exports.get(id).name.clone())
             .collect(),
+        checked: checked.iter().map(|c| c.1.clone()).collect(),
     };
     for id in export_ids {
         module.exports.delete(id);
@@ -386,23 +372,144 @@ pub fn wire_emscripten<S: AsRef<str>>(
         module
             .globals
             .add_local(ValType::I32, true, false, ConstExpr::Value(Value::I32(0)));
+    let error = add_error_import(module);
+    let run = build_run(module, &funcs, Some(in_pre_init), error, &checked);
+    module.exports.add(RUN_EXPORT, run);
+
+    guard_imports_while(module, in_pre_init, run, bindgen_imports, error);
+    Ok(names)
+}
+
+/// What [`build_run`] checks is unchanged after each function.
+#[derive(Clone, Copy)]
+enum Checked {
+    Global(GlobalId, ValType),
+    TableSize(TableId),
+}
+
+impl Checked {
+    /// The type its value is compared as, and the instructions that push
+    /// it.
+    fn push(self, body: &mut walrus::InstrSeqBuilder) -> ValType {
+        use walrus::ir::UnaryOp;
+        match self {
+            Checked::Global(global, ty) => {
+                body.global_get(global);
+                // Compared as bits, so a NaN that stays the same isn't a
+                // change.
+                match ty {
+                    ValType::F32 => {
+                        body.unop(UnaryOp::I32ReinterpretF32);
+                        ValType::I32
+                    }
+                    ValType::F64 => {
+                        body.unop(UnaryOp::I64ReinterpretF64);
+                        ValType::I64
+                    }
+                    ty => ty,
+                }
+            }
+            Checked::TableSize(table) => {
+                body.table_size(table);
+                ValType::I32
+            }
+        }
+    }
+}
+
+/// The function that calls `funcs` in order, as [`RUN_EXPORT`]. With `flag`,
+/// it holds the running function's 1-based position while it runs. After
+/// each function it compares what's `checked` with its value before the
+/// first, and calls `error` with the function and the first that changed:
+///
+/// ```text
+/// saved_0 = global.get $g_0; ...
+/// [flag = 1;] call $func_0
+/// if global.get $g_0 != saved_0 { call $error(1, 1); unreachable } ...
+/// ...
+/// [flag = 0]
+/// ```
+fn build_run(
+    module: &mut Module,
+    funcs: &[FunctionId],
+    flag: Option<GlobalId>,
+    error: FunctionId,
+    checked: &[(Checked, String)],
+) -> FunctionId {
+    use walrus::ir::BinaryOp;
     let mut builder = FunctionBuilder::new(&mut module.types, &[], &[]);
     builder.name(RUN_EXPORT.to_string());
     let mut body = builder.func_body();
-    // The flag holds the 1-based index of the running function, which the
-    // JS-call import is passed so it can name it.
-    for (index, &func) in funcs.iter().enumerate() {
-        body.i32_const(index as i32 + 1)
-            .global_set(in_pre_init)
-            .call(func);
+    let mut saved = Vec::new();
+    for &(what, _) in checked {
+        let ty = what.push(&mut body);
+        let local = module.locals.add(ty);
+        body.local_set(local);
+        saved.push((local, ty));
     }
-    body.i32_const(0).global_set(in_pre_init);
-    let run = builder.finish(Vec::new(), &mut module.funcs);
-    module.exports.add(RUN_EXPORT, run);
+    for (index, &func) in funcs.iter().enumerate() {
+        let position = index as i32 + 1;
+        if let Some(flag) = flag {
+            body.i32_const(position).global_set(flag);
+        }
+        body.call(func);
+        for (k, (&(what, _), &(local, ty))) in checked.iter().zip(&saved).enumerate() {
+            what.push(&mut body);
+            body.local_get(local)
+                .binop(if ty == ValType::I64 {
+                    BinaryOp::I64Ne
+                } else {
+                    BinaryOp::I32Ne
+                })
+                .if_else(
+                    None,
+                    |then| {
+                        then.i32_const(position)
+                            .i32_const(k as i32 + 1)
+                            .call(error)
+                            .unreachable();
+                    },
+                    |_| {},
+                );
+        }
+    }
+    if let Some(flag) = flag {
+        body.i32_const(0).global_set(flag);
+    }
+    builder.finish(Vec::new(), &mut module.funcs)
+}
 
-    let error = add_error_import(module);
-    guard_imports_while(module, in_pre_init, run, bindgen_imports, error);
-    Ok(names)
+/// What [`build_run`] checks, described for a message: the module's mutable
+/// globals and the size of its tables. A table can't be set from Wasm
+/// without growing it first unless the code has `table.set`, which nothing
+/// compiled from Rust or C emits to change a table's functions.
+fn checked_state(module: &Module) -> Result<Vec<(Checked, String)>, Error> {
+    let mut checked = Vec::new();
+    for (i, global) in module.globals.iter().filter(|g| g.mutable).enumerate() {
+        if !matches!(
+            global.ty,
+            ValType::I32 | ValType::I64 | ValType::F32 | ValType::F64
+        ) {
+            bail!(
+                "pre-init: the module has a mutable {:?} global, which pre-init can't check is \
+                 left unchanged",
+                global.ty
+            );
+        }
+        let name = global.name.clone().unwrap_or_else(|| format!("#{i}"));
+        checked.push((
+            Checked::Global(global.id(), global.ty),
+            format!("the global {name}"),
+        ));
+    }
+    for (i, table) in module.tables.iter().enumerate() {
+        let name = table.name.clone().unwrap_or_else(|| format!("#{i}"));
+        checked.push((
+            Checked::TableSize(table.id()),
+            format!("the size of the table {name}"),
+        ));
+    }
+    Ok(checked)
 }
 
 /// Adds [`ERROR_IMPORT`], which takes the function's position and what it
@@ -518,29 +625,10 @@ pub fn snapshot(
     // the generated types nor the GC ever see them. It's given no start
     // function: the runner calls the guarded call itself, and the rest of the
     // start sequence calls the JS that the snapshot comes before.
-    let mut globals = Vec::new();
-    for global in module.globals.iter().filter(|g| g.mutable) {
-        if matches!(global.kind, GlobalKind::Import(_)) {
-            bail!("pre-init: the module imports a mutable global, which a snapshot can't keep");
-        }
-        if !matches!(
-            global.ty,
-            ValType::I32 | ValType::I64 | ValType::F32 | ValType::F64
-        ) {
-            bail!(
-                "pre-init: the module has a mutable {:?} global, which a snapshot can't keep",
-                global.ty
-            );
-        }
-        globals.push(global.id());
-    }
-    let mut temporary_exports = vec![
+    let temporary_exports = [
         module.exports.add(RUN_EXPORT, plan.run),
         module.exports.add(MEMORY_EXPORT, plan.memory),
     ];
-    for (i, &id) in globals.iter().enumerate() {
-        temporary_exports.push(module.exports.add(&format!("{GLOBAL_PREFIX}{i}"), id));
-    }
     let start = module.start.take();
     // wasm-bindgen's own sections are only encoded with the JS.
     let wit = module
@@ -558,26 +646,15 @@ pub fn snapshot(
     for id in temporary_exports {
         module.exports.delete(id);
     }
-    let types = globals.iter().map(|&g| module.globals.get(g).ty).collect();
     let state = runner
         .run(&PreInitRun {
             wasm: &wasm,
-            globals: types,
+            names: &plan.names,
         })
         .map_err(|e| describe_imports(module, e))
         .context("pre-init failed")?;
-    if state.globals.len() != globals.len() || state.memory.len() % PAGE != 0 {
+    if state.memory.len() % PAGE != 0 {
         bail!("pre-init: the runner returned a malformed state");
-    }
-
-    for (&id, value) in globals.iter().zip(&state.globals) {
-        let value = match *value {
-            GlobalValue::I32(v) => Value::I32(v),
-            GlobalValue::I64(v) => Value::I64(v),
-            GlobalValue::F32(v) => Value::F32(f32::from_bits(v)),
-            GlobalValue::F64(v) => Value::F64(f64::from_bits(v)),
-        };
-        module.globals.get_mut(id).kind = GlobalKind::Local(ConstExpr::Value(value));
     }
 
     let ids = module.data.iter().map(|d| d.id()).collect::<Vec<_>>();
@@ -606,8 +683,8 @@ pub fn snapshot(
 
     // The functions' work is in the snapshot, so the module's start function
     // is the one it had before. Unless something else calls them, the
-    // functions, everything only they reached and the `done` flag are now
-    // unreachable and the GC removes them, before the JS is generated.
+    // functions and everything only they reached are now unreachable and the
+    // GC removes them, before the JS is generated.
     debug_assert_eq!(module.start, Some(plan.start));
     module.start = plan.previous_start;
     walrus::passes::gc::run(module);
@@ -729,23 +806,21 @@ mod tests {
 
     struct Fake;
     impl PreInitRunner for Fake {
-        fn run(&self, run: &PreInitRun) -> Result<PreInitState, Error> {
+        fn run(&self, _: &PreInitRun) -> Result<PreInitState, Error> {
             let mut memory = vec![0u8; PAGE];
             memory[100..104].copy_from_slice(b"wasm");
-            Ok(PreInitState {
-                memory,
-                globals: run.globals.iter().map(|_| GlobalValue::I32(7)).collect(),
-            })
+            Ok(PreInitState { memory })
         }
     }
 
     #[test]
-    fn snapshot_writes_memory_and_globals() {
+    fn snapshot_writes_the_memory_only() {
         let mut module = wat_module(
             r#"(module
                 (memory 1)
                 (global $sp (mut i32) (i32.const 1024))
                 (data (i32.const 8) "old")
+                (func (export "sp") (result i32) global.get $sp)
                 (func $init)
                 (export "init" (func $init)))"#,
         );
@@ -763,7 +838,8 @@ mod tests {
             !text.contains(RUN_EXPORT) || !text.contains("export \"__wbindgen_pre_init\""),
             "{text}"
         );
-        assert!(!text.contains("i32.const 1024"), "{text}");
+        // The global keeps its value: only the memory is written.
+        assert!(text.contains("(mut i32) i32.const 1024)"), "{text}");
     }
 
     #[test]
@@ -801,18 +877,9 @@ mod tests {
 
     #[test]
     fn concurrent_node_snapshots_keep_their_own_memory() {
-        let Ok(runner) = NodeRunner::find() else {
+        let Some(runner) = node() else {
             return;
         };
-        if std::process::Command::new("node")
-            .arg("--version")
-            .output()
-            .is_err()
-            && std::env::var_os("NODE_BIN").is_none()
-        {
-            eprintln!("skipping: no node");
-            return;
-        }
         std::thread::scope(|scope| {
             let handles = (1..=8)
                 .map(|value| {
@@ -849,6 +916,92 @@ mod tests {
                 assert_eq!(data, Some(expected), "module {value}");
             }
         });
+    }
+
+    /// The Node runner, or `None` when there's no Node to run.
+    fn node() -> Option<NodeRunner> {
+        let node = std::env::var_os("NODE_BIN").unwrap_or_else(|| "node".into());
+        if std::process::Command::new(node)
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            eprintln!("skipping: no node");
+            return None;
+        }
+        NodeRunner::find().ok()
+    }
+
+    fn snapshot_error(wat: &str) -> String {
+        let mut module = wat_module(wat);
+        let plan = wire(&mut module, &["init"], PreInitMode::Snapshot)
+            .unwrap()
+            .unwrap();
+        format!(
+            "{:?}",
+            snapshot(&mut module, plan, &node().unwrap()).unwrap_err()
+        )
+    }
+
+    #[test]
+    fn a_changed_global_fails_the_snapshot() {
+        if node().is_none() {
+            return;
+        }
+        let error = snapshot_error(
+            r#"(module
+                (memory 1)
+                (global $counter (mut i32) (i32.const 0))
+                (func $init (global.set $counter (i32.const 1)))
+                (export "init" (func $init)))"#,
+        );
+        assert!(
+            error.contains(
+                "pre-init: init changed the global counter, but pre-init may only change memory"
+            ),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_grown_table_fails_the_snapshot() {
+        if node().is_none() {
+            return;
+        }
+        let error = snapshot_error(
+            r#"(module
+                (memory 1)
+                (table $funcs 1 funcref)
+                (func $init (drop (table.grow $funcs (ref.null func) (i32.const 1))))
+                (export "init" (func $init)))"#,
+        );
+        assert!(
+            error.contains("pre-init: init changed the size of the table funcs"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_restored_global_passes() {
+        let Some(runner) = node() else {
+            return;
+        };
+        let mut module = wat_module(
+            r#"(module
+                (memory 1)
+                (global $sp (mut i32) (i32.const 1024))
+                (func $init
+                    (global.set $sp (i32.const 512))
+                    (i32.store (i32.const 64) (i32.const 7))
+                    (global.set $sp (i32.const 1024)))
+                (export "init" (func $init)))"#,
+        );
+        let plan = wire(&mut module, &["init"], PreInitMode::Snapshot)
+            .unwrap()
+            .unwrap();
+        snapshot(&mut module, plan, &runner).unwrap();
+        let text = wasmprinter::print_bytes(module.emit_wasm()).unwrap();
+        assert!(text.contains("(i32.const 64) \"\\07\")"), "{text}");
     }
 
     #[test]

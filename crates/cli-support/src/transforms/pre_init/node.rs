@@ -8,11 +8,8 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use anyhow::{bail, Context, Error};
-use walrus::ValType;
 
-use super::{
-    GlobalValue, PreInitRun, PreInitRunner, PreInitState, GLOBAL_PREFIX, MEMORY_EXPORT, RUN_EXPORT,
-};
+use super::{PreInitRun, PreInitRunner, PreInitState, ERROR_IMPORT, MEMORY_EXPORT, RUN_EXPORT};
 
 const SCRIPT: &str = include_str!("node.mjs");
 
@@ -63,21 +60,11 @@ impl PreInitRunner for NodeRunner {
                 self.node.display()
             );
         }
-        let types = run
-            .globals
-            .iter()
-            .map(|ty| match ty {
-                ValType::I32 => "i32",
-                ValType::I64 => "i64",
-                ValType::F32 => "f32",
-                _ => "f64",
-            })
-            .collect::<Vec<_>>();
         let config = serde_json::json!({
             "run": RUN_EXPORT,
             "memory": MEMORY_EXPORT,
-            "globalPrefix": GLOBAL_PREFIX,
-            "globals": types,
+            "error": { "module": crate::PLACEHOLDER_MODULE, "name": ERROR_IMPORT },
+            "errorMessage": run.names.error_message_js(),
         });
 
         // The script, the module and the state all go through the process's
@@ -135,32 +122,7 @@ fn parse_state(stdout: &[u8]) -> Result<PreInitState, Error> {
             memory.len()
         );
     }
-    let values = header
-        .get("globals")
-        .and_then(|g| g.as_array())
-        .context("pre-init: node wrote a malformed state")?;
-    let globals = values
-        .iter()
-        .map(|v| {
-            let parse = |key: &str| v.get(key);
-            Ok(if let Some(n) = parse("i32") {
-                GlobalValue::I32(n.as_i64().context("i32")? as i32)
-            } else if let Some(n) = parse("i64") {
-                GlobalValue::I64(n.as_str().context("i64")?.parse()?)
-            } else if let Some(n) = parse("f32") {
-                GlobalValue::F32(n.as_u64().context("f32")? as u32)
-            } else {
-                GlobalValue::F64(
-                    parse("f64")
-                        .and_then(|n| n.as_str())
-                        .context("f64")?
-                        .parse()?,
-                )
-            })
-        })
-        .collect::<Result<Vec<_>, Error>>()?;
     Ok(PreInitState {
         memory: memory.to_vec(),
-        globals,
     })
 }
