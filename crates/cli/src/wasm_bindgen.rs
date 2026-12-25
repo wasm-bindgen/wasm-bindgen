@@ -1,7 +1,7 @@
-use anyhow::{bail, Error};
+use anyhow::{bail, Context, Error};
 use clap::{Parser, ValueEnum};
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use wasm_bindgen_cli_support::{Bindgen, EncodeInto, Output};
 
 #[derive(Debug, Clone, ValueEnum)]
@@ -34,8 +34,13 @@ struct Args {
         group = "target-group"
     )]
     target: Target,
-    #[arg(long, value_name = "DIR", help = "Output directory")]
-    out_dir: PathBuf,
+    #[arg(
+        long,
+        value_name = "DIR",
+        help = "Output directory",
+        required_unless_present = "pre_init_write_snapshot"
+    )]
+    out_dir: Option<PathBuf>,
     #[arg(
         long,
         help = "Hint that JS should only be compatible with a browser",
@@ -141,6 +146,37 @@ struct Args {
     )]
     generate_reset_state: bool,
     #[arg(
+        long = "experimental-pre-init",
+        value_name = "EXPORT",
+        help = "Run the function the module exports as EXPORT once, before anything else in \
+                its start sequence (experimental). Repeat it to run several functions, in \
+                order; the exports a crate lists in a `__wasm_bindgen_pre_init` section run \
+                after them"
+    )]
+    pre_init: Vec<String>,
+    #[arg(
+        long = "experimental-pre-init-snapshot",
+        help = "Run the pre-init functions at build time, in Node, and keep the memory they \
+                leave, instead of running them on every instantiation (experimental)"
+    )]
+    pre_init_snapshot: bool,
+    #[arg(
+        long = "experimental-pre-init-write-snapshot",
+        value_name = "SNAPSHOT",
+        help = "Write SNAPSHOT, which an Emscripten build's glue handed its pre-init snapshot \
+                hook, into the module emcc built (the input), in place, instead of generating \
+                bindings (experimental)"
+    )]
+    pre_init_write_snapshot: Option<PathBuf>,
+    #[arg(
+        long = "experimental-pre-init-source-map",
+        value_name = "MAP",
+        requires = "pre_init_write_snapshot",
+        help = "The input's source map, which --experimental-pre-init-write-snapshot updates in \
+                place"
+    )]
+    pre_init_source_map: Option<PathBuf>,
+    #[arg(
         long = "force-enable-abort-handler",
         help = "Enable abort handler even if building with panic=abort. Does nothing when panic=unwind."
     )]
@@ -195,7 +231,37 @@ where
             _ => bail!(e),
         },
     };
+    if let Some(snapshot) = &args.pre_init_write_snapshot {
+        write_pre_init_snapshot(&args.input, snapshot, args.pre_init_source_map.as_deref())?;
+        return Ok(None);
+    }
     rmain(&args).map(Some)
+}
+
+fn write_pre_init_snapshot(
+    input: &Path,
+    snapshot: &Path,
+    source_map: Option<&Path>,
+) -> Result<(), Error> {
+    let read = |path: &Path| {
+        std::fs::read(path).with_context(|| format!("failed to read {}", path.display()))
+    };
+    let map = source_map
+        .map(|path| {
+            std::fs::read_to_string(path)
+                .with_context(|| format!("failed to read {}", path.display()))
+        })
+        .transpose()?;
+    let (wasm, map) = wasm_bindgen_cli_support::write_pre_init_snapshot(
+        &read(input)?,
+        &read(snapshot)?,
+        map.as_deref(),
+    )?;
+    std::fs::write(input, wasm).with_context(|| format!("failed to write {}", input.display()))?;
+    if let (Some(path), Some(map)) = (source_map, map) {
+        std::fs::write(path, map).with_context(|| format!("failed to write {}", path.display()))?;
+    }
+    Ok(())
 }
 
 fn rmain(args: &Args) -> Result<Output, Error> {
@@ -234,6 +300,12 @@ fn rmain(args: &Args) -> Result<Output, Error> {
         .reset_state_function(args.generate_reset_state)
         .force_enable_abort_handler(args.force_enable_abort_handler);
 
+    for export in &args.pre_init {
+        b.pre_init_export(export);
+    }
+    if args.pre_init_snapshot {
+        b.pre_init_mode(wasm_bindgen_cli_support::PreInitMode::Snapshot);
+    }
     if let Some(ref url) = args.debug_info_url {
         b.debug_info_url(url);
     }
@@ -259,6 +331,6 @@ fn rmain(args: &Args) -> Result<Output, Error> {
     }
 
     let mut output = b.generate_output()?;
-    output.emit(&args.out_dir)?;
+    output.emit(args.out_dir.as_ref().expect("clap requires --out-dir"))?;
     Ok(output)
 }

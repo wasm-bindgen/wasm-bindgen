@@ -5,6 +5,17 @@
 
 ### Added
 
+* Added experimental pre-initialization. Each export listed with
+  `--experimental-pre-init <export>`, or in a `__wasm_bindgen_pre_init` custom
+  section that a crate writes, runs once before anything else in the module's
+  start sequence, and may only run Wasm code and change memory. With
+  `--experimental-pre-init-snapshot` they run at build time instead and the
+  memory they leave is written back into the module, so their work is already
+  done when it loads, and the code only they reach is removed. On Emscripten,
+  the glue hands the snapshot to a hook, and
+  `--experimental-pre-init-write-snapshot` writes it into emcc's output.
+  [#5552](https://github.com/wasm-bindgen/wasm-bindgen/pull/5552)
+
 ### Changed
 
 ### Fixed
