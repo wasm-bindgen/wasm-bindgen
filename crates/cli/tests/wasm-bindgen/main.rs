@@ -7542,8 +7542,8 @@ fn pre_init_snapshot_and_runtime_agree() {
     let name = "pre_init_snapshot_and_runtime_agree";
     let mut project = pre_init_project(name, false);
     for args in [
+        "--target nodejs --experimental-pre-init init --experimental-pre-init-snapshot",
         "--target nodejs --experimental-pre-init init",
-        "--target nodejs --experimental-pre-init init --experimental-pre-init-at-runtime",
     ] {
         let out_dir = project.wasm_bindgen(args).unwrap();
         let wasm = fs::read(out_dir.join(format!("{name}_bg.wasm"))).unwrap();
@@ -7580,16 +7580,16 @@ fn pre_init_calling_js_fails_in_both_modes() {
     let name = "pre_init_calling_js_fails_in_both_modes";
     let mut project = pre_init_project(name, true);
     let err = project
-        .wasm_bindgen("--target nodejs --experimental-pre-init init")
+        .wasm_bindgen(
+            "--target nodejs --experimental-pre-init init --experimental-pre-init-snapshot",
+        )
         .unwrap_err();
     assert!(
         format!("{err:?}").contains("pre-init called JavaScript"),
         "{err:?}"
     );
     let out_dir = project
-        .wasm_bindgen(
-            "--target nodejs --experimental-pre-init init --experimental-pre-init-at-runtime",
-        )
+        .wasm_bindgen("--target nodejs --experimental-pre-init init")
         .unwrap();
     let output = run_report(&out_dir, name);
     assert!(!output.status.success(), "{output:?}");
@@ -7604,8 +7604,8 @@ fn pre_init_rejects_a_wasm_bindgen_export() {
     let name = "pre_init_rejects_a_wasm_bindgen_export";
     let mut project = pre_init_project(name, false);
     for args in [
+        "--target nodejs --experimental-pre-init report --experimental-pre-init-snapshot",
         "--target nodejs --experimental-pre-init report",
-        "--target nodejs --experimental-pre-init report --experimental-pre-init-at-runtime",
     ] {
         let err = project.wasm_bindgen(args).unwrap_err();
         assert!(
@@ -7615,13 +7615,69 @@ fn pre_init_rejects_a_wasm_bindgen_export() {
     }
 }
 
+const PRE_INIT_LISTED_LIB: &str = r#"
+    use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+    use wasm_bindgen::prelude::*;
+
+    static ORDER: AtomicU32 = AtomicU32::new(0);
+
+    #[used]
+    #[link_section = "__wasm_bindgen_pre_init"]
+    static LISTED: [u8; 7] = *b"listed\0";
+
+    #[no_mangle]
+    pub extern "C" fn init() {
+        ORDER.store(ORDER.load(SeqCst) * 10 + 1, SeqCst);
+    }
+
+    #[no_mangle]
+    pub extern "C" fn listed() {
+        ORDER.store(ORDER.load(SeqCst) * 10 + 2, SeqCst);
+    }
+
+    #[wasm_bindgen]
+    pub fn report() -> u32 {
+        ORDER.load(SeqCst)
+    }
+"#;
+
+/// The exports named with `--experimental-pre-init` run, then the ones the
+/// module lists, whether or not the snapshot is taken.
+#[test]
+fn pre_init_runs_named_and_listed_exports() {
+    let name = "pre_init_runs_named_and_listed_exports";
+    let mut project = pre_init_project(name, false);
+    project.file("src/lib.rs", PRE_INIT_LISTED_LIB);
+    for (args, expected) in [
+        ("--target nodejs", "2\n"),
+        ("--target nodejs --experimental-pre-init-snapshot", "2\n"),
+        ("--target nodejs --experimental-pre-init init", "12\n"),
+        (
+            "--target nodejs --experimental-pre-init init --experimental-pre-init-snapshot",
+            "12\n",
+        ),
+        // Naming a listed export again doesn't run it twice.
+        (
+            "--target nodejs --experimental-pre-init listed --experimental-pre-init init",
+            "21\n",
+        ),
+    ] {
+        let out_dir = project.wasm_bindgen(args).unwrap();
+        let output = run_report(&out_dir, name);
+        assert!(output.status.success(), "{args}: {output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), expected, "{args}");
+    }
+}
+
 #[test]
 fn pre_init_without_the_export_changes_nothing() {
     let name = "pre_init_without_the_export_changes_nothing";
     let mut project = pre_init_project(name, false);
     let plain = project.wasm_bindgen("--target nodejs").unwrap();
     let with_flag = project
-        .wasm_bindgen("--target nodejs --experimental-pre-init missing")
+        .wasm_bindgen(
+            "--target nodejs --experimental-pre-init missing --experimental-pre-init-snapshot",
+        )
         .unwrap();
     for file in [format!("{name}_bg.wasm"), format!("{name}.js")] {
         assert_eq!(

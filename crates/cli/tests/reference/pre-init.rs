@@ -1,4 +1,4 @@
-// FLAGS: --target=web --experimental-pre-init init
+// FLAGS: --target=web --experimental-pre-init init --experimental-pre-init-snapshot
 
 // The exports the snapshot runner uses must not reach the generated types or
 // keep otherwise dead globals in the output.

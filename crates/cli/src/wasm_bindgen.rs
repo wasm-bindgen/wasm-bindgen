@@ -143,17 +143,18 @@ struct Args {
     #[arg(
         long = "experimental-pre-init",
         value_name = "EXPORT",
-        help = "Run the function the module exports as EXPORT at build time, in Node, and keep \
-                the state it leaves (experimental). Repeat it to run several functions, in order"
+        help = "Run the function the module exports as EXPORT once, before anything else in \
+                its start sequence (experimental). Repeat it to run several functions, in \
+                order; the exports a crate lists in a `__wasm_bindgen_pre_init` section run \
+                after them"
     )]
     pre_init: Vec<String>,
     #[arg(
-        long = "experimental-pre-init-at-runtime",
-        requires = "pre_init",
-        help = "Run the --experimental-pre-init function in the start function instead of at \
-                build time"
+        long = "experimental-pre-init-snapshot",
+        help = "Run the pre-init functions at build time, in Node, and keep the memory they \
+                leave, instead of running them on every instantiation (experimental)"
     )]
-    pre_init_at_runtime: bool,
+    pre_init_snapshot: bool,
     #[arg(
         long = "force-enable-abort-handler",
         help = "Enable abort handler even if building with panic=abort. Does nothing when panic=unwind."
@@ -248,13 +249,11 @@ fn rmain(args: &Args) -> Result<Output, Error> {
         .reset_state_function(args.generate_reset_state)
         .force_enable_abort_handler(args.force_enable_abort_handler);
 
-    let mode = if args.pre_init_at_runtime {
-        wasm_bindgen_cli_support::PreInitMode::Runtime
-    } else {
-        wasm_bindgen_cli_support::PreInitMode::Snapshot
-    };
     for export in &args.pre_init {
-        b.pre_init(export, mode);
+        b.pre_init_export(export);
+    }
+    if args.pre_init_snapshot {
+        b.pre_init_mode(wasm_bindgen_cli_support::PreInitMode::Snapshot);
     }
     if let Some(ref url) = args.debug_info_url {
         b.debug_info_url(url);

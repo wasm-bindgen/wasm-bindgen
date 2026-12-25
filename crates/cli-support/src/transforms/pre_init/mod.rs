@@ -270,6 +270,30 @@ pub fn exports_from_section(module: &mut Module) -> Result<Vec<String>, Error> {
     Ok(names.into_iter().collect())
 }
 
+/// The exports pre-init was asked to run, `named` with
+/// `--experimental-pre-init` and `listed` in [`SECTION`], for an error that
+/// says where each request came from.
+pub fn describe_requests(named: &[String], listed: &[String]) -> String {
+    let list = |names: &[String]| {
+        names
+            .iter()
+            .map(|n| format!("`{n}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut requests = Vec::new();
+    if !named.is_empty() {
+        requests.push(format!("{} (--experimental-pre-init)", list(named)));
+    }
+    if !listed.is_empty() {
+        requests.push(format!(
+            "{} (listed in the `{SECTION}` section by a crate the module links)",
+            list(listed)
+        ));
+    }
+    requests.join(" and ")
+}
+
 /// Wires the functions of `exports` for Emscripten, whose start sequence is
 /// JS: its glue calls wasm-bindgen's start export from an init callback,
 /// before its own runtime (the file system, static constructors) is set up.
@@ -946,5 +970,21 @@ mod tests {
         })
         .collect::<Vec<_>>();
         assert!(order.iter().all(Option::is_some), "{wrapper}");
+    }
+
+    #[test]
+    fn describe_requests_says_where_each_came_from() {
+        let named = vec!["init".to_string()];
+        let listed = vec!["__dep_pre_init".to_string(), "__other".to_string()];
+        assert_eq!(
+            describe_requests(&named, &listed),
+            "`init` (--experimental-pre-init) and `__dep_pre_init`, `__other` (listed in the \
+             `__wasm_bindgen_pre_init` section by a crate the module links)"
+        );
+        assert_eq!(
+            describe_requests(&[], &listed),
+            "`__dep_pre_init`, `__other` (listed in the `__wasm_bindgen_pre_init` section by a \
+             crate the module links)"
+        );
     }
 }
