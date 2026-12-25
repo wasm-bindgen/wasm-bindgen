@@ -1177,24 +1177,69 @@ extern "C" {
     feature = "std",
     panic = "unwind"
 ))]
-pub fn panic_to_panic_error(val: std::boxed::Box<dyn Any + Send>) -> JsValue {
+fn panic_message(val: &(dyn Any + Send)) -> JsValue {
     #[cfg(not(target_feature = "atomics"))]
     {
         if let Some(s) = val.downcast_ref::<JsValue>() {
-            return __wbindgen_panic_error(&s);
+            return s.clone();
         }
     }
-    let maybe_panic_msg: Option<&str> = if let Some(s) = val.downcast_ref::<&str>() {
-        Some(s)
+    let msg: &str = if let Some(s) = val.downcast_ref::<&str>() {
+        s
     } else if let Some(s) = val.downcast_ref::<std::string::String>() {
-        Some(s)
+        s
     } else {
-        None
+        "No panic message available"
     };
-    let err: JsValue = __wbindgen_panic_error(&JsValue::from_str(
-        maybe_panic_msg.unwrap_or("No panic message available"),
-    ));
-    err
+    JsValue::from_str(msg)
+}
+
+/// The `PanicError` of a caught panic: the one [`capture_panic`] made at the
+/// panic, or else one made here.
+#[cfg(all(
+    all(target_family = "wasm", not(target_os = "wasi")),
+    feature = "std",
+    panic = "unwind"
+))]
+pub fn take_panic_error(val: std::boxed::Box<dyn Any + Send>) -> JsValue {
+    let message = panic_message(&*val);
+    // A panic resumed with `resume_unwind` doesn't run the hook, so the
+    // captured error may be an earlier panic's, which a different message
+    // gives away.
+    if let Some((captured, err)) = CAPTURED_PANIC.with(|c| c.take()) {
+        if captured == message {
+            return err;
+        }
+    }
+    __wbindgen_panic_error(&message)
+}
+
+#[cfg(all(
+    all(target_family = "wasm", not(target_os = "wasi")),
+    feature = "std",
+    panic = "unwind"
+))]
+std::thread_local! {
+    /// The message and `PanicError` of the last panic [`capture_panic`] saw.
+    static CAPTURED_PANIC: core::cell::Cell<Option<(JsValue, JsValue)>> =
+        const { core::cell::Cell::new(None) };
+}
+
+/// Call from a panic hook to make the panic's `PanicError` there, where the
+/// stack is still the panic's, rather than once the panic is caught, after
+/// unwinding. The caught panic is then thrown to JS as that error.
+///
+/// Does nothing unless built with `panic=unwind`.
+#[cfg(feature = "std")]
+pub fn capture_panic(info: &std::panic::PanicHookInfo<'_>) {
+    #[cfg(all(all(target_family = "wasm", not(target_os = "wasi")), panic = "unwind"))]
+    {
+        let message = panic_message(info.payload());
+        let err = __wbindgen_panic_error(&message);
+        CAPTURED_PANIC.with(|c| c.set(Some((message, err))));
+    }
+    #[cfg(not(all(all(target_family = "wasm", not(target_os = "wasi")), panic = "unwind")))]
+    let _ = info;
 }
 
 #[cfg(all(
@@ -1207,7 +1252,7 @@ pub fn maybe_catch_unwind<F: FnOnce() -> R + std::panic::UnwindSafe, R>(f: F) ->
     match result {
         Ok(val) => val,
         Err(e) => {
-            crate::throw_val(panic_to_panic_error(e));
+            crate::throw_val(take_panic_error(e));
         }
     }
 }

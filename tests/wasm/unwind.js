@@ -65,3 +65,21 @@ function spDrift(f, n) {
 exports.js_closure_sp_drift = (f, n) => spDrift(() => f(), n);
 
 exports.js_export_sp_drift = (n) => spDrift(() => wasm.sp_leak_panic(), n);
+
+// The `PanicError` that calling the export throws. V8 keeps 10 frames by
+// default, fewer than a panic hook is called through.
+exports.js_panic_error = (name) => {
+  const limit = Error.stackTraceLimit;
+  Error.stackTraceLimit = 100;
+  try {
+    wasm[name]();
+  } catch (error) {
+    if (error.name !== 'PanicError') {
+      throw error;
+    }
+    return error;
+  } finally {
+    Error.stackTraceLimit = limit;
+  }
+  throw new Error(`expected ${name} to panic`);
+};
