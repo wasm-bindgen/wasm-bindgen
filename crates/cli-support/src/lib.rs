@@ -701,7 +701,7 @@ impl Bindgen {
 
         // Make the pre-init function part of the start sequence, before the
         // JS generation decides how the start function is called.
-        let mut emscripten_pre_init = Vec::new();
+        let mut pre_init_names = Default::default();
         let pre_init_plan = if pre_init_exports.is_empty() {
             None
         } else if thread_count.is_some() {
@@ -716,11 +716,15 @@ impl Bindgen {
                      Emscripten's final output, not by wasm-bindgen"
                 );
             }
-            emscripten_pre_init =
-                transforms::pre_init::wire_emscripten(&mut module, &pre_init_exports)?;
+            pre_init_names = transforms::pre_init::wire_emscripten(&mut module, &pre_init_exports)?;
             None
         } else {
-            transforms::pre_init::wire(&mut module, &pre_init_exports, self.pre_init_mode)?
+            let plan =
+                transforms::pre_init::wire(&mut module, &pre_init_exports, self.pre_init_mode)?;
+            if let Some(plan) = &plan {
+                pre_init_names = plan.names().clone();
+            }
+            plan
         };
 
         // We've done a whole bunch of transformations to the Wasm module, many
@@ -740,7 +744,7 @@ impl Bindgen {
             .delete_typed::<wit::NonstandardWitSection>()
             .unwrap();
         let mut cx = js::Context::new(&mut module, self, &adapters, &aux)?;
-        cx.emscripten_pre_init = emscripten_pre_init;
+        cx.pre_init_names = pre_init_names;
         cx.generate()?;
         let js::FinalizedOutput {
             js,

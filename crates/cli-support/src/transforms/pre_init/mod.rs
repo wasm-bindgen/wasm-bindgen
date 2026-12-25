@@ -58,9 +58,11 @@ pub const GLOBAL_PREFIX: &str = "__wbindgen_pre_init_global_";
 /// The custom section a crate lists its pre-init exports in, each name
 /// followed by a NUL byte. The linker joins the entries of every crate.
 pub const SECTION: &str = "__wasm_bindgen_pre_init";
-/// The import an Emscripten module calls when its pre-init function is about
-/// to call one of wasm-bindgen's imports. The JS glue throws from it.
-pub const JS_CALL_IMPORT: &str = "__wbindgen_pre_init_js_call";
+/// The import the module calls when a pre-init function breaks a rule, with
+/// the 1-based position of the function in [`PreInitNames::functions`] and
+/// `0`: it was about to call JavaScript. The JS glue throws from it, naming
+/// the function.
+pub const ERROR_IMPORT: &str = "__wbindgen_pre_init_error";
 
 /// How `Bindgen::pre_init` handles the function.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +73,26 @@ pub enum PreInitMode {
     Runtime,
 }
 
+/// The names [`ERROR_IMPORT`]'s arguments refer to, for the JS that answers
+/// it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PreInitNames {
+    /// The pre-init exports, in the order they run.
+    pub functions: Vec<String>,
+}
+
+impl PreInitNames {
+    /// A JS expression for the message of a call to [`ERROR_IMPORT`] with
+    /// the arguments `f` and `g`.
+    pub fn error_message_js(&self) -> String {
+        let functions = serde_json::to_string(&self.functions).expect("strings serialize");
+        format!(
+            "`pre-init: ${{{functions}[f - 1]}} called JavaScript, but pre-init runs before the \
+             module starts, so it may only run Wasm code`"
+        )
+    }
+}
+
 /// What [`wire`] added, for [`snapshot`] to use and remove.
 pub struct PreInitPlan {
     memory: MemoryId,
@@ -78,12 +100,18 @@ pub struct PreInitPlan {
     /// The guarded call, and the start function that calls it.
     run: FunctionId,
     start: FunctionId,
+    names: PreInitNames,
 }
 
 impl PreInitPlan {
     /// Whether [`snapshot`] has to run.
     pub fn takes_snapshot(&self) -> bool {
         self.mode == PreInitMode::Snapshot
+    }
+
+    /// What the JS answering [`ERROR_IMPORT`] needs.
+    pub fn names(&self) -> &PreInitNames {
+        &self.names
     }
 }
 
@@ -131,6 +159,12 @@ pub fn wire<S: AsRef<str>>(
     if funcs.is_empty() {
         return Ok(None);
     }
+    let names = PreInitNames {
+        functions: export_ids
+            .iter()
+            .map(|&id| module.exports.get(id).name.clone())
+            .collect(),
+    };
     let memory = single_local_memory(module)?;
     if module
         .data
@@ -157,7 +191,7 @@ pub fn wire<S: AsRef<str>>(
             .add_local(ValType::I32, true, false, ConstExpr::Value(Value::I32(0)))
     });
 
-    // run: if !done { done = 1; [in_pre_init = 1;] call $func; [in_pre_init = 0;] }
+    // run: if !done { done = 1; [in_pre_init = i + 1;] call $func_i; ... [in_pre_init = 0;] }
     let mut builder = FunctionBuilder::new(&mut module.types, &[], &[]);
     builder.name("__wbindgen_pre_init".to_string());
     builder
@@ -168,10 +202,10 @@ pub fn wire<S: AsRef<str>>(
             None,
             |then| {
                 then.i32_const(1).global_set(done);
-                if let Some(flag) = in_pre_init {
-                    then.i32_const(1).global_set(flag);
-                }
-                for &func in &funcs {
+                for (index, &func) in funcs.iter().enumerate() {
+                    if let Some(flag) = in_pre_init {
+                        then.i32_const(index as i32 + 1).global_set(flag);
+                    }
                     then.call(func);
                 }
                 if let Some(flag) = in_pre_init {
@@ -200,7 +234,8 @@ pub fn wire<S: AsRef<str>>(
             .filter(|f| matches!(f.kind, FunctionKind::Import(_)))
             .map(|f| f.id())
             .collect();
-        guard_imports_while(module, flag, run, imports, None);
+        let error = add_error_import(module);
+        guard_imports_while(module, flag, run, imports, error);
     }
 
     let plan = PreInitPlan {
@@ -208,6 +243,7 @@ pub fn wire<S: AsRef<str>>(
         mode,
         run,
         start,
+        names,
     };
     Ok(Some(plan))
 }
@@ -307,25 +343,28 @@ pub fn describe_requests(named: &[String], listed: &[String]) -> String {
 /// ```
 ///
 /// While they run, each call to one of wasm-bindgen's imports calls
-/// [`JS_CALL_IMPORT`] first with `in_pre_init`, which aborts naming the
-/// function: only Wasm code may run. The C
+/// [`ERROR_IMPORT`] first, which aborts naming the function: only Wasm code
+/// may run. The C
 /// runtime's imports (heap growth, clocks) are left alone. The snapshot, a
 /// step on Emscripten's final output, answers them with Emscripten's own JS
 /// and keeps the state only if it's reproducible; it then empties
 /// [`RUN_EXPORT`], so nothing writes `in_pre_init` and an optimizer folds the
-/// checks away. Returns the exports it wired, in the order they run.
+/// checks away. Returns the names [`ERROR_IMPORT`]'s JS needs, which are
+/// empty when the module has none of the exports.
 pub fn wire_emscripten<S: AsRef<str>>(
     module: &mut Module,
     exports: &[S],
-) -> Result<Vec<String>, Error> {
+) -> Result<PreInitNames, Error> {
     let (funcs, export_ids) = pre_init_functions(module, exports)?;
     if funcs.is_empty() {
-        return Ok(Vec::new());
+        return Ok(PreInitNames::default());
     }
-    let names = export_ids
-        .iter()
-        .map(|&id| module.exports.get(id).name.clone())
-        .collect::<Vec<_>>();
+    let names = PreInitNames {
+        functions: export_ids
+            .iter()
+            .map(|&id| module.exports.get(id).name.clone())
+            .collect(),
+    };
     for id in export_ids {
         module.exports.delete(id);
     }
@@ -358,11 +397,18 @@ pub fn wire_emscripten<S: AsRef<str>>(
     let run = builder.finish(Vec::new(), &mut module.funcs);
     module.exports.add(RUN_EXPORT, run);
 
-    let ty = module.types.add(&[ValType::I32], &[]);
-    let (js_call, _) = module.add_import_func(crate::PLACEHOLDER_MODULE, JS_CALL_IMPORT, ty);
-    module.funcs.get_mut(js_call).name = Some(JS_CALL_IMPORT.to_string());
-    guard_imports_while(module, in_pre_init, run, bindgen_imports, Some(js_call));
+    let error = add_error_import(module);
+    guard_imports_while(module, in_pre_init, run, bindgen_imports, error);
     Ok(names)
+}
+
+/// Adds [`ERROR_IMPORT`], which takes the function's position and what it
+/// did.
+fn add_error_import(module: &mut Module) -> FunctionId {
+    let ty = module.types.add(&[ValType::I32, ValType::I32], &[]);
+    let (error, _) = module.add_import_func(crate::PLACEHOLDER_MODULE, ERROR_IMPORT, ty);
+    module.funcs.get_mut(error).name = Some(ERROR_IMPORT.to_string());
+    error
 }
 
 /// The module's memory, which must be its only one and not imported or shared.
@@ -378,16 +424,15 @@ fn single_local_memory(module: &Module) -> Result<MemoryId, Error> {
 }
 
 /// Points every call to one of the imported functions `imports` at a wrapper
-/// that, while `flag` is set, traps, or calls `on_call` with `flag` first if
-/// given, so the
-/// calls a snapshot can't make are rejected. The calls `run` makes itself are
-/// left alone: it only calls the functions.
+/// that, while `flag` holds a function's position, calls [`ERROR_IMPORT`]
+/// with it instead, so the calls a snapshot can't make are rejected. The
+/// calls `run` makes itself are left alone: it only calls the functions.
 fn guard_imports_while(
     module: &mut Module,
     flag: GlobalId,
     run: FunctionId,
     imports: Vec<FunctionId>,
-    on_call: Option<FunctionId>,
+    error: FunctionId,
 ) {
     let mut wrappers = BTreeMap::new();
     for import in imports {
@@ -410,13 +455,8 @@ fn guard_imports_while(
         let mut body = builder.func_body();
         body.global_get(flag).if_else(
             None,
-            |then| match on_call {
-                Some(on_call) => {
-                    then.global_get(flag).call(on_call);
-                }
-                None => {
-                    then.unreachable();
-                }
+            |then| {
+                then.global_get(flag).i32_const(0).call(error).unreachable();
             },
             |_| {},
         );
@@ -855,6 +895,36 @@ mod tests {
     }
 
     #[test]
+    fn runtime_imports_report_the_running_function() {
+        let mut module = wat_module(
+            r#"(module
+                (import "env" "js" (func $js))
+                (memory 1)
+                (func $a call $js)
+                (func $b)
+                (export "a" (func $a))
+                (export "b" (func $b)))"#,
+        );
+        let plan = wire(&mut module, &["b", "a"], PreInitMode::Runtime)
+            .unwrap()
+            .unwrap();
+        assert_eq!(plan.names().functions, ["b", "a"]);
+        let text = wasmprinter::print_bytes(module.emit_wasm()).unwrap();
+        assert!(
+            text.contains(&format!(
+                "(import \"{}\" \"{ERROR_IMPORT}\" (func",
+                crate::PLACEHOLDER_MODULE
+            )),
+            "{text}"
+        );
+        let a = text.split("(func $a").nth(1).unwrap();
+        assert!(
+            !a[..a.find("\n  (").unwrap()].contains("call $js\n"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn exports_from_section_reads_every_section_in_run_order() {
         let mut module = wat_module("(module)");
         for data in [&b"b\0a\0"[..], b"a\0", b"__x$c\0"] {
@@ -879,7 +949,7 @@ mod tests {
                 (export "b" (func $b)))"#,
         );
         let names = wire_emscripten(&mut module, &["b", "missing", "a"]).unwrap();
-        assert_eq!(names, ["b", "a"]);
+        assert_eq!(names.functions, ["b", "a"]);
         assert!(module
             .exports
             .iter()
@@ -887,7 +957,7 @@ mod tests {
         let text = wasmprinter::print_bytes(module.emit_wasm()).unwrap();
         assert!(
             text.contains(&format!(
-                "(import \"{}\" \"{JS_CALL_IMPORT}\" (func",
+                "(import \"{}\" \"{ERROR_IMPORT}\" (func",
                 crate::PLACEHOLDER_MODULE
             )),
             "{text}"
@@ -912,9 +982,10 @@ mod tests {
     fn wire_emscripten_without_the_exports_changes_nothing() {
         let mut module = wat_module(r#"(module (memory 1) (func $f) (export "f" (func $f)))"#);
         let before = module.emit_wasm();
-        assert!(wire_emscripten(&mut module, &["missing"])
-            .unwrap()
-            .is_empty());
+        assert_eq!(
+            wire_emscripten(&mut module, &["missing"]).unwrap(),
+            PreInitNames::default()
+        );
         assert_eq!(module.emit_wasm(), before);
     }
 
@@ -923,7 +994,7 @@ mod tests {
         let mut module = wat_module(
             r#"(module
                 (import "env" "js" (func $js (param i32)))
-                (import "env" "report" (func $report (param i32)))
+                (import "env" "report" (func $report (param i32 i32)))
                 (global $flag (mut i32) (i32.const 0))
                 (func $run)
                 (func $user (export "user") i32.const 5 call $js))"#,
@@ -941,7 +1012,7 @@ mod tests {
         let (js, report) = (import("js"), import("report"));
         let flag = module.globals.iter().next().unwrap().id();
         let run = module.funcs.by_name("run").unwrap();
-        guard_imports_while(&mut module, flag, run, vec![js], Some(report));
+        guard_imports_while(&mut module, flag, run, vec![js], report);
         let text = wasmprinter::print_bytes(module.emit_wasm()).unwrap();
         let user = text.split("(func $user").nth(1).unwrap();
         assert!(
@@ -957,7 +1028,9 @@ mod tests {
             "global.get $flag",
             "if",
             "global.get $flag",
+            "i32.const 0",
             "call $report",
+            "unreachable",
             "call $js",
         ]
         .iter()

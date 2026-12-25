@@ -7594,7 +7594,7 @@ fn pre_init_calling_js_fails_in_both_modes() {
     let output = run_report(&out_dir, name);
     assert!(!output.status.success(), "{output:?}");
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains("pre-init called an import"),
+        String::from_utf8_lossy(&output.stderr).contains("pre-init: init called JavaScript"),
         "{output:?}"
     );
 }
