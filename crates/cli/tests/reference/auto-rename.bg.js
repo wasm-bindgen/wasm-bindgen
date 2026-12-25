@@ -71,7 +71,7 @@ export function explicit_name(someArg, explicit_arg) {
 export function exportedFunction(someArg, _unusedArg, arg2d) {
     wasm.exportedFunction(someArg, _unusedArg, arg2d);
 }
-export function __wbg___wbindgen_throw_4c88d8bf264fd984(arg0, arg1) {
+export function __wbg___wbindgen_throw_a69a1cfc42edeaa0(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
 }
 export function __wbg_importedFunction_0f8a145a3bed49f4(arg0) {

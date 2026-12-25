@@ -8,7 +8,7 @@
   (type (;6;) (func (param i32) (result i32)))
   (type (;7;) (func (param i32)))
   (type (;8;) (func))
-  (import "./reference_test_bg.js" "__wbg___wbindgen_throw_4c88d8bf264fd984" (func (;0;) (type 5)))
+  (import "./reference_test_bg.js" "__wbg___wbindgen_throw_a69a1cfc42edeaa0" (func (;0;) (type 5)))
   (import "./reference_test_bg.js" "__wbg_importedFunction_0f8a145a3bed49f4" (func (;1;) (type 7)))
   (import "./reference_test_bg.js" "__wbg_not__snake_case_f1f5cf6d21e05864" (func (;2;) (type 8)))
   (import "./reference_test_bg.js" "__wbg_set_someProp_50726273c4e00a8e" (func (;3;) (type 0)))
