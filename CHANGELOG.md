@@ -5,6 +5,12 @@
 
 ### Added
 
+* Added `wasm_bindgen::handler::capture_panic`, for a panic hook to call with
+  `panic=unwind`: it makes the panic's `PanicError` at the panic, so that the
+  error thrown to JS has the stack of the code that panicked rather than of
+  the export or closure that caught it.
+  [#5570](https://github.com/wasm-bindgen/wasm-bindgen/pull/5570)
+
 ### Changed
 
 ### Fixed

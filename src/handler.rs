@@ -1,4 +1,5 @@
-//! Hooks for responding to hard-abort and reinit events on the Wasm instance.
+//! Hooks for responding to panic, hard-abort and reinit events on the Wasm
+//! instance.
 //!
 //! # Hard abort
 //!
@@ -20,6 +21,13 @@
 //! and fires with either panic strategy; [`schedule_reinit()`] is a no-op
 //! there, since Emscripten owns instantiation.
 //!
+//! # Panic stack
+//!
+//! With `panic=unwind`, a panic that reaches JS is thrown as a `PanicError`
+//! made once the panic is caught, so its stack starts where it was caught.
+//! Call [`capture_panic`] from a panic hook to make that error at the panic
+//! instead. Needs the `std` feature, and does nothing with `panic=abort`.
+//!
 //! # Reinit
 //!
 //! [`schedule_reinit()`] signals that the instance should be reinitialized.
@@ -31,6 +39,9 @@
 //! The reinit machinery is automatically emitted when [`schedule_reinit()`] is
 //! used — no CLI flag is required. `--experimental-reset-state-function` is
 //! only needed for the public `__wbg_reset_state()` export.
+#[cfg(feature = "std")]
+#[doc(hidden)]
+pub use crate::__rt::capture_panic;
 #[doc(hidden)]
 pub use crate::__rt::schedule_reinit;
 #[doc(hidden)]

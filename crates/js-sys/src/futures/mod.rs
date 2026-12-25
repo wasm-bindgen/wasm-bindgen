@@ -56,7 +56,7 @@ use wasm_bindgen::__rt::marker::ErasableGeneric;
     feature = "std",
     panic = "unwind"
 ))]
-use wasm_bindgen::__rt::panic_to_panic_error;
+use wasm_bindgen::__rt::take_panic_error;
 use wasm_bindgen::convert::{FromWasmAbi, Upcast};
 use wasm_bindgen::sys::Promising;
 use wasm_bindgen::{prelude::*, JsError, JsGeneric};
@@ -454,7 +454,7 @@ where
                 }
                 Err(val) => {
                     reject
-                        .call(&JsValue::UNDEFINED, (&panic_to_panic_error(val),))
+                        .call(&JsValue::UNDEFINED, (&take_panic_error(val),))
                         .unwrap_throw();
                 }
             }

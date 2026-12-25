@@ -591,3 +591,64 @@ mod shadow_stack {
         assert_eq!(drift, 0, "shadow stack lost {drift} bytes to 64 panics");
     }
 }
+
+mod panic_stack {
+    use std::panic;
+    use std::sync::Arc;
+    use wasm_bindgen::prelude::*;
+    use wasm_bindgen_test::wasm_bindgen_test;
+
+    #[wasm_bindgen(module = "tests/wasm/unwind.js")]
+    extern "C" {
+        // The `PanicError` that calling the export throws
+        fn js_panic_error(export: &str) -> js_sys::Error;
+    }
+
+    #[inline(never)]
+    fn panicking_callee() {
+        panic!("expected panic");
+    }
+
+    #[wasm_bindgen]
+    pub fn panic_in_callee() {
+        panicking_callee();
+    }
+
+    /// Unwinds with a panic the hook never saw, after one it did.
+    #[wasm_bindgen]
+    pub fn resume_other_panic() {
+        let _ = panic::catch_unwind(panicking_callee);
+        panic::resume_unwind(Box::new("other panic"));
+    }
+
+    fn stack(error: &js_sys::Error) -> String {
+        js_sys::Reflect::get(error, &"stack".into())
+            .unwrap()
+            .as_string()
+            .unwrap()
+    }
+
+    /// A `PanicError` is made once the panic is caught, after its frames are
+    /// gone, unless the panic hook captures it.
+    #[wasm_bindgen_test]
+    fn captured_panic_error_has_the_stack_of_the_panic() {
+        let error = js_panic_error("panic_in_callee");
+        assert!(!stack(&error).contains("panicking_callee"));
+
+        let prev = Arc::new(panic::take_hook());
+        let chained = prev.clone();
+        panic::set_hook(Box::new(move |info| {
+            wasm_bindgen::handler::capture_panic(info);
+            chained(info);
+        }));
+        let error = js_panic_error("panic_in_callee");
+        let other = js_panic_error("resume_other_panic");
+        panic::set_hook(Box::new(move |info| prev(info)));
+
+        assert_eq!(error.message(), "expected panic");
+        assert!(stack(&error).contains("panicking_callee"));
+
+        assert_eq!(other.message(), "other panic");
+        assert!(!stack(&other).contains("panicking_callee"));
+    }
+}

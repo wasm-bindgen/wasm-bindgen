@@ -196,6 +196,33 @@ When a panic occurs, a `PanicError` JavaScript exception is created with:
 If the panic payload is not a `String` or `&str` (e.g., `panic_any(42)`), the message will
 be `"No panic message available"`.
 
+### The stack of the panic
+
+A JavaScript error takes its stack where it is made, and the `PanicError` is
+made once the panic is caught, after unwinding, so its `stack` starts at the
+export or closure that caught the panic rather than at the code that panicked.
+
+Only the panic hook runs while the panic's frames are still there. Call
+`wasm_bindgen::handler::capture_panic` from it to make the `PanicError` at the
+panic instead:
+
+```rust
+use std::panic;
+
+let default_hook = panic::take_hook();
+panic::set_hook(Box::new(move |info| {
+    default_hook(info);
+    wasm_bindgen::handler::capture_panic(info);
+}));
+```
+
+The panic is then thrown to JavaScript as that `PanicError`. It does nothing
+unless built with `panic=unwind`.
+
+V8 keeps 10 frames of a stack by default, and a panic hook is called through
+about as many, so raise `Error.stackTraceLimit` for the stack to reach the
+code that panicked.
+
 ## Limitations
 
 ### Nightly Only
