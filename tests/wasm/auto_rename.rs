@@ -55,9 +55,14 @@ pub struct snake_case_struct {
 }
 
 #[wasm_bindgen(auto_rename)]
-pub struct NoFields {
-    #[cfg(any())]
-    pub some_field: u32,
+pub struct TupleStruct(pub u32);
+
+#[wasm_bindgen(auto_rename)]
+impl TupleStruct {}
+
+#[wasm_bindgen(auto_rename)]
+extern "C" {
+    type NoFunctions;
 }
 
 #[wasm_bindgen(auto_rename, inspectable)]

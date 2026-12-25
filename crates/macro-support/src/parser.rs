@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::str::Chars;
 use std::{char, iter};
@@ -676,9 +676,7 @@ impl ConvertToAst<&ast::Program> for &mut syn::ItemStruct {
         let is_inspectable = attrs.inspectable().is_some();
         let getter_with_clone = attrs.getter_with_clone();
         let struct_readonly = attrs.readonly().is_some();
-        // Read outside of the loop, since a `#[cfg]` can remove all public fields.
-        let auto_rename =
-            matches!(self.fields, syn::Fields::Named(_)) && attrs.auto_rename().is_some();
+        let auto_rename = attrs.auto_rename().is_some();
         let js_namespace = attrs.js_namespace().map(|(ns, _)| ns.0);
         let qualified_name = wasm_bindgen_shared::qualified_name(js_namespace.as_deref(), &js_name);
         let mut parent_count = 0usize;
@@ -1635,7 +1633,7 @@ impl ConvertToAst<(BindgenAttrs, Vec<FnArgAttrs>)> for syn::ItemFn {
             self.attrs,
             self.vis,
             FunctionPosition::Free,
-            attrs.js_name().is_none() && attrs.auto_rename().is_some(),
+            attrs.auto_rename().is_some(),
             Some(args_attrs),
         )?;
         attrs.check_used();
@@ -1696,7 +1694,7 @@ fn function_from_decl(
     vis: syn::Visibility,
     position: FunctionPosition,
     auto_rename: bool,
-    args_attrs: Option<Vec<FnArgAttrs>>,
+    mut args_attrs: Option<Vec<FnArgAttrs>>,
 ) -> Result<(ast::Function, Option<ast::MethodSelf>), Diagnostic> {
     if sig.variadic.is_some() {
         bail_span!(sig.variadic, "can't #[wasm_bindgen] variadic functions");
@@ -1865,6 +1863,26 @@ fn function_from_decl(
         }
         (name, decl_name.span())
     };
+
+    // The JS glue doesn't use the parameter names of imports.
+    if auto_rename && !matches!(position, FunctionPosition::Extern) {
+        let mut js_names = HashSet::new();
+        for (arg, attrs) in arguments.iter().zip(args_attrs.iter_mut().flatten()) {
+            let syn::Pat::Ident(pat) = &*arg.pat else {
+                continue;
+            };
+            let js_name = attrs
+                .js_name
+                .get_or_insert_with(|| snake_to_camel_case(&pat.ident.unraw().to_string()));
+            if !js_names.insert(js_name.clone()) {
+                bail_span!(
+                    pat,
+                    "another parameter already has the JS name `{}`",
+                    js_name
+                );
+            }
+        }
+    }
 
     Ok((
         ast::Function {
@@ -2385,9 +2403,10 @@ impl MacroParse<BindgenAttrs> for &mut syn::ItemImpl {
                 "unsupported self type in #[wasm_bindgen] impl"
             ),
         };
+        let auto_rename = opts.auto_rename().is_some();
         let mut errors = Vec::new();
         for item in self.items.iter_mut() {
-            if let Err(e) = prepare_for_impl_recursion(item, name, program, &opts) {
+            if let Err(e) = prepare_for_impl_recursion(item, name, program, &opts, auto_rename) {
                 errors.push(e);
             }
         }
@@ -2410,6 +2429,7 @@ fn prepare_for_impl_recursion(
     class: &syn::Path,
     program: &ast::Program,
     impl_opts: &BindgenAttrs,
+    auto_rename: bool,
 ) -> Result<(), Diagnostic> {
     let method = match item {
         syn::ImplItem::Fn(m) => m,
@@ -2482,9 +2502,7 @@ fn prepare_for_impl_recursion(
     } else {
         quote::quote! { , js_namespace = [ #(#js_namespace_lits),* ] }
     };
-    let auto_rename = impl_opts
-        .auto_rename()
-        .map(|_| quote::quote! { , auto_rename });
+    let auto_rename = auto_rename.then(|| quote::quote! { , auto_rename });
 
     let wasm_bindgen = &program.wasm_bindgen;
     let wasm_bindgen_futures = &program.wasm_bindgen_futures;
@@ -3054,11 +3072,7 @@ impl MacroParse<BindgenAttrs> for syn::ItemForeignMod {
             [None; 2]
         });
         let generic_per_mono = opts.experimental_generic_mono().is_some();
-        let has_functions = self
-            .items
-            .iter()
-            .any(|item| matches!(item, syn::ForeignItem::Fn(_)));
-        let auto_rename = has_functions && opts.auto_rename().is_some();
+        let auto_rename = opts.auto_rename().is_some();
         let block_types = block_types(&self.items);
         for item in self.items.into_iter() {
             let ctx = ForeignItemCtx {

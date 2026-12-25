@@ -24,15 +24,7 @@ pub enum Bar {
 }
 
 #[wasm_bindgen(auto_rename)]
-extern "C" {
-    type NoFunctions;
-}
-
-#[wasm_bindgen(auto_rename)]
-pub struct TupleStruct(pub u32);
-
-#[wasm_bindgen(auto_rename, js_name = explicit_name)]
-pub fn renamed_by_hand() {}
+pub fn same_js_name(x_1: u32, x1: u32) {}
 
 #[wasm_bindgen(auto_rename)]
 extern "C" {

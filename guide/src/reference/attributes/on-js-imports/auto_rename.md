@@ -26,8 +26,12 @@ extern "C" {
 The attribute goes on the block, not on the functions inside it. The names in
 `getter = name` and `setter = name` are also used as they are.
 
-Leading and trailing underscores are kept, so `_foo_bar` binds to `_fooBar`.
-Function names that aren't `snake_case` or have non-ASCII characters, and the
-names of types and statics, are not changed.
+Leading and trailing underscores are kept, so `_foo_bar` binds to `_fooBar`. A
+word that starts with a digit joins without a separator, so `to_2d_array` binds
+to `to2dArray`.
+
+Function names that aren't `snake_case`, have consecutive underscores
+(`foo__bar`) or have non-ASCII characters, and the names of types and statics,
+are not changed.
 
 See also [`auto_rename` for exports](../on-rust-exports/auto_rename.html).

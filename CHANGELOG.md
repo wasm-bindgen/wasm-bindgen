@@ -99,9 +99,9 @@
   [#4754](https://github.com/wasm-bindgen/wasm-bindgen/issues/4754)
 
 * Added the `#[wasm_bindgen(auto_rename)]` attribute, which gives `snake_case`
-  functions, methods, getters, setters and struct fields a `camelCase` JS name.
-  It applies to exported structs, `impl` blocks and functions, and to
-  `extern "C"` blocks.
+  functions, methods, getters, setters, struct fields and parameters a
+  `camelCase` JS name. It applies to exported structs, `impl` blocks and
+  functions, and to `extern "C"` blocks.
   [#5560](https://github.com/wasm-bindgen/wasm-bindgen/pull/5560)
 
 ### Changed
