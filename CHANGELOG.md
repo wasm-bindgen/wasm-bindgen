@@ -12,7 +12,7 @@
 * `#[wasm_bindgen]` on a numeric enum, or on a dynamic union without string
   values, now honours `#[cfg]` on the variants instead of failing to compile
   when one is false.
-  [#2058](https://github.com/wasm-bindgen/wasm-bindgen/issues/2058)
+  [#5572](https://github.com/wasm-bindgen/wasm-bindgen/pull/5572)
 
 ### Removed
 
