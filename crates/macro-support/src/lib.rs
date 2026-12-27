@@ -64,7 +64,7 @@ pub fn expand(attr: TokenStream, input: TokenStream) -> Result<TokenStream, Diag
     parser::reset_attrs_used();
     // if struct is encountered, add `derive` attribute and let everything happen there (workaround
     // to help parsing cfg_attr correctly).
-    let item = syn::parse2::<syn::Item>(input)?;
+    let mut item = syn::parse2::<syn::Item>(input)?;
     if let syn::Item::Struct(mut s) = item {
         let opts: BindgenAttrs = syn::parse2(attr.clone())?;
 
@@ -79,12 +79,7 @@ pub fn expand(attr: TokenStream, input: TokenStream) -> Result<TokenStream, Diag
         // (and is otherwise an inert helper of the derive), letting us detect
         // the re-invocation and report a proper error instead.
         if strip_retry_marker(&mut s.attrs) {
-            bail_span!(
-                s.ident,
-                "cannot resolve a path to the `wasm_bindgen` crate: add `wasm-bindgen` \
-                 as a direct dependency, or specify an explicit path with \
-                 `#[wasm_bindgen(wasm_bindgen = path::to::wasm_bindgen)]`"
-            );
+            return Err(unresolved_crate_path(&s.ident));
         }
         let wasm_bindgen = opts
             .wasm_bindgen()
@@ -109,6 +104,30 @@ pub fn expand(attr: TokenStream, input: TokenStream) -> Result<TokenStream, Diag
         return Ok(item);
     }
 
+    // An attribute macro sees variants whose `#[cfg]` is false, but a derive
+    // doesn't, so enums with such variants take the same detour as structs.
+    // Enums with string values can't, as they aren't valid Rust until this
+    // macro rewrites them.
+    if let syn::Item::Enum(e) = &mut item {
+        if parser::has_cfg_variant(e) && !parser::has_string_discriminant(e) {
+            // See the comment on structs above.
+            if strip_retry_marker(&mut e.attrs) {
+                return Err(unresolved_crate_path(&e.ident));
+            }
+            let opts: BindgenAttrs = syn::parse2(attr.clone())?;
+            let wasm_bindgen = opts
+                .wasm_bindgen()
+                .cloned()
+                .unwrap_or_else(|| syn::parse_quote! { ::wasm_bindgen });
+            return Ok(quote! {
+                #[derive(#wasm_bindgen::__rt::BindgenedEnum)]
+                #[wasm_bindgen(#attr)]
+                #[__wasm_bindgen_retried]
+                #e
+            });
+        }
+    }
+
     let opts = syn::parse2(attr)?;
     let mut tokens = proc_macro2::TokenStream::new();
     let mut program = ast::Program::default();
@@ -129,6 +148,15 @@ fn strip_retry_marker(attrs: &mut Vec<syn::Attribute>) -> bool {
     let before = attrs.len();
     attrs.retain(|attr| !attr.path().is_ident("__wasm_bindgen_retried"));
     before != attrs.len()
+}
+
+fn unresolved_crate_path(item: &syn::Ident) -> Diagnostic {
+    err_span!(
+        item,
+        "cannot resolve a path to the `wasm_bindgen` crate: add `wasm-bindgen` \
+         as a direct dependency, or specify an explicit path with \
+         `#[wasm_bindgen(wasm_bindgen = path::to::wasm_bindgen)]`"
+    )
 }
 
 /// Takes the parsed input from a `wasm_bindgen::link_to` macro and returns the generated link
@@ -295,6 +323,29 @@ pub fn expand_struct_marker(item: TokenStream) -> Result<TokenStream, Diagnostic
     program.structs.push((&mut s).convert(&program)?);
 
     let mut tokens = proc_macro2::TokenStream::new();
+    program.try_to_tokens(&mut tokens)?;
+
+    parser::check_unused_attrs(&mut tokens);
+
+    Ok(tokens)
+}
+
+pub fn expand_enum_marker(item: TokenStream) -> Result<TokenStream, Diagnostic> {
+    parser::reset_attrs_used();
+
+    let item: syn::ItemEnum = syn::parse2(item)?;
+
+    // A derive leaves the enum itself in place, so only its impls are emitted.
+    let mut definition = TokenStream::new();
+    let mut program = ast::Program::default();
+    syn::Item::Enum(item).macro_parse(&mut program, (None, &mut definition))?;
+    for import in &mut program.imports {
+        if let ast::ImportKind::DynamicUnion(union) = &mut import.kind {
+            union.emit_definition = false;
+        }
+    }
+
+    let mut tokens = TokenStream::new();
     program.try_to_tokens(&mut tokens)?;
 
     parser::check_unused_attrs(&mut tokens);

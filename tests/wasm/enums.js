@@ -86,3 +86,15 @@ exports.js_async_union_roundtrip = async o => wasm.async_union_roundtrip(o);
 // Same shape, `Result<Union, JsValue>` form (success-only here; reject
 // path is exercised by other catch tests in the suite).
 exports.js_async_union_result = async o => wasm.async_union_roundtrip(o);
+
+exports.js_enum_with_cfg_variants = () => {
+    assert.deepStrictEqual(
+        Object.keys(wasm.CfgEnum).filter(key => isNaN(key)),
+        ['First', 'Kept', 'Last'],
+    );
+    assert.strictEqual(wasm.CfgEnum.Last, 2);
+    assert.strictEqual(wasm.cfg_enum_cycle(wasm.CfgEnum.Kept), wasm.CfgEnum.Last);
+    assert.strictEqual(wasm.cfg_enum_cycle(wasm.CfgEnum.Last), wasm.CfgEnum.First);
+};
+
+exports.js_cfg_union_roundtrip = u => wasm.cfg_union_roundtrip(u);

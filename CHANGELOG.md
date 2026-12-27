@@ -9,6 +9,11 @@
 
 ### Fixed
 
+* `#[wasm_bindgen]` on a numeric enum, or on a dynamic union without string
+  values, now honours `#[cfg]` on the variants instead of failing to compile
+  when one is false.
+  [#2058](https://github.com/wasm-bindgen/wasm-bindgen/issues/2058)
+
 ### Removed
 
 ## [0.2.131](https://github.com/wasm-bindgen/wasm-bindgen/compare/0.2.130...0.2.131)

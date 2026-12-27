@@ -73,3 +73,16 @@ pub fn __wasm_bindgen_struct_marker(item: TokenStream) -> TokenStream {
         Err(diagnostic) => (quote! { #diagnostic }).into(),
     }
 }
+
+#[proc_macro_derive(BindgenedEnum, attributes(wasm_bindgen, __wasm_bindgen_retried))]
+pub fn __wasm_bindgen_enum_marker(item: TokenStream) -> TokenStream {
+    match wasm_bindgen_macro_support::expand_enum_marker(item.into()) {
+        Ok(tokens) => {
+            if cfg!(xxx_debug_only_print_generated_code) {
+                eprintln!("{tokens}");
+            }
+            tokens.into()
+        }
+        Err(diagnostic) => (quote! { #diagnostic }).into(),
+    }
+}

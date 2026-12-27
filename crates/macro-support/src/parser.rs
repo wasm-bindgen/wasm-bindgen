@@ -2607,6 +2607,30 @@ impl MacroParse<&ClassMarker> for &mut syn::ImplItemFn {
     }
 }
 
+/// Whether any variant of the enum may be removed by a `#[cfg]`.
+pub(crate) fn has_cfg_variant(enum_: &syn::ItemEnum) -> bool {
+    enum_
+        .variants
+        .iter()
+        .any(|v| !crate::cfg_gate_attrs(&v.attrs).is_empty())
+}
+
+/// Whether any variant of the enum has a string as its discriminant.
+pub(crate) fn has_string_discriminant(enum_: &syn::ItemEnum) -> bool {
+    enum_.variants.iter().any(|v| {
+        if let Some((_, expr)) = &v.discriminant {
+            if let syn::Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(_),
+                ..
+            }) = get_expr(expr)
+            {
+                return true;
+            }
+        }
+        false
+    })
+}
+
 fn string_enum(
     enum_: syn::ItemEnum,
     program: &mut ast::Program,
@@ -2737,6 +2761,7 @@ fn dynamic_union(
             generate_typescript,
             private,
             fallback,
+            emit_definition: true,
             wasm_bindgen: program.wasm_bindgen.clone(),
         }),
     });
@@ -2851,19 +2876,7 @@ impl<'a> MacroParse<(&'a mut TokenStream, BindgenAttrs)> for syn::ItemEnum {
         }
 
         // Check if the enum is a string enum, by checking whether any variant has a string discriminant.
-        let is_string_enum = self.variants.iter().any(|v| {
-            if let Some((_, expr)) = &v.discriminant {
-                if let syn::Expr::Lit(syn::ExprLit {
-                    lit: syn::Lit::Str(_),
-                    ..
-                }) = get_expr(expr)
-                {
-                    return true;
-                }
-            }
-            false
-        });
-        if is_string_enum {
+        if has_string_discriminant(&self) {
             return string_enum(
                 self,
                 program,

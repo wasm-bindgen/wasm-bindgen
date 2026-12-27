@@ -451,6 +451,8 @@ pub struct DynamicUnion {
     /// fallback rather than a runtime-checked variant. Set via the
     /// `#[wasm_bindgen(fallback)]` attribute on the enum.
     pub fallback: bool,
+    /// Whether to emit the Rust enum itself, or only the impls for it.
+    pub emit_definition: bool,
     /// Path to wasm_bindgen
     pub wasm_bindgen: Path,
 }
