@@ -266,20 +266,6 @@ macro_rules! concrete {
                 value.0
             }
         }
-
-        impl PartialEq<SafeInteger<$t>> for $t {
-            #[inline]
-            fn eq(&self, other: &SafeInteger<$t>) -> bool {
-                *self == other.0
-            }
-        }
-
-        impl PartialOrd<SafeInteger<$t>> for $t {
-            #[inline]
-            fn partial_cmp(&self, other: &SafeInteger<$t>) -> Option<core::cmp::Ordering> {
-                Some(self.cmp(&other.0))
-            }
-        }
     )*)
 }
 
