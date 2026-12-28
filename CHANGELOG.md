@@ -10,7 +10,7 @@
 * On Linux, the `wasm-bindgen` binary uses mimalloc instead of the allocator of
   the C library. On a module with 640,000 functions, bindgen takes 20% less
   time with glibc and 70% less with musl.
-  [#NNNN](https://github.com/wasm-bindgen/wasm-bindgen/pull/NNNN)
+  [#5574](https://github.com/wasm-bindgen/wasm-bindgen/pull/5574)
 
 ### Fixed
 
