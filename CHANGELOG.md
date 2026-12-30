@@ -9,6 +9,8 @@
 
 ### Fixed
 
+* Run ignored tests when `wasm-bindgen-test-runner` is passed `--ignored`.
+
 ### Removed
 
 ## [0.2.131](https://github.com/wasm-bindgen/wasm-bindgen/compare/0.2.130...0.2.131)
