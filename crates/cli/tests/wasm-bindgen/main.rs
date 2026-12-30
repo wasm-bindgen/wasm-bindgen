@@ -349,6 +349,93 @@ fn cross_crate_experimental_generic_mono_only_block() {
     );
 }
 
+/// A `typescript_custom_section` in a library must reach the `.d.ts` even when
+/// nothing references the object file it is in, see `typescript_anchor_prefix`
+/// in `macro-support`. The binary uses nothing from the library, so that this
+/// does not depend on how rustc splits it into codegen units.
+///
+/// The library and the binary share a crate name and compile the same module,
+/// which must not give their sections the same symbol.
+#[test]
+fn typescript_custom_sections_in_library_are_kept() {
+    let name = "typescript_custom_sections_in_library_are_kept";
+    let out_dir = Project::new(name)
+        .file(
+            "Cargo.toml",
+            &format!(
+                "
+                    [package]
+                    name = \"{name}\"
+                    authors = []
+                    version = \"1.0.0\"
+                    edition = '2021'
+
+                    [dependencies]
+                    wasm-bindgen = {{ path = '{}' }}
+
+                    [workspace]
+                ",
+                REPO_ROOT.display(),
+            ),
+        )
+        .file(
+            "src/shared.rs",
+            r#"
+                use wasm_bindgen::prelude::*;
+
+                #[wasm_bindgen(typescript_custom_section)]
+                const TS: &str = "export type Shared = 1;";
+            "#,
+        )
+        .file(
+            "src/lib.rs",
+            r#"
+                pub mod shared;
+
+                pub mod literal {
+                    use wasm_bindgen::prelude::*;
+
+                    #[wasm_bindgen(typescript_custom_section)]
+                    const TS: &str = "export type Literal = 1;";
+                }
+
+                pub mod expression {
+                    use wasm_bindgen::prelude::*;
+
+                    #[wasm_bindgen(typescript_custom_section)]
+                    const TS: &str = concat!("export type ", "Expression = 1;");
+                }
+            "#,
+        )
+        .file(
+            "src/main.rs",
+            &format!(
+                "
+                    use {name} as _;
+
+                    mod shared;
+
+                    fn main() {{}}
+                "
+            ),
+        )
+        .wasm_bindgen("--target nodejs")
+        .unwrap();
+
+    let dts = fs::read_to_string(out_dir.join(format!("{name}.d.ts"))).unwrap();
+    for (ty, count) in [("Literal", 1), ("Expression", 1), ("Shared", 2)] {
+        assert_eq!(
+            dts.matches(&format!("export type {ty} = 1;")).count(),
+            count,
+            "{ty} in:\n{dts}"
+        );
+    }
+
+    // The descriptors that keep the sections must not reach the output.
+    let wasm = fs::read(out_dir.join(format!("{name}_bg.wasm"))).unwrap();
+    assert!(!String::from_utf8_lossy(&wasm).contains("__wbindgen_describe"));
+}
+
 /// The generated per-monomorphisation shim is expanded with call-site hygiene
 /// into the user's own module, so every path it names must be fully qualified.
 ///

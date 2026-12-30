@@ -9,6 +9,11 @@
 
 ### Fixed
 
+* A `typescript_custom_section` in a dependency no longer goes missing from the
+  `.d.ts` when nothing else in its codegen unit is linked, which depended on the
+  build profile, incremental compilation and `codegen-units`.
+  [#5577](https://github.com/wasm-bindgen/wasm-bindgen/pull/5577)
+
 ### Removed
 
 ## [0.2.131](https://github.com/wasm-bindgen/wasm-bindgen/compare/0.2.130...0.2.131)
