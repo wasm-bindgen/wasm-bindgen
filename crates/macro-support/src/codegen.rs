@@ -2,6 +2,7 @@ use crate::ast;
 use crate::encode;
 use crate::encode::EncodeChunk;
 use crate::generics::{self, generic_to_concrete};
+use crate::hash::ShortHash;
 use crate::Diagnostic;
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::format_ident;
@@ -10,6 +11,7 @@ use quote::{quote, ToTokens};
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use syn::ext::IdentExt;
 use syn::parse_quote;
 use syn::spanned::Spanned;
@@ -135,6 +137,20 @@ impl TryToTokens for ast::Program {
         }
 
         Diagnostic::from_vec(errors)?;
+
+        // A TypeScript section exports nothing, so unlike most items it needs an
+        // anchor to survive linking when it comes from a dependency.
+        if !self.typescript_custom_sections.is_empty() {
+            let ident = Ident::new("typescript_custom_section", Span::call_site());
+            Descriptor {
+                ident: &ident,
+                inner: quote! { <() as WasmDescribe>::describe(); },
+                attrs: vec![],
+                wasm_bindgen: &self.wasm_bindgen,
+                module_symbol: Some(typescript_anchor_prefix()),
+            }
+            .to_tokens(tokens);
+        }
 
         // Generate a static which will eventually be what lives in a custom section
         // of the Wasm executable. For now it's just a plain old static, but we'll
@@ -5875,6 +5891,26 @@ impl<T: ToTokens> ToTokens for Descriptor<'_, T> {
         })
         .to_tokens(tokens);
     }
+}
+
+/// Symbol prefix, completed with `module_path!()`, for the descriptor that keeps
+/// a `typescript_custom_section` in the link.
+///
+/// wasm-ld only pulls an archive member out of an rlib if something references
+/// one of its symbols, and a custom section has none. A section alone in its
+/// codegen unit would silently go missing from the `.d.ts`, so it is emitted
+/// with a descriptor, which is always exported and which the CLI deletes.
+///
+/// Sections have no name of their own, so they are numbered. That and the module
+/// path are not unique when one link has several builds of a crate, or crates of
+/// the same name: a library and its binary or integration test, or a library and
+/// its `cfg(test)` build. Rustc's `-C metadata` argument tells those apart.
+fn typescript_anchor_prefix() -> String {
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    let index = COUNT.fetch_add(1, Ordering::Relaxed);
+    let metadata = std::env::args_os().find(|arg| arg.to_string_lossy().contains("metadata="));
+    let hash = ShortHash((index, metadata));
+    format!("typescript_{hash}_")
 }
 
 /// Descriptor words locating a type's definition, so the CLI can tell
