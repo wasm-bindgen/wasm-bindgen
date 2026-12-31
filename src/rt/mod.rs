@@ -29,7 +29,7 @@ pub extern crate std;
 
 pub mod marker;
 
-pub use wasm_bindgen_macro::BindgenedStruct;
+pub use wasm_bindgen_macro::{BindgenedEnum, BindgenedStruct};
 
 /// Wrapper implementation for JsValue errors, with atomics and std handling
 pub fn js_panic(err: JsValue) {

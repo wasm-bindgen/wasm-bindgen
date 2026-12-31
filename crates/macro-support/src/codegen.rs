@@ -2563,10 +2563,15 @@ impl ToTokens for ast::DynamicUnion {
             quote! { #name(#ty) }
         });
 
-        let enum_def = quote! {
-            #(#known_variant_names,)*
-            #(#fallback_variant_defs,)*
-        };
+        let enum_def = self.emit_definition.then(|| {
+            quote! {
+                #(#attrs)*
+                #vis enum #enum_name {
+                    #(#known_variant_names,)*
+                    #(#fallback_variant_defs,)*
+                }
+            }
+        });
 
         // IntoWasmAbi - convert everything to JsValue
         let known_into_arms: Vec<_> = known_variant_names
@@ -2703,10 +2708,7 @@ impl ToTokens for ast::DynamicUnion {
         let item_origin = describe_item_origin(wasm_bindgen);
 
         (quote! {
-            #(#attrs)*
-            #vis enum #enum_name {
-                #enum_def
-            }
+            #enum_def
 
             #[automatically_derived]
             impl #wasm_bindgen::convert::IntoWasmAbi for #enum_name {

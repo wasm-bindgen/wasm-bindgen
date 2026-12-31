@@ -12,6 +12,8 @@ extern "C" {
     fn js_renamed_enum(b: RenamedEnum);
     fn js_enum_with_error_variant();
     fn js_numeric_enum_abi();
+    fn js_enum_with_cfg_variants();
+    fn js_cfg_union_roundtrip(u: CfgUnion) -> CfgUnion;
     fn js_echo_signed_enum(e: SignedEnum) -> SignedEnum;
     fn js_echo_unsigned_top_enum(e: UnsignedTopEnum) -> UnsignedTopEnum;
 
@@ -465,5 +467,59 @@ async fn test_async_union_result_catch() {
     assert!(matches!(
         res,
         Ok(OuterUnion::Wrapped(InnerUnion::Number(123)))
+    ));
+}
+
+// Variants removed by a `#[cfg]` must not be exported or referred to, and must
+// not decide which kind of enum this is.
+#[wasm_bindgen]
+#[derive(Clone, Copy)]
+pub enum CfgEnum {
+    First,
+    #[cfg(not(target_family = "wasm"))]
+    Removed(fn(i32) -> i32),
+    #[cfg_attr(target_family = "wasm", cfg(target_family = "wasm"))]
+    Kept,
+    #[cfg_attr(target_family = "wasm", cfg(not(target_family = "wasm")))]
+    RemovedByCfgAttr,
+    Last,
+}
+
+#[wasm_bindgen]
+pub fn cfg_enum_cycle(e: CfgEnum) -> CfgEnum {
+    match e {
+        CfgEnum::First => CfgEnum::Kept,
+        CfgEnum::Kept => CfgEnum::Last,
+        CfgEnum::Last => CfgEnum::First,
+    }
+}
+
+#[wasm_bindgen_test]
+fn test_enum_with_cfg_variants() {
+    js_enum_with_cfg_variants();
+}
+
+#[wasm_bindgen]
+pub enum CfgUnion {
+    Number(f64),
+    #[cfg(not(target_family = "wasm"))]
+    Removed(fn(i32) -> i32),
+    Text(String),
+}
+
+#[wasm_bindgen]
+pub fn cfg_union_roundtrip(u: CfgUnion) -> CfgUnion {
+    u
+}
+
+#[wasm_bindgen_test]
+fn test_union_with_cfg_variants() {
+    assert!(matches!(
+        js_cfg_union_roundtrip(CfgUnion::Number(1.5)),
+        CfgUnion::Number(n) if n == 1.5
+    ));
+    assert!(matches!(
+        js_cfg_union_roundtrip(CfgUnion::Text("a".into())),
+        CfgUnion::Text(s) if s == "a"
     ));
 }
