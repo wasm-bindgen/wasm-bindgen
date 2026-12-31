@@ -23,7 +23,7 @@ let wasm_bindgen = (function(exports) {
                 const ret = arg0;
                 return ret;
             }),
-            __wbg___wbindgen_throw_a69a1cfc42edeaa0: function(arg0, arg1) {
+            __wbg___wbindgen_throw_5fdf39e2e70b75b3: function(arg0, arg1) {
                 throw new Error(getStringFromWasm0(arg0, arg1));
             },
             __wbindgen_init_externref_table: function() {

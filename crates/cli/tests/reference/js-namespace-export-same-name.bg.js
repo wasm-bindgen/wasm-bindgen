@@ -698,7 +698,7 @@ export function greet() {
         wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
     }
 }
-export function __wbg___wbindgen_throw_a69a1cfc42edeaa0(arg0, arg1) {
+export function __wbg___wbindgen_throw_5fdf39e2e70b75b3(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
 }
 export function __wbg_bar__point_new(arg0) {

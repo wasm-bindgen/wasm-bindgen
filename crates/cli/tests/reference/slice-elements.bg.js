@@ -9,7 +9,7 @@ export const Level = Object.freeze({
 export function driver() {
     wasm.driver();
 }
-export function __wbg___wbindgen_throw_a69a1cfc42edeaa0(arg0, arg1) {
+export function __wbg___wbindgen_throw_5fdf39e2e70b75b3(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
 }
 export function __wbg_js_bools_9e72c19b74d918e2(arg0, arg1) {

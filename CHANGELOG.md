@@ -9,14 +9,18 @@
 
 ### Fixed
 
+### Removed
+
+## [0.2.132](https://github.com/wasm-bindgen/wasm-bindgen/compare/0.2.131...0.2.132)
+
+### Fixed
+
 * Fixed `x == y.into()` and `x > y.into()` with `x: u64` or `i64` failing to
   infer the target of `.into()` (`E0283`) in crates that depend on
   wasm-bindgen, a regression in 0.2.131. This removes the
   `PartialEq<SafeInteger<T>>` and `PartialOrd<SafeInteger<T>>` impls on `u64`
   and `i64`, so comparisons take the `SafeInteger` on the left.
   [#5578](https://github.com/wasm-bindgen/wasm-bindgen/pull/5578)
-
-### Removed
 
 ## [0.2.131](https://github.com/wasm-bindgen/wasm-bindgen/compare/0.2.130...0.2.131)
 

@@ -37,11 +37,11 @@ export function result_void() {
         throw takeFromExternrefTable0(ret[0]);
     }
 }
-export function __wbg_Error_562e9416b3d784fb(arg0, arg1) {
+export function __wbg_Error_02b8ce375795f720(arg0, arg1) {
     const ret = Error(getStringFromWasm0(arg0, arg1));
     return ret;
 }
-export function __wbg___wbindgen_throw_a69a1cfc42edeaa0(arg0, arg1) {
+export function __wbg___wbindgen_throw_5fdf39e2e70b75b3(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
 }
 export function __wbindgen_generic_0000000000000000(arg0) {
