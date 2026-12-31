@@ -76,7 +76,7 @@ struct Cli {
 
 impl Cli {
     fn get_args(&self, tests: &Tests) -> String {
-        let include_ignored = self.include_ignored;
+        let include_ignored = self.include_ignored || self.ignored;
         let filtered = tests.filtered;
 
         format!(
@@ -577,6 +577,28 @@ mod tests {
             nocapture: false,
             format: None,
             filter: None,
+        }
+    }
+
+    #[test]
+    fn ignored_flag_enables_ignored_tests_in_runtime() {
+        use clap::Parser;
+
+        for (flags, expected) in [
+            (vec![], false),
+            (vec!["--include-ignored"], true),
+            (vec!["--ignored"], true),
+        ] {
+            let cli = Cli::parse_from(
+                ["wasm-bindgen-test-runner", "test.wasm"]
+                    .into_iter()
+                    .chain(flags),
+            );
+            let args = cli.get_args(&Tests::new());
+            assert!(
+                args.contains(&format!("cx.include_ignored({expected});")),
+                "{args}"
+            );
         }
     }
 
