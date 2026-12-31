@@ -4,6 +4,7 @@ pub mod externref;
 pub mod jspi;
 pub mod jspi_hooks;
 pub mod multi_value;
+pub mod pre_init;
 pub mod threads;
 
 use rayon::iter::ParallelIterator;

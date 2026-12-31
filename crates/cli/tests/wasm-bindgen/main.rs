@@ -4454,6 +4454,203 @@ fn run_emscripten_tokio_exit_runtime(name: &str, main_rs: &str, run_mjs: &str) {
         .stdout(str::contains("ok\n"));
 }
 
+const EMSCRIPTEN_PRE_INIT_MAIN: &str = r#"
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
+    use std::sync::OnceLock;
+    use wasm_bindgen::prelude::*;
+
+    static RUNS: AtomicU32 = AtomicU32::new(0);
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    static SAW_START: AtomicBool = AtomicBool::new(false);
+    static TABLE: OnceLock<Vec<u32>> = OnceLock::new();
+
+    #[used]
+    #[link_section = "__wasm_bindgen_pre_init"]
+    static PRE_INIT: [u8; 5] = *b"init\0";
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_namespace = console)]
+        fn log(data: &str);
+    }
+
+    #[no_mangle]
+    pub extern "C" fn init() {
+        RUNS.fetch_add(1, SeqCst);
+        SAW_START.store(STARTED.load(SeqCst), SeqCst);
+        TABLE.get_or_init(|| (0..100).map(|i| i * i).collect());
+        if cfg!(feature = "call_js") {
+            log("from init");
+        }
+    }
+
+    #[wasm_bindgen(start)]
+    fn start() {
+        STARTED.store(true, SeqCst);
+    }
+
+    #[wasm_bindgen]
+    pub fn report() -> String {
+        format!(
+            "{} {} {}",
+            RUNS.load(SeqCst),
+            SAW_START.load(SeqCst),
+            TABLE.get().map(|t| t[12]).unwrap_or(0)
+        )
+    }
+
+    fn main() {}
+"#;
+
+/// Builds [`EMSCRIPTEN_PRE_INIT_MAIN`] with emcc, optimized and with the
+/// names minified, as a crate listing its pre-init export does, with the
+/// snapshot asked for, and returns the directory with its glue and module.
+fn emscripten_pre_init_project(name: &str, call_js: bool) -> PathBuf {
+    let mut project = Project::new(name);
+    project.target("wasm32-unknown-emscripten");
+    project
+        .file(
+            "Cargo.toml",
+            &format!(
+                r#"
+                [package]
+                name = "{name}"
+                version = "0.0.0"
+                edition = "2021"
+
+                [dependencies]
+                wasm-bindgen = {{ path = "{root}" }}
+
+                [features]
+                default = [{default}]
+                call_js = []
+
+                [profile.dev]
+                debug = false
+
+                [workspace]
+                "#,
+                root = REPO_ROOT.display(),
+                default = if call_js { "\"call_js\"" } else { "" },
+            ),
+        )
+        .file(
+            ".cargo/config.toml",
+            r#"
+            [target.wasm32-unknown-emscripten]
+            rustflags = [
+              "-Cpanic=abort",
+              "-Cllvm-args=-enable-emscripten-cxx-exceptions=0",
+              "-Crelocation-model=static",
+              "-Clink-arg=-sWASM_BINDGEN",
+              "-Clink-arg=-Wno-experimental",
+              "-Clink-arg=-sMODULARIZE",
+              "-Clink-arg=-sEXPORT_ES6",
+              "-Clink-arg=-O3",
+            ]
+            "#,
+        )
+        .file("src/main.rs", EMSCRIPTEN_PRE_INIT_MAIN);
+    project
+        .cargo_cmd
+        .env("PATH", path_with_workspace_cli())
+        .env("WASM_BINDGEN_PRE_INIT_SNAPSHOT", "1");
+    let wasm = project.build();
+    let out_dir = project.root.join("pkg");
+    fs::create_dir_all(&out_dir).unwrap();
+    fs::copy(wasm.with_extension("js"), out_dir.join("app.js")).unwrap();
+    fs::copy(&wasm, out_dir.join(format!("{name}.wasm"))).unwrap();
+    fs::write(out_dir.join("package.json"), r#"{ "type": "module" }"#).unwrap();
+    // Run as is, then with the snapshot hook set, which saves the snapshot
+    // it's given and stops.
+    fs::write(
+        out_dir.join("run.mjs"),
+        "import Module from './app.js';\nconsole.log((await Module()).report());\n",
+    )
+    .unwrap();
+    fs::write(
+        out_dir.join("snapshot.mjs"),
+        r#"
+        import fs from 'node:fs';
+        import Module from './app.js';
+        globalThis[Symbol.for('wasm-bindgen.pre-init-snapshot')] = (snapshot) => {
+            fs.writeFileSync('snapshot.bin', snapshot);
+            process.exit(0);
+        };
+        await Module();
+        throw new Error('the glue started without handing over the snapshot');
+        "#,
+    )
+    .unwrap();
+    out_dir
+}
+
+fn node_in(dir: &Path, script: &str) -> std::process::Output {
+    Command::new("node")
+        .arg(script)
+        .current_dir(dir)
+        .output()
+        .unwrap()
+}
+
+/// Pre-init on Emscripten, where emcc runs wasm-bindgen: the listed export
+/// runs once, before the start function, from the export the glue calls,
+/// and the snapshot the glue hands its hook, written into emcc's optimized
+/// output by `--experimental-pre-init-write-snapshot`, starts the module
+/// with that work done.
+#[test]
+fn emscripten_end_to_end_pre_init() {
+    let name = "emscripten_end_to_end_pre_init";
+    if !require_emcc(name) {
+        return;
+    }
+    let out_dir = emscripten_pre_init_project(name, false);
+
+    let output = node_in(&out_dir, "run.mjs");
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1 false 144\n");
+
+    let output = node_in(&out_dir, "snapshot.mjs");
+    assert!(output.status.success(), "{output:?}");
+    let wasm = out_dir.join(format!("{name}.wasm"));
+    let before = fs::read(&wasm).unwrap();
+    wasm_bindgen_cli::wasm_bindgen::run_cli_with_args([
+        "wasm-bindgen".as_ref(),
+        "--experimental-pre-init-write-snapshot".as_ref(),
+        out_dir.join("snapshot.bin").as_os_str(),
+        wasm.as_os_str(),
+    ])
+    .unwrap();
+    assert_ne!(fs::read(&wasm).unwrap(), before);
+
+    // The count comes from the snapshot: the function didn't run again.
+    let output = node_in(&out_dir, "run.mjs");
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1 false 144\n");
+}
+
+/// A pre-init function that calls one of wasm-bindgen's imports aborts the
+/// module, naming the function, whether it runs at instantiation or for the
+/// snapshot.
+#[test]
+fn emscripten_end_to_end_pre_init_calling_js_aborts() {
+    let name = "emscripten_end_to_end_pre_init_calling_js_aborts";
+    if !require_emcc(name) {
+        return;
+    }
+    let out_dir = emscripten_pre_init_project(name, true);
+    for script in ["run.mjs", "snapshot.mjs"] {
+        let output = node_in(&out_dir, script);
+        assert!(!output.status.success(), "{script}: {output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("pre-init: init called JavaScript"),
+            "{script}: {stderr}"
+        );
+        assert!(!out_dir.join("snapshot.bin").exists(), "{script}");
+    }
+}
+
 /// Tokio's `net` on an `experimental_tokio` event loop. With the I/O driver
 /// the loop has a reactor, and is ticked by the readiness listener on its
 /// epoll descriptor rather than by `on_work_available`: every accept, read
@@ -7454,4 +7651,281 @@ fn schema_mismatch_error_names_input_file() {
         err.contains(&exe.display().to_string()),
         "error should name the running binary, got: {err}"
     );
+}
+
+const PRE_INIT_LIB: &str = r#"
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+    use wasm_bindgen::prelude::*;
+
+    static RUNS: AtomicU32 = AtomicU32::new(0);
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    static SAW_START: AtomicBool = AtomicBool::new(false);
+    static TABLE: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_namespace = console)]
+        fn log(data: &str);
+    }
+
+    #[no_mangle]
+    pub extern "C" fn init() {
+        RUNS.fetch_add(1, Ordering::SeqCst);
+        SAW_START.store(STARTED.load(Ordering::SeqCst), Ordering::SeqCst);
+        TABLE.get_or_init(|| (0..100).map(|i| i * i).collect());
+        if cfg!(feature = "call_js") {
+            log("from init");
+        }
+    }
+
+    #[wasm_bindgen(start)]
+    fn start() {
+        STARTED.store(true, Ordering::SeqCst);
+    }
+
+    #[wasm_bindgen]
+    pub fn report() -> String {
+        format!(
+            "{} {} {}",
+            RUNS.load(Ordering::SeqCst),
+            SAW_START.load(Ordering::SeqCst),
+            TABLE.get().map(|t| t[12]).unwrap_or(0)
+        )
+    }
+"#;
+
+fn pre_init_project(name: &str, call_js: bool) -> Project {
+    let mut project = Project::new(name);
+    project.file("src/lib.rs", PRE_INIT_LIB).file(
+        "Cargo.toml",
+        &format!(
+            "
+                [package]
+                name = \"{name}\"
+                authors = []
+                version = \"1.0.0\"
+                edition = '2021'
+
+                [dependencies]
+                wasm-bindgen = {{ path = '{}' }}
+
+                [features]
+                default = [{}]
+                call_js = []
+
+                [lib]
+                crate-type = ['cdylib']
+
+                [workspace]
+            ",
+            REPO_ROOT.display(),
+            if call_js { "\"call_js\"" } else { "" },
+        ),
+    );
+    project
+}
+
+fn run_report(out_dir: &Path, name: &str) -> std::process::Output {
+    Command::new("node")
+        .arg("-e")
+        .arg(format!("console.log(require('./{name}.js').report())"))
+        .current_dir(out_dir)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn pre_init_snapshot_and_runtime_agree() {
+    let name = "pre_init_snapshot_and_runtime_agree";
+    let mut project = pre_init_project(name, false);
+    for args in [
+        "--target nodejs --experimental-pre-init init --experimental-pre-init-snapshot",
+        "--target nodejs --experimental-pre-init init",
+    ] {
+        let out_dir = project.wasm_bindgen(args).unwrap();
+        let wasm = fs::read(out_dir.join(format!("{name}_bg.wasm"))).unwrap();
+        let exports = wasmparser::Parser::new(0)
+            .parse_all(&wasm)
+            .filter_map(|p| match p.unwrap() {
+                wasmparser::Payload::ExportSection(r) => Some(
+                    r.into_iter()
+                        .map(|e| e.unwrap().name.to_string())
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            })
+            .flatten()
+            .collect::<Vec<_>>();
+        assert!(!exports.iter().any(|e| e == "init"), "{args}: {exports:?}");
+        assert!(
+            !exports.iter().any(|e| e.starts_with("__wbindgen_pre_init")),
+            "{args}: {exports:?}"
+        );
+        // It ran once, before the start function, in both modes.
+        let output = run_report(&out_dir, name);
+        assert!(output.status.success(), "{args}: {output:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "1 false 144\n",
+            "{args}"
+        );
+    }
+}
+
+#[test]
+fn pre_init_calling_js_fails_in_both_modes() {
+    let name = "pre_init_calling_js_fails_in_both_modes";
+    let mut project = pre_init_project(name, true);
+    let err = project
+        .wasm_bindgen(
+            "--target nodejs --experimental-pre-init init --experimental-pre-init-snapshot",
+        )
+        .unwrap_err();
+    assert!(
+        format!("{err:?}").contains("pre-init called JavaScript"),
+        "{err:?}"
+    );
+    let out_dir = project
+        .wasm_bindgen("--target nodejs --experimental-pre-init init")
+        .unwrap();
+    let output = run_report(&out_dir, name);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("pre-init: init called JavaScript"),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn pre_init_rejects_a_wasm_bindgen_export() {
+    let name = "pre_init_rejects_a_wasm_bindgen_export";
+    let mut project = pre_init_project(name, false);
+    for args in [
+        "--target nodejs --experimental-pre-init report --experimental-pre-init-snapshot",
+        "--target nodejs --experimental-pre-init report",
+    ] {
+        let err = project.wasm_bindgen(args).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("is a `#[wasm_bindgen]` export"),
+            "{args}: {err:?}"
+        );
+    }
+}
+
+const PRE_INIT_LISTED_LIB: &str = r#"
+    use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+    use wasm_bindgen::prelude::*;
+
+    static ORDER: AtomicU32 = AtomicU32::new(0);
+
+    #[used]
+    #[link_section = "__wasm_bindgen_pre_init"]
+    static LISTED: [u8; 7] = *b"listed\0";
+
+    #[no_mangle]
+    pub extern "C" fn init() {
+        ORDER.store(ORDER.load(SeqCst) * 10 + 1, SeqCst);
+    }
+
+    #[no_mangle]
+    pub extern "C" fn listed() {
+        ORDER.store(ORDER.load(SeqCst) * 10 + 2, SeqCst);
+    }
+
+    #[wasm_bindgen]
+    pub fn report() -> u32 {
+        ORDER.load(SeqCst)
+    }
+"#;
+
+/// The exports named with `--experimental-pre-init` run, then the ones the
+/// module lists, whether or not the snapshot is taken.
+#[test]
+fn pre_init_runs_named_and_listed_exports() {
+    let name = "pre_init_runs_named_and_listed_exports";
+    let mut project = pre_init_project(name, false);
+    project.file("src/lib.rs", PRE_INIT_LISTED_LIB);
+    for (args, expected) in [
+        ("--target nodejs", "2\n"),
+        ("--target nodejs --experimental-pre-init-snapshot", "2\n"),
+        ("--target nodejs --experimental-pre-init init", "12\n"),
+        (
+            "--target nodejs --experimental-pre-init init --experimental-pre-init-snapshot",
+            "12\n",
+        ),
+        // Naming a listed export again doesn't run it twice.
+        (
+            "--target nodejs --experimental-pre-init listed --experimental-pre-init init",
+            "21\n",
+        ),
+    ] {
+        let out_dir = project.wasm_bindgen(args).unwrap();
+        let output = run_report(&out_dir, name);
+        assert!(output.status.success(), "{args}: {output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), expected, "{args}");
+    }
+}
+
+const PRE_INIT_ONLY_IMPORT_LIB: &str = r#"
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    use wasm_bindgen::prelude::*;
+
+    static VERBOSE: AtomicBool = AtomicBool::new(false);
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_name = "onlyPreInitReaches")]
+        fn only_pre_init_reaches();
+    }
+
+    #[no_mangle]
+    pub extern "C" fn init() {
+        if VERBOSE.load(SeqCst) {
+            only_pre_init_reaches();
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn set_verbose() {
+        VERBOSE.store(true, SeqCst);
+    }
+"#;
+
+/// After the snapshot, an import only the pre-init function reached is gone
+/// from the JS as well as the module.
+#[test]
+fn pre_init_snapshot_drops_imports_only_it_reached_from_the_js() {
+    let name = "pre_init_snapshot_drops_imports_only_it_reached_from_the_js";
+    let mut project = pre_init_project(name, false);
+    project.file("src/lib.rs", PRE_INIT_ONLY_IMPORT_LIB);
+    for (args, kept) in [
+        ("--target nodejs --experimental-pre-init init", true),
+        (
+            "--target nodejs --experimental-pre-init init --experimental-pre-init-snapshot",
+            false,
+        ),
+    ] {
+        let out_dir = project.wasm_bindgen(args).unwrap();
+        let js = fs::read_to_string(out_dir.join(format!("{name}.js"))).unwrap();
+        assert_eq!(js.contains("onlyPreInitReaches"), kept, "{args}: {js}");
+    }
+}
+
+#[test]
+fn pre_init_without_the_export_changes_nothing() {
+    let name = "pre_init_without_the_export_changes_nothing";
+    let mut project = pre_init_project(name, false);
+    let plain = project.wasm_bindgen("--target nodejs").unwrap();
+    let with_flag = project
+        .wasm_bindgen(
+            "--target nodejs --experimental-pre-init missing --experimental-pre-init-snapshot",
+        )
+        .unwrap();
+    for file in [format!("{name}_bg.wasm"), format!("{name}.js")] {
+        assert_eq!(
+            fs::read(plain.join(&file)).unwrap(),
+            fs::read(with_flag.join(&file)).unwrap(),
+            "{file}"
+        );
+    }
 }

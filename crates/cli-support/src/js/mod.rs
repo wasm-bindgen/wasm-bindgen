@@ -113,6 +113,8 @@ pub struct Context<'a> {
     es_module_imports: String,
     intrinsics: Option<BTreeMap<Cow<'static, str>, Cow<'static, str>>>,
     emscripten_library: String,
+    /// What the JS answering `transforms::pre_init::ERROR_IMPORT` names.
+    pub pre_init_names: crate::transforms::pre_init::PreInitNames,
     /// ESM `import { ... } from "..."` statements collected for the
     /// emscripten output mode. Written to a sidecar `library_bindgen.extern-pre.js`
     /// that emcc loads via `--extern-pre-js` so the imports land at module
@@ -411,6 +413,7 @@ impl<'a> Context<'a> {
             stack_pointer_shim_injected: false,
             qualified_to_identifier: Default::default(),
             emscripten_library: String::new(),
+            pre_init_names: Default::default(),
             emscripten_extern_pre_js: String::new(),
             adapter_deps: Default::default(),
             emscripten_global_deps: Default::default(),
@@ -1930,6 +1933,26 @@ if (require('worker_threads').isMainThread) {{
         } else {
             String::new()
         };
+        // Pre-init functions (`transforms::pre_init::wire_emscripten`) run
+        // before the start function.
+        // With the snapshot asked for, the glue then hands the memory to the
+        // snapshot hook, if one is set, and starts nothing else.
+        let pre_init_logic = if self
+            .module
+            .exports
+            .iter()
+            .any(|e| e.name == crate::transforms::pre_init::RUN_EXPORT)
+        {
+            let run = emscripten_mangle(crate::transforms::pre_init::RUN_EXPORT);
+            let hook = if self.config.pre_init_mode == crate::PreInitMode::Snapshot {
+                crate::transforms::pre_init::emscripten::hook_js(&run)
+            } else {
+                String::new()
+            };
+            format!("{run}();\n{hook}")
+        } else {
+            String::new()
+        };
         let start_logic = if needs_manual_start {
             format!("{}();", emscripten_mangle("__wbindgen_start"))
         } else {
@@ -1996,6 +2019,7 @@ if (require('worker_threads').isMainThread) {{
                 $initBindgen: () => {{
                     {abort_hook_logic}
                     {initialize_logic}
+                    {pre_init_logic}
                     {start_logic}
                     {classes_and_exports}
                 }}
@@ -5106,6 +5130,7 @@ if (require('worker_threads').isMainThread) {{
         }
 
         self.generate_jstag_import();
+        self.generate_pre_init_error_import();
         self.generate_wrapped_jstag_import()?;
         self.generate_rethrow_critical_import();
         self.maybe_generate_call_guard()?;
@@ -5221,6 +5246,31 @@ if (require('worker_threads').isMainThread) {{
             self.wasm_import_definitions.insert(
                 id,
                 ImportDefinition::Expression("WebAssembly.JSTag".to_string()),
+            );
+        }
+    }
+
+    /// Generate the import a pre-init function calls when it breaks a rule
+    /// (`transforms::pre_init::ERROR_IMPORT`), which throws naming the
+    /// function. On Emscripten it's `abort`, which prints the message first.
+    fn generate_pre_init_error_import(&mut self) {
+        let Some(id) = self.module.imports.iter().find_map(|import| {
+            (import.module == PLACEHOLDER_MODULE
+                && import.name == crate::transforms::pre_init::ERROR_IMPORT)
+                .then(|| import.id())
+        }) else {
+            return;
+        };
+        let message = self.pre_init_names.error_message_js();
+        if matches!(self.config.mode, OutputMode::Emscripten) {
+            self.emscripten_library.push_str(&format!(
+                "addToLibrary({{\n  {}: (f, g) => abort({message}),\n}});\n",
+                crate::transforms::pre_init::ERROR_IMPORT
+            ));
+        } else {
+            self.wasm_import_definitions.insert(
+                id,
+                ImportDefinition::Function(format!("(f, g) {{ throw new Error({message}); }}")),
             );
         }
     }

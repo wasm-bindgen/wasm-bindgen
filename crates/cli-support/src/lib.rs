@@ -33,6 +33,11 @@ mod multivalue;
 mod suggest;
 mod transforms;
 pub mod wasm2es6js;
+
+pub use transforms::pre_init::emscripten::{
+    shift_source_map, write_snapshot as write_pre_init_snapshot,
+};
+pub use transforms::pre_init::PreInitMode;
 mod wasm_conventions;
 mod wit;
 
@@ -64,6 +69,8 @@ pub struct Bindgen {
     generate_reset_state: bool,
     force_enable_abort_handler: bool,
     js_string_builtins: bool,
+    pre_init_exports: Vec<String>,
+    pre_init_mode: PreInitMode,
 }
 
 pub struct Output {
@@ -121,6 +128,13 @@ impl Bindgen {
         let externref =
             env::var("WASM_BINDGEN_ANYREF").is_ok() || env::var("WASM_BINDGEN_EXTERNREF").is_ok();
         let multi_value = env::var("WASM_BINDGEN_MULTI_VALUE").is_ok();
+        // How an Emscripten build asks for the snapshot, since emcc runs
+        // wasm-bindgen with arguments of its own.
+        let pre_init_mode = if env::var_os("WASM_BINDGEN_PRE_INIT_SNAPSHOT").is_some() {
+            PreInitMode::Snapshot
+        } else {
+            PreInitMode::Runtime
+        };
         Bindgen {
             input: Input::None,
             out_name: None,
@@ -151,6 +165,8 @@ impl Bindgen {
             generate_reset_state: false,
             force_enable_abort_handler: false,
             js_string_builtins: false,
+            pre_init_exports: Vec::new(),
+            pre_init_mode,
         }
     }
 
@@ -393,6 +409,37 @@ impl Bindgen {
         self
     }
 
+    /// Runs the function the module exports as `export` before anything else
+    /// in its start sequence, once per instance, or once at build time with
+    /// [`PreInitMode::Snapshot`] (see [`Bindgen::pre_init_mode`]). The function
+    /// may only run Wasm code. A module without the export is unchanged.
+    ///
+    /// Called more than once, the functions run in the order they were named,
+    /// before the ones the module lists in its `__wasm_bindgen_pre_init`
+    /// section.
+    pub fn pre_init_export(&mut self, export: &str) -> &mut Bindgen {
+        if !self.pre_init_exports.iter().any(|e| e == export) {
+            self.pre_init_exports.push(export.to_string());
+        }
+        self
+    }
+
+    /// How the pre-init functions run: those named with
+    /// [`Bindgen::pre_init_export`] and those the module lists. With
+    /// [`PreInitMode::Snapshot`] they run at build time and the module starts
+    /// from the memory they left; a call to an import fails the build. With
+    /// [`PreInitMode::Runtime`], the default, they run at instantiation, and a
+    /// call to an import throws. `WASM_BINDGEN_PRE_INIT_SNAPSHOT` in the
+    /// environment makes [`PreInitMode::Snapshot`] the default.
+    ///
+    /// An Emscripten build's snapshot is taken from emcc's output instead:
+    /// its glue hands it to a hook, and [`write_pre_init_snapshot`] writes it
+    /// into the module.
+    pub fn pre_init_mode(&mut self, mode: PreInitMode) -> &mut Bindgen {
+        self.pre_init_mode = mode;
+        self
+    }
+
     pub fn reset_state_function(&mut self, generate_reset_state: bool) -> &mut Bindgen {
         self.generate_reset_state = generate_reset_state;
         self
@@ -468,6 +515,16 @@ impl Bindgen {
             .remove_raw("__wasm_bindgen_emscripten_panic_abort_marker")
             .is_some()
             && matches!(self.mode, OutputMode::Emscripten);
+
+        // The pre-init exports a crate lists itself, which run after the ones
+        // named with `--experimental-pre-init`.
+        let listed_pre_init = transforms::pre_init::exports_from_section(&mut module)?;
+        let mut pre_init_exports = self.pre_init_exports.clone();
+        for export in &listed_pre_init {
+            if !pre_init_exports.contains(export) {
+                pre_init_exports.push(export.clone());
+            }
+        }
 
         // Enable reference type transformations if the module is already using
         // it. `strip = true` drops the `target_features` section, in which case
@@ -657,6 +714,36 @@ impl Bindgen {
             emscripten_panic_abort,
         )?;
 
+        // Make the pre-init function part of the start sequence, before the
+        // JS generation decides how the start function is called.
+        let mut pre_init_names = Default::default();
+        let pre_init_plan = if pre_init_exports.is_empty() {
+            None
+        } else if thread_count.is_some() {
+            bail!(
+                "pre-init isn't supported with threads yet, but pre-init was asked for {}",
+                transforms::pre_init::describe_requests(&self.pre_init_exports, &listed_pre_init)
+            );
+        } else if self.mode.emscripten() {
+            // The snapshot is taken through the glue, which hands it to a
+            // hook (`transforms::pre_init::emscripten`).
+            pre_init_names = transforms::pre_init::wire_emscripten(&mut module, &pre_init_exports)?;
+            None
+        } else {
+            let plan =
+                transforms::pre_init::wire(&mut module, &pre_init_exports, self.pre_init_mode)?;
+            if let Some(plan) = &plan {
+                pre_init_names = plan.names().clone();
+            }
+            plan
+        };
+        // Take the snapshot before the GC and the JS generation, so that what
+        // only the pre-init functions reached is gone from both.
+        if let Some(plan) = pre_init_plan.filter(|p| p.takes_snapshot()) {
+            let runner = transforms::pre_init::NodeRunner::find()?;
+            transforms::pre_init::snapshot(&mut module, plan, &runner)?;
+        }
+
         // We've done a whole bunch of transformations to the Wasm module, many
         // of which leave "garbage" lying around, so let's prune out all our
         // unnecessary things here.
@@ -674,6 +761,7 @@ impl Bindgen {
             .delete_typed::<wit::NonstandardWitSection>()
             .unwrap();
         let mut cx = js::Context::new(&mut module, self, &adapters, &aux)?;
+        cx.pre_init_names = pre_init_names;
         cx.generate()?;
         let js::FinalizedOutput {
             js,
@@ -681,12 +769,14 @@ impl Bindgen {
             start,
             emscripten_extern_pre_js,
         } = cx.finalize(stem)?;
+        let npm_dependencies = cx.npm_dependencies.clone();
+        drop(cx);
         let generated = Generated {
             snippets: aux.snippets.clone(),
             local_modules: aux.local_modules.clone(),
             mode: self.mode.clone(),
             typescript: self.typescript,
-            npm_dependencies: cx.npm_dependencies.clone(),
+            npm_dependencies,
             js,
             ts,
             start,
