@@ -1,5 +1,6 @@
 use std::char;
 
+use anyhow::bail;
 use wasm_bindgen_shared::identifier::is_valid_ident;
 use wasm_bindgen_shared::tys::*;
 
@@ -195,10 +196,10 @@ pub enum VectorKind {
 }
 
 impl Descriptor {
-    pub fn decode(mut data: &[u32]) -> Descriptor {
-        let descriptor = Descriptor::_decode(&mut data, false);
+    pub fn decode(mut data: &[u32]) -> anyhow::Result<Descriptor> {
+        let descriptor = Descriptor::_decode(&mut data, false)?;
         assert!(data.is_empty(), "remaining data {data:?}");
-        descriptor
+        Ok(descriptor)
     }
 
     /// Decode a per-monomorphisation generic-import descriptor stream.
@@ -208,20 +209,22 @@ impl Descriptor {
     /// the concrete `FUNCTION` signature for this monomorphisation. A
     /// zero-length key on the wire denotes a [`GenericImportKey::Cast`]; the
     /// wire format is unchanged by that being an enum here.
-    pub fn decode_generic_import(mut data: &[u32]) -> (GenericImportKey, Descriptor) {
+    pub fn decode_generic_import(
+        mut data: &[u32],
+    ) -> anyhow::Result<(GenericImportKey, Descriptor)> {
         let key = get_string(&mut data);
-        let descriptor = Descriptor::_decode(&mut data, false);
+        let descriptor = Descriptor::_decode(&mut data, false)?;
         assert!(data.is_empty(), "remaining data {data:?}");
         let key = if key.is_empty() {
             GenericImportKey::Cast
         } else {
             GenericImportKey::Shim(key)
         };
-        (key, descriptor)
+        Ok((key, descriptor))
     }
 
-    fn _decode(data: &mut &[u32], clamped: bool) -> Descriptor {
-        match get(data) {
+    fn _decode(data: &mut &[u32], clamped: bool) -> anyhow::Result<Descriptor> {
+        Ok(match get(data) {
             I8 => Descriptor::I8,
             I16 => Descriptor::I16,
             I32 => Descriptor::I32,
@@ -238,24 +241,24 @@ impl Descriptor {
             F32 => Descriptor::F32,
             F64 => Descriptor::F64,
             BOOLEAN => Descriptor::Boolean,
-            FUNCTION => Descriptor::Function(Box::new(Function::decode(data))),
-            CLOSURE => Descriptor::Closure(Box::new(Closure::decode(data))),
-            REF => Descriptor::Ref(Box::new(Descriptor::_decode(data, clamped))),
-            REFMUT => Descriptor::RefMut(Box::new(Descriptor::_decode(data, clamped))),
+            FUNCTION => Descriptor::Function(Box::new(Function::decode(data)?)),
+            CLOSURE => Descriptor::Closure(Box::new(Closure::decode(data)?)),
+            REF => Descriptor::Ref(Box::new(Descriptor::_decode(data, clamped)?)),
+            REFMUT => Descriptor::RefMut(Box::new(Descriptor::_decode(data, clamped)?)),
             LONGREF => {
                 // This descriptor basically just serves as a macro, where most things
                 // become normal `Ref`s, but long refs to externrefs become owned.
-                let contents = Descriptor::_decode(data, clamped);
+                let contents = Descriptor::_decode(data, clamped)?;
                 match contents {
                     Descriptor::Externref | Descriptor::NamedExternref(_) => contents,
                     _ => Descriptor::Ref(Box::new(contents)),
                 }
             }
-            SLICE => Descriptor::Slice(Box::new(Descriptor::_decode(data, clamped))),
-            VECTOR => Descriptor::Vector(Box::new(Descriptor::_decode(data, clamped))),
-            OPTIONAL => Descriptor::Option(Box::new(Descriptor::_decode(data, clamped))),
-            NULLABLE => Descriptor::Nullable(Box::new(Descriptor::_decode(data, clamped))),
-            RESULT => Descriptor::Result(Box::new(Descriptor::_decode(data, clamped))),
+            SLICE => Descriptor::Slice(Box::new(Descriptor::_decode(data, clamped)?)),
+            VECTOR => Descriptor::Vector(Box::new(Descriptor::_decode(data, clamped)?)),
+            OPTIONAL => Descriptor::Option(Box::new(Descriptor::_decode(data, clamped)?)),
+            NULLABLE => Descriptor::Nullable(Box::new(Descriptor::_decode(data, clamped)?)),
+            RESULT => Descriptor::Result(Box::new(Descriptor::_decode(data, clamped)?)),
             CACHED_STRING => Descriptor::CachedString,
             STRING => Descriptor::String,
             EXTERNREF => Descriptor::Externref,
@@ -293,7 +296,7 @@ impl Descriptor {
                 let type_count = get(data);
                 let mut variant_types = Vec::new();
                 for _ in 0..type_count {
-                    variant_types.push(Descriptor::_decode(data, clamped));
+                    variant_types.push(Descriptor::_decode(data, clamped)?);
                 }
                 Descriptor::DynamicUnion {
                     name,
@@ -316,7 +319,7 @@ impl Descriptor {
             }
             CHAR => Descriptor::Char,
             UNIT => Descriptor::Unit,
-            CLAMPED => Descriptor::_decode(data, true),
+            CLAMPED => Descriptor::_decode(data, true)?,
             NONNULL => Descriptor::NonNull,
             RAW_POINTER => Descriptor::RawPointer,
             // The macro marks every argument in an inherited mode's scope, so
@@ -331,19 +334,19 @@ impl Descriptor {
                         SEQ_MODE_VIEW => SeqValue::View,
                         SEQ_MODE_COPY => SeqValue::Copy,
                         SEQ_MODE_ARRAY => SeqValue::Array,
-                        other => panic!("unknown slice mode: {other}"),
+                        other => bail!("unknown slice mode: {other}"),
                     },
                     explicit: word & SEQ_MODE_EXPLICIT != 0,
                 };
-                let contents = Descriptor::_decode(data, clamped);
+                let contents = Descriptor::_decode(data, clamped)?;
                 if contents.seq_mode_fit(mode) == Ok(false) {
                     contents
                 } else {
                     Descriptor::SeqMode(mode, Box::new(contents))
                 }
             }
-            other => panic!("unknown descriptor: {other}"),
-        }
+            other => bail!("unknown descriptor: {other}"),
+        })
     }
 
     /// Visit every Rust type and externref type name embedded in this
@@ -554,18 +557,18 @@ fn get_string(data: &mut &[u32]) -> String {
 }
 
 impl Closure {
-    fn decode(data: &mut &[u32]) -> Closure {
+    fn decode(data: &mut &[u32]) -> anyhow::Result<Closure> {
         let [owned, mutable] = std::array::from_fn(|_| match get(data) {
             0 => false,
             1 => true,
             other => panic!("expected bool value, got {other}"),
         });
         assert_eq!(get(data), FUNCTION);
-        Closure {
+        Ok(Closure {
             owned,
             mutable,
-            function: Function::decode(data),
-        }
+            function: Function::decode(data)?,
+        })
     }
 }
 
@@ -599,16 +602,36 @@ fn sequence_cells() {
         module_hash: 0,
     };
     assert_eq!(level.sequence_cell(), SequenceCell::Encoded(&level));
-    assert_eq!(Descriptor::decode(&[VECTOR, BOOLEAN]).vector_kind(), None);
     assert_eq!(
-        Descriptor::decode(&[REF, SLICE, BOOLEAN]).vector_kind(),
+        Descriptor::decode(&[VECTOR, BOOLEAN])
+            .unwrap()
+            .vector_kind(),
+        None
+    );
+    assert_eq!(
+        Descriptor::decode(&[REF, SLICE, BOOLEAN])
+            .unwrap()
+            .vector_kind(),
         None
     );
 }
 
 #[test]
+fn decode_unknown_descriptor() {
+    let err = Descriptor::decode(&[u32::MAX]).unwrap_err();
+    assert_eq!(err.to_string(), "unknown descriptor: 4294967295");
+}
+
+#[test]
+fn decode_unknown_slice_mode() {
+    let err = Descriptor::decode(&[SEQ_MODE, 3, REF, SLICE, U8]).unwrap_err();
+    assert_eq!(err.to_string(), "unknown slice mode: 3");
+}
+
+#[test]
 fn seq_modes_apply_by_shape() {
-    let decode = |word, rest: &[u32]| Descriptor::decode(&[&[SEQ_MODE, word], rest].concat());
+    let decode =
+        |word, rest: &[u32]| Descriptor::decode(&[&[SEQ_MODE, word], rest].concat()).unwrap();
     let fit = |word, rest: &[u32]| match decode(word, rest) {
         Descriptor::SeqMode(mode, d) => d.seq_mode_fit(mode),
         _ => Ok(false),
@@ -655,17 +678,17 @@ impl Function {
         Ok(())
     }
 
-    fn decode(data: &mut &[u32]) -> Function {
+    fn decode(data: &mut &[u32]) -> anyhow::Result<Function> {
         let shim_idx = get(data);
         let arguments = (0..get(data))
             .map(|_| Descriptor::_decode(data, false))
-            .collect::<Vec<_>>();
-        Function {
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        Ok(Function {
             arguments,
             shim_idx,
-            ret: Descriptor::_decode(data, false),
-            inner_ret: Some(Descriptor::_decode(data, false)),
-        }
+            ret: Descriptor::_decode(data, false)?,
+            inner_ret: Some(Descriptor::_decode(data, false)?),
+        })
     }
 }
 

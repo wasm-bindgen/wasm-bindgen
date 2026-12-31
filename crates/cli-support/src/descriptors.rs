@@ -69,7 +69,7 @@ impl WasmBindgenDescriptorsSection {
             // Interpret descriptor with 0 args (export descriptors shouldn't take any).
             let d = interpreter.interpret_descriptor(id, module);
             let name = &export.name[prefix.len()..];
-            let descriptor = Descriptor::decode(d);
+            let descriptor = Descriptor::decode(d)?;
             self.descriptors.insert(name.to_string(), descriptor);
             to_remove.push(export.id());
         }
@@ -130,7 +130,7 @@ impl WasmBindgenDescriptorsSection {
             }
 
             let descriptor = interpreter.interpret_descriptor(func_id, module);
-            let (key, descriptor) = Descriptor::decode_generic_import(descriptor);
+            let (key, descriptor) = Descriptor::decode_generic_import(descriptor)?;
             self.generic_imports
                 .entry((key, descriptor))
                 .or_default()
