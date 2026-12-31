@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::str::Chars;
 use std::{char, iter};
@@ -101,6 +101,7 @@ macro_rules! attrgen {
             (readonly, false, Readonly(Span)),
             (js_name, false, JsName(Span, String, Span)),
             (js_class, false, JsClass(Span, String, Span)),
+            (auto_rename, true, AutoRename(Span)),
             (reexport, false, Reexport(Span, Option<String>)),
             (inspectable, false, Inspectable(Span)),
             (is_type_of, false, IsTypeOf(Span, syn::Expr)),
@@ -676,6 +677,7 @@ impl ConvertToAst<&ast::Program> for &mut syn::ItemStruct {
         let is_inspectable = attrs.inspectable().is_some();
         let getter_with_clone = attrs.getter_with_clone();
         let struct_readonly = attrs.readonly().is_some();
+        let auto_rename = attrs.auto_rename().is_some();
         let js_namespace = attrs.js_namespace().map(|(ns, _)| ns.0);
         let qualified_name = wasm_bindgen_shared::qualified_name(js_namespace.as_deref(), &js_name);
         let mut parent_count = 0usize;
@@ -708,6 +710,7 @@ impl ConvertToAst<&ast::Program> for &mut syn::ItemStruct {
 
             let js_field_name = match field_attrs.js_name() {
                 Some((name, _)) => name.to_string(),
+                None if auto_rename => snake_to_camel_case(&js_field_name),
                 None => js_field_name,
             };
 
@@ -773,6 +776,26 @@ impl ConvertToAst<&ast::Program> for &mut syn::ItemStruct {
             wasm_bindgen: program.wasm_bindgen.clone(),
         })
     }
+}
+
+/// Only converts ASCII `snake_case` names, so that the result doesn't depend on
+/// the Unicode version of the compiler. Keeps leading and trailing underscores.
+fn snake_to_camel_case(name: &str) -> String {
+    let trimmed = name.trim_matches('_');
+    let is_snake_case = trimmed.is_ascii()
+        && !trimmed.contains("__")
+        && !trimmed.contains(|c: char| c.is_ascii_uppercase());
+    if !is_snake_case {
+        return name.to_string();
+    }
+    let mut words = trimmed.split('_');
+    let mut camel_case = words.next().unwrap_or_default().to_string();
+    for word in words {
+        let (first, rest) = word.split_at(1);
+        camel_case.push_str(&first.to_ascii_uppercase());
+        camel_case.push_str(rest);
+    }
+    name.replacen(trimmed, &camel_case, 1)
 }
 
 fn get_ty(mut ty: &syn::Type) -> &syn::Type {
@@ -949,6 +972,7 @@ impl<'a>
         &'a Option<ast::ImportModule>,
         SeqValues,
         bool,
+        bool,
         &'a mut Option<Vec<String>>,
         &'a BlockTypes,
     )> for syn::ForeignItemFn
@@ -963,6 +987,7 @@ impl<'a>
             module,
             block_seq_values,
             block_generic_per_mono,
+            auto_rename,
             js_namespace,
             block_types,
         ): (
@@ -970,6 +995,7 @@ impl<'a>
             BindgenAttrs,
             &'a Option<ast::ImportModule>,
             SeqValues,
+            bool,
             bool,
             &'a mut Option<Vec<String>>,
             &'a BlockTypes,
@@ -1018,6 +1044,7 @@ impl<'a>
             self.attrs.clone(),
             self.vis.clone(),
             FunctionPosition::Extern,
+            auto_rename,
             Some(args_attrs),
         )?;
         let catch = opts.catch().is_some();
@@ -1607,6 +1634,7 @@ impl ConvertToAst<(BindgenAttrs, Vec<FnArgAttrs>)> for syn::ItemFn {
             self.attrs,
             self.vis,
             FunctionPosition::Free,
+            attrs.auto_rename().is_some(),
             Some(args_attrs),
         )?;
         attrs.check_used();
@@ -1666,7 +1694,8 @@ fn function_from_decl(
     attrs: Vec<syn::Attribute>,
     vis: syn::Visibility,
     position: FunctionPosition,
-    args_attrs: Option<Vec<FnArgAttrs>>,
+    auto_rename: bool,
+    mut args_attrs: Option<Vec<FnArgAttrs>>,
 ) -> Result<(ast::Function, Option<ast::MethodSelf>), Diagnostic> {
     if sig.variadic.is_some() {
         bail_span!(sig.variadic, "can't #[wasm_bindgen] variadic functions");
@@ -1849,8 +1878,39 @@ fn function_from_decl(
         };
         (format!("{prefix}{js_name}"), js_name_span)
     } else {
-        (decl_name.unraw().to_string(), decl_name.span())
+        let mut name = decl_name.unraw().to_string();
+        if auto_rename {
+            name = match (pick_operation_kind(opts).0, name.strip_prefix("set_")) {
+                // `infer_setter_property` relies on the prefix.
+                (OperationKind::Setter(_), Some(property)) => {
+                    format!("set_{}", snake_to_camel_case(property))
+                }
+                (OperationKind::Setter(_), None) => name,
+                _ => snake_to_camel_case(&name),
+            };
+        }
+        (name, decl_name.span())
     };
+
+    // The JS glue doesn't use the parameter names of imports.
+    if auto_rename && !matches!(position, FunctionPosition::Extern) {
+        let mut js_names = HashSet::new();
+        for (arg, attrs) in arguments.iter().zip(args_attrs.iter_mut().flatten()) {
+            let syn::Pat::Ident(pat) = &*arg.pat else {
+                continue;
+            };
+            let js_name = attrs
+                .js_name
+                .get_or_insert_with(|| snake_to_camel_case(&pat.ident.unraw().to_string()));
+            if !js_names.insert(js_name.clone()) {
+                bail_span!(
+                    pat,
+                    "another parameter already has the JS name `{}`",
+                    js_name
+                );
+            }
+        }
+    }
 
     Ok((
         ast::Function {
@@ -2371,9 +2431,10 @@ impl MacroParse<BindgenAttrs> for &mut syn::ItemImpl {
                 "unsupported self type in #[wasm_bindgen] impl"
             ),
         };
+        let auto_rename = opts.auto_rename().is_some();
         let mut errors = Vec::new();
         for item in self.items.iter_mut() {
-            if let Err(e) = prepare_for_impl_recursion(item, name, program, &opts) {
+            if let Err(e) = prepare_for_impl_recursion(item, name, program, &opts, auto_rename) {
                 errors.push(e);
             }
         }
@@ -2396,6 +2457,7 @@ fn prepare_for_impl_recursion(
     class: &syn::Path,
     program: &ast::Program,
     impl_opts: &BindgenAttrs,
+    auto_rename: bool,
 ) -> Result<(), Diagnostic> {
     let method = match item {
         syn::ImplItem::Fn(m) => m,
@@ -2468,6 +2530,7 @@ fn prepare_for_impl_recursion(
     } else {
         quote::quote! { , js_namespace = [ #(#js_namespace_lits),* ] }
     };
+    let auto_rename = auto_rename.then(|| quote::quote! { , auto_rename });
 
     let wasm_bindgen = &program.wasm_bindgen;
     let wasm_bindgen_futures = &program.wasm_bindgen_futures;
@@ -2478,7 +2541,7 @@ fn prepare_for_impl_recursion(
             pound_token: Default::default(),
             style: syn::AttrStyle::Outer,
             bracket_token: Default::default(),
-            meta: syn::parse_quote! { #wasm_bindgen::prelude::__wasm_bindgen_class_marker(#class = #js_class #js_namespace_tokens, wasm_bindgen = #wasm_bindgen, wasm_bindgen_futures = #wasm_bindgen_futures, js_sys = #js_sys) },
+            meta: syn::parse_quote! { #wasm_bindgen::prelude::__wasm_bindgen_class_marker(#class = #js_class #js_namespace_tokens #auto_rename, wasm_bindgen = #wasm_bindgen, wasm_bindgen_futures = #wasm_bindgen_futures, js_sys = #js_sys) },
         },
     );
 
@@ -2493,6 +2556,7 @@ impl MacroParse<&ClassMarker> for &mut syn::ImplItemFn {
             class,
             js_class,
             js_namespace,
+            auto_rename,
             wasm_bindgen,
             wasm_bindgen_futures,
             js_sys,
@@ -2536,6 +2600,7 @@ impl MacroParse<&ClassMarker> for &mut syn::ImplItemFn {
             self.attrs.clone(),
             self.vis.clone(),
             FunctionPosition::Impl { self_ty: class },
+            *auto_rename,
             Some(args_attrs),
         )?;
         let method_kind = if opts.constructor().is_some() {
@@ -3035,6 +3100,7 @@ impl MacroParse<BindgenAttrs> for syn::ItemForeignMod {
             [None; 2]
         });
         let generic_per_mono = opts.experimental_generic_mono().is_some();
+        let auto_rename = opts.auto_rename().is_some();
         let block_types = block_types(&self.items);
         for item in self.items.into_iter() {
             let ctx = ForeignItemCtx {
@@ -3042,6 +3108,7 @@ impl MacroParse<BindgenAttrs> for syn::ItemForeignMod {
                 js_namespace: js_namespace.clone(),
                 seq_values,
                 generic_per_mono,
+                auto_rename,
                 block_types: &block_types,
             };
             if let Err(e) = item.macro_parse(program, ctx) {
@@ -3200,6 +3267,9 @@ struct ForeignItemCtx<'a> {
     /// being rejected. That lets one block hold both generic and non-generic
     /// imports.
     generic_per_mono: bool,
+    /// Block-level `auto_rename` flag inherited by every foreign function
+    /// inside the `extern "C"` block.
+    auto_rename: bool,
     /// The types imported by the `extern "C"` block, see [`BlockTypes`].
     block_types: &'a BlockTypes,
 }
@@ -3287,6 +3357,7 @@ impl<'a> MacroParse<ForeignItemCtx<'a>> for syn::ForeignItem {
                 &module,
                 block_seq_values,
                 block_generic_per_mono,
+                ctx.auto_rename,
                 &mut js_namespace,
                 ctx.block_types,
             ))?,
@@ -3933,6 +4004,7 @@ mod tests {
             Vec::new(),
             syn::parse_quote!(pub),
             FunctionPosition::Free,
+            false,
             None,
         );
         assert!(result.is_ok());

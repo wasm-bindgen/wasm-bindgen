@@ -1,0 +1,35 @@
+error: invalid attribute auto_rename in this position
+ --> ui-tests/auto-rename.rs:5:20
+  |
+5 |     #[wasm_bindgen(auto_rename)]
+  |                    ^^^^^^^^^^^
+
+error: invalid attribute auto_rename in this position
+  --> ui-tests/auto-rename.rs:11:20
+   |
+11 |     #[wasm_bindgen(auto_rename)]
+   |                    ^^^^^^^^^^^
+
+error: invalid attribute auto_rename in this position
+  --> ui-tests/auto-rename.rs:17:20
+   |
+17 |     #[wasm_bindgen(auto_rename)]
+   |                    ^^^^^^^^^^^
+
+error: invalid attribute auto_rename in this position
+  --> ui-tests/auto-rename.rs:21:16
+   |
+21 | #[wasm_bindgen(auto_rename)]
+   |                ^^^^^^^^^^^
+
+error: another parameter already has the JS name `x1`
+  --> ui-tests/auto-rename.rs:27:31
+   |
+27 | pub fn same_js_name(x_1: u32, x1: u32) {}
+   |                               ^^
+
+error: setters must start with `set_`, found: setter_without_prefix
+  --> ui-tests/auto-rename.rs:33:8
+   |
+33 |     fn setter_without_prefix(this: &SomeType, value: u32);
+   |        ^^^^^^^^^^^^^^^^^^^^^

@@ -26,6 +26,7 @@ pub mod arg_names;
 pub mod async_abi_returns;
 pub mod async_import;
 pub mod async_vecs;
+pub mod auto_rename;
 pub mod bigint;
 pub mod char;
 pub mod classes;
