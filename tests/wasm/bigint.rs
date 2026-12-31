@@ -197,7 +197,7 @@ fn safe_integer_round_trips() {
 fn safe_integer_ergonomics() {
     let n = SafeInteger::from(10_000_u64);
     assert!(n > 9_999);
-    assert!(10_001 > n);
+    assert!(n < 10_001);
     assert_eq!(n + 1, 10_001);
     assert_eq!(n.count_ones(), 10_000_u64.count_ones());
     let mut m = n;

@@ -26,7 +26,9 @@ pub fn needs_attention(metrics: &QueueMetrics) -> bool {
 
 `SafeInteger<T>` derefs to `T`, compares with both `SafeInteger<T>` and `T`,
 supports `+`, `-`, `*`, `/` and `%` (and unary `-` for `i64`) with either, and
-converts to and from `T` with `From`.
+converts to and from `T` with `From`. Comparisons and arithmetic with a `T`
+take the `SafeInteger<T>` on the left: write `count < 10_001`, not
+`10_001 > count`, or convert first with `*count` or `u64::from(count)`.
 
 The conversion is carried by the type itself, so it applies wherever the type
 appears: arguments and return values of imports and exports, `catch`
