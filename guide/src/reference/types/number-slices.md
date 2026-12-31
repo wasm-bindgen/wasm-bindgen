@@ -2,13 +2,17 @@
 
 | `T` parameter | `&T` parameter | `&mut T` parameter | `T` return value | `Option<&T>` parameter | `Option<T>` return value | JavaScript representation |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| No | Yes | Yes | No | No | No | A JavaScript `TypedArray` view of the Wasm memory for the boxed slice of the appropriate type (`Int32Array`, `Uint8Array`, etc) |
+| No | Yes | Yes | No | No | No | A JavaScript `TypedArray` of the appropriate type (`Int32Array`, `Uint8Array`, etc) |
 
-> **Note:** A `&T` parameter of an exported function also accepts a plain
-> JavaScript array of numbers (or of `bigint`s for the 64-bit types), which is
-> copied into the Wasm memory the same way as a `TypedArray`. A `&mut T`
-> parameter of an exported function only accepts a `TypedArray`, since the
-> results are copied back into its buffer.
+- **JavaScript calling exported Rust:** The elements are copied into Wasm
+  memory. A shared slice also accepts a plain array of numbers (or of
+  `bigint`s for the 64-bit integer types). A mutable slice requires a typed
+  array: when the call returns, changes are copied back into that array.
+- **Rust calling imported JavaScript:** By default, JavaScript receives a
+  typed-array view of the slice in Wasm memory, not a copy. Use the view only
+  during the call. For a shared slice, see the [`slice` import
+  attribute](../attributes/on-js-imports/slice.md) for alternatives if
+  JavaScript needs to keep the data.
 
 > **Note:** Numeric `MaybeUninit<T>` can always be assumed to be initialized
 > upon transmission from Rust to JS and vice-versa. However, uninitialized
