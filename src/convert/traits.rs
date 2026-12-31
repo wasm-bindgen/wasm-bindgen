@@ -424,6 +424,83 @@ pub trait WasmAbi {
     /// Reconstructs this type from primitives received over the ABI.
     fn join(prim1: Self::Prim1, prim2: Self::Prim2, prim3: Self::Prim3, prim4: Self::Prim4)
         -> Self;
+
+    /// This type as stored in memory: the cell a sequence holds one of per
+    /// element. rustc lays it out, so the cell's size and alignment are the
+    /// type's, and the CLI lays out the same words as the `#[repr(C)]`
+    /// record they are.
+    ///
+    /// ABIs store the record of their primitives, the same split as the
+    /// wasm signature: [`AbiCell<Self>`](AbiCell).
+    ///
+    /// JS writes and reads the cell by the CLI's layout, so the cell must be
+    /// one that [`CellOf`] promises has it.
+    #[doc(hidden)]
+    type Cell: CellOf<Self>;
+
+    /// Stores this type in its cell.
+    #[doc(hidden)]
+    fn into_cell(self) -> Self::Cell;
+
+    /// Takes this type out of its cell.
+    #[doc(hidden)]
+    fn from_cell(cell: Self::Cell) -> Self;
+}
+
+/// The record of an ABI's primitives, in order: the cell of every ABI that
+/// stores its wasm signature's split.
+#[doc(hidden)]
+#[repr(C)]
+pub struct AbiCell<A: WasmAbi>(A::Prim1, A::Prim2, A::Prim3, A::Prim4);
+
+impl<A: WasmAbi> AbiCell<A> {
+    /// The cell of `abi`'s primitives.
+    #[inline]
+    pub fn split(abi: A) -> Self {
+        let (prim1, prim2, prim3, prim4) = abi.split();
+        AbiCell(prim1, prim2, prim3, prim4)
+    }
+
+    /// The ABI these primitives are the split of.
+    #[inline]
+    pub fn join(self) -> A {
+        A::join(self.0, self.1, self.2, self.3)
+    }
+}
+
+/// A promise that `Self` is laid out as the CLI lays out a cell of `A`, and
+/// that every value JS writes to such a cell is a valid `Self`.
+///
+/// # Safety
+///
+/// JS writes and reads a sequence's cells by the layout the CLI derives from
+/// `A`'s descriptor, and Rust reads them as `Self`. If the two disagree in
+/// size, alignment or field offsets, or JS can write a value `Self` can't
+/// hold, reading a cell is undefined behaviour.
+#[doc(hidden)]
+pub unsafe trait CellOf<A: ?Sized> {}
+
+// SAFETY: the CLI lays out a cell of an ABI that stores its primitives as the
+// `#[repr(C)]` record of them, and any bits are a valid primitive.
+unsafe impl<A: WasmAbi> CellOf<A> for AbiCell<A> {}
+
+/// The cell of an ABI that stores the record of its primitives.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __wbindgen_abi_cell {
+    () => {
+        type Cell = $crate::convert::AbiCell<Self>;
+
+        #[inline]
+        fn into_cell(self) -> Self::Cell {
+            $crate::convert::AbiCell::split(self)
+        }
+
+        #[inline]
+        fn from_cell(cell: Self::Cell) -> Self {
+            cell.join()
+        }
+    };
 }
 
 /// A trait representing how to interpret the return value of a function for
@@ -909,4 +986,50 @@ impl_js_string_like!(
 /// for `Promise<T>` as a rejected promise, so the throw arrives at `.await`.
 pub trait FromCaughtException {
     fn from_caught_exception(e: JsValue) -> Self;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AbiCell, WasmAbi};
+    use crate::__rt::WasmWord;
+    use crate::convert::WasmSlice;
+    use core::mem::{align_of, size_of};
+
+    fn cell<A: WasmAbi>() -> (usize, usize) {
+        (size_of::<A::Cell>(), align_of::<A::Cell>())
+    }
+
+    // An ABI written against the trait with the default cell.
+    struct External(u32, f64);
+
+    impl WasmAbi for External {
+        type Prim1 = u32;
+        type Prim2 = f64;
+        type Prim3 = ();
+        type Prim4 = ();
+
+        fn split(self) -> (u32, f64, (), ()) {
+            (self.0, self.1, (), ())
+        }
+
+        fn join(a: u32, b: f64, _: (), _: ()) -> Self {
+            Self(a, b)
+        }
+
+        crate::__wbindgen_abi_cell!();
+    }
+
+    #[test]
+    fn primitive_cells_are_their_primitives() {
+        assert_eq!(cell::<u32>(), (4, 4));
+        assert_eq!(cell::<f64>(), (8, 8));
+        assert_eq!(cell::<WasmSlice>().0, 2 * cell::<WasmWord>().0);
+        assert_eq!(cell::<u128>().0, 16);
+        assert_eq!(cell::<()>().0, 0);
+        assert_eq!(cell::<External>(), (16, 8));
+
+        let External(a, b) = External::from_cell(External(7, 1.5).into_cell());
+        assert_eq!((a, b), (7, 1.5));
+        let _: AbiCell<External> = External(0, 0.0).into_cell();
+    }
 }

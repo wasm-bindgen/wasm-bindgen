@@ -65,7 +65,21 @@ impl WasmAbi for WasmSlice {
             len: WasmWord::join(len, (), (), ()),
         }
     }
+
+    crate::__wbindgen_abi_cell!();
 }
+
+// A `(ptr, len)` cell is two pointer words, which are `f64`s on memory64.
+#[cfg(target_arch = "wasm64")]
+const _: () = assert!(
+    mem::size_of::<<WasmSlice as WasmAbi>::Cell>() == 16
+        && mem::align_of::<<WasmSlice as WasmAbi>::Cell>() == 8
+);
+#[cfg(not(target_arch = "wasm64"))]
+const _: () = assert!(
+    mem::size_of::<<WasmSlice as WasmAbi>::Cell>() == 8
+        && mem::align_of::<<WasmSlice as WasmAbi>::Cell>() == 4
+);
 
 #[inline]
 fn null_slice() -> WasmSlice {
@@ -111,6 +125,8 @@ impl WasmAbi for WasmMutSlice {
             idx,
         }
     }
+
+    crate::__wbindgen_abi_cell!();
 }
 
 /// The representation of a mutable slice passed from JS to Rust.
