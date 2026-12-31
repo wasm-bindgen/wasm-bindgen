@@ -22,7 +22,7 @@ extern "C" {
     #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
     #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
     #[wasm_bindgen(method, getter = "algorithm")]
-    pub fn get_algorithm(this: &WebTransportHash) -> Option<::alloc::string::String>;
+    pub fn get_algorithm(this: &WebTransportHash) -> ::alloc::string::String;
     #[cfg(web_sys_unstable_apis)]
     #[doc = "Change the `algorithm` field of this object."]
     #[doc = ""]
@@ -40,7 +40,7 @@ extern "C" {
     #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
     #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
     #[wasm_bindgen(method, getter = "value")]
-    pub fn get_value(this: &WebTransportHash) -> Option<::js_sys::Object>;
+    pub fn get_value(this: &WebTransportHash) -> ::js_sys::Object;
     #[cfg(web_sys_unstable_apis)]
     #[doc = "Change the `value` field of this object."]
     #[doc = ""]
@@ -80,9 +80,37 @@ impl WebTransportHash {
     #[doc = ""]
     #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
     #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
-    pub fn new() -> Self {
+    pub fn new(algorithm: &str, value: &::js_sys::Object) -> Self {
         #[allow(unused_mut)]
         let mut ret: Self = ::wasm_bindgen::JsCast::unchecked_into(::js_sys::Object::new());
+        ret.set_algorithm(algorithm);
+        ret.set_value(value);
+        ret
+    }
+    #[doc = "Construct a new `WebTransportHash`."]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransportHash`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub unsafe fn new_with_u8_slice(algorithm: &str, value: &mut [u8]) -> Self {
+        #[allow(unused_mut)]
+        let mut ret: Self = ::wasm_bindgen::JsCast::unchecked_into(::js_sys::Object::new());
+        ret.set_algorithm(algorithm);
+        ret.set_value_u8_slice(value);
+        ret
+    }
+    #[doc = "Construct a new `WebTransportHash`."]
+    #[doc = ""]
+    #[doc = "*This API requires the following crate features to be activated: `WebTransportHash`*"]
+    #[doc = ""]
+    #[doc = "*This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as"]
+    #[doc = "[described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*"]
+    pub fn new_with_u8_array(algorithm: &str, value: &::js_sys::Uint8Array) -> Self {
+        #[allow(unused_mut)]
+        let mut ret: Self = ::wasm_bindgen::JsCast::unchecked_into(::js_sys::Object::new());
+        ret.set_algorithm(algorithm);
+        ret.set_value_u8_array(value);
         ret
     }
     #[cfg(web_sys_unstable_apis)]
@@ -96,11 +124,5 @@ impl WebTransportHash {
     pub fn value(&mut self, val: &::js_sys::Object) -> &mut Self {
         self.set_value(val);
         self
-    }
-}
-#[cfg(web_sys_unstable_apis)]
-impl Default for WebTransportHash {
-    fn default() -> Self {
-        Self::new()
     }
 }

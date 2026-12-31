@@ -7,6 +7,10 @@
 
 ### Changed
 
+* Updated the unstable `web-sys` WebTransport bindings to the current specification,
+  retaining the legacy datagram `writable` getter.
+  [#5561](https://github.com/wasm-bindgen/wasm-bindgen/pull/5561)
+
 ### Fixed
 
 ### Removed

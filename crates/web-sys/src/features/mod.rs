@@ -11324,6 +11324,13 @@ mod gen_WebTransportCongestionControl;
 #[allow(unused_imports)]
 pub use gen_WebTransportCongestionControl::*;
 
+#[cfg(feature = "WebTransportConnectionStats")]
+#[allow(non_snake_case)]
+mod gen_WebTransportConnectionStats;
+#[cfg(feature = "WebTransportConnectionStats")]
+#[allow(unused_imports)]
+pub use gen_WebTransportConnectionStats::*;
+
 #[cfg(feature = "WebTransportDatagramDuplexStream")]
 #[allow(non_snake_case)]
 mod gen_WebTransportDatagramDuplexStream;
@@ -11337,6 +11344,13 @@ mod gen_WebTransportDatagramStats;
 #[cfg(feature = "WebTransportDatagramStats")]
 #[allow(unused_imports)]
 pub use gen_WebTransportDatagramStats::*;
+
+#[cfg(feature = "WebTransportDatagramsWritable")]
+#[allow(non_snake_case)]
+mod gen_WebTransportDatagramsWritable;
+#[cfg(feature = "WebTransportDatagramsWritable")]
+#[allow(unused_imports)]
+pub use gen_WebTransportDatagramsWritable::*;
 
 #[cfg(feature = "WebTransportError")]
 #[allow(non_snake_case)]
@@ -11394,6 +11408,20 @@ mod gen_WebTransportReliabilityMode;
 #[allow(unused_imports)]
 pub use gen_WebTransportReliabilityMode::*;
 
+#[cfg(feature = "WebTransportSendGroup")]
+#[allow(non_snake_case)]
+mod gen_WebTransportSendGroup;
+#[cfg(feature = "WebTransportSendGroup")]
+#[allow(unused_imports)]
+pub use gen_WebTransportSendGroup::*;
+
+#[cfg(feature = "WebTransportSendOptions")]
+#[allow(non_snake_case)]
+mod gen_WebTransportSendOptions;
+#[cfg(feature = "WebTransportSendOptions")]
+#[allow(unused_imports)]
+pub use gen_WebTransportSendOptions::*;
+
 #[cfg(feature = "WebTransportSendStream")]
 #[allow(non_snake_case)]
 mod gen_WebTransportSendStream;
@@ -11415,12 +11443,12 @@ mod gen_WebTransportSendStreamStats;
 #[allow(unused_imports)]
 pub use gen_WebTransportSendStreamStats::*;
 
-#[cfg(feature = "WebTransportStats")]
+#[cfg(feature = "WebTransportWriter")]
 #[allow(non_snake_case)]
-mod gen_WebTransportStats;
-#[cfg(feature = "WebTransportStats")]
+mod gen_WebTransportWriter;
+#[cfg(feature = "WebTransportWriter")]
 #[allow(unused_imports)]
-pub use gen_WebTransportStats::*;
+pub use gen_WebTransportWriter::*;
 
 #[cfg(feature = "WebglColorBufferFloat")]
 #[allow(non_snake_case)]
