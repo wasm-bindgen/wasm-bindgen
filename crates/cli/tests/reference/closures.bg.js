@@ -15,20 +15,20 @@ export function use_scoped_callback() {
 export function use_stack_callback(a) {
     wasm.use_stack_callback(a);
 }
-export function __wbg___wbindgen_is_undefined_d7900680c4b516fa(arg0) {
+export function __wbg___wbindgen_is_undefined_0f0b54445780118d(arg0) {
     const ret = arg0 === undefined;
     return ret;
 }
-export function __wbg___wbindgen_throw_a69a1cfc42edeaa0(arg0, arg1) {
+export function __wbg___wbindgen_throw_5fdf39e2e70b75b3(arg0, arg1) {
     throw new Error(getStringFromWasm0(arg0, arg1));
 }
-export function __wbg__wbg_cb_unref_9baf4a35d4541521(arg0) {
+export function __wbg__wbg_cb_unref_ab6f575739c988e0(arg0) {
     arg0._wbg_cb_unref();
 }
 export function __wbg_call_scoped_343c79dd3d3f172b(arg0) {
     call_scoped(arg0);
 }
-export function __wbg_forEach_fca372d232d619a2(arg0, arg1, arg2) {
+export function __wbg_forEach_e3aff842f8d6291d(arg0, arg1, arg2) {
     try {
         var state0 = {a: arg1, b: arg2};
         var cb0 = (arg0, arg1, arg2) => {
@@ -45,7 +45,7 @@ export function __wbg_forEach_fca372d232d619a2(arg0, arg1, arg2) {
         state0.a = 0;
     }
 }
-export function __wbg_instanceof_Window_e13d1aa68bf947d7(arg0) {
+export function __wbg_instanceof_Window_a068c279556a11b5(arg0) {
     let result;
     try {
         result = arg0 instanceof Window;
@@ -55,26 +55,26 @@ export function __wbg_instanceof_Window_e13d1aa68bf947d7(arg0) {
     const ret = result;
     return ret;
 }
-export function __wbg_log_9cf062f993b894a9(arg0) {
+export function __wbg_log_673a0f002bd55521(arg0) {
     console.log(arg0);
 }
-export function __wbg_setTimeout_0708210f06881cba() { return handleError(function (arg0, arg1) {
+export function __wbg_setTimeout_14b30710c5a008be() { return handleError(function (arg0, arg1) {
     const ret = arg0.setTimeout(arg1);
     return ret;
 }, arguments); }
-export function __wbg_static_accessor_GLOBAL_5b59c807dad946c8() {
+export function __wbg_static_accessor_GLOBAL_47606f218b307e03() {
     const ret = typeof global === 'undefined' ? undefined : global;
     return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
 }
-export function __wbg_static_accessor_GLOBAL_THIS_50347cf7bb427660() {
+export function __wbg_static_accessor_GLOBAL_THIS_22ac21ed1560b23a() {
     const ret = typeof globalThis === 'undefined' ? undefined : globalThis;
     return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
 }
-export function __wbg_static_accessor_SELF_88fdba72e177fcf4() {
+export function __wbg_static_accessor_SELF_b39968026d1b6fb3() {
     const ret = typeof self === 'undefined' ? undefined : self;
     return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
 }
-export function __wbg_static_accessor_WINDOW_7cd050778d82f47e() {
+export function __wbg_static_accessor_WINDOW_f2f01d66551f7b80() {
     const ret = typeof window === 'undefined' ? undefined : window;
     return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
 }
