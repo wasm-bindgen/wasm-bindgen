@@ -50,6 +50,9 @@ wasm-bindgen-cli-support = { path = "../cli-support", version = "=0.2.132" }
 wasm-bindgen-test-shared = { path = "../test-shared", version = "=0.2.132" }
 wasmparser = "0.245"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+mimalloc = { version = "3.7.3", features = ["no_thp"] }
+
 [dev-dependencies]
 assert_cmd = "2"
 predicates = "3"
