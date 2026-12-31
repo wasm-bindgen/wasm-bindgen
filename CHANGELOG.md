@@ -7,6 +7,11 @@
 
 ### Changed
 
+* `passStringToWasm0` now encodes non-ASCII strings into the existing
+  allocation with `TextEncoder.encodeInto` before growing, avoiding 3x
+  temporary allocations and streaming `realloc` relocations.
+  [#5567](https://github.com/wasm-bindgen/wasm-bindgen/pull/5567)
+
 ### Fixed
 
 ### Removed
