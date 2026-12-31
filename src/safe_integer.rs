@@ -88,7 +88,8 @@ impl SafeIntegerPrimitive for i64 {}
 /// ```
 ///
 /// It derefs to the inner integer, so its methods are available directly,
-/// and compares and does arithmetic with both itself and the inner type.
+/// and compares and does arithmetic with both itself and the inner type, with
+/// the `SafeInteger` on the left (`count > 10_000`, not `10_000 < count`).
 ///
 /// The value is expected to be within `±(2^53 - 1)` (`Number.MAX_SAFE_INTEGER`)
 /// and, for `u64`, non-negative, so that it is exactly representable as a JS
@@ -267,19 +268,10 @@ macro_rules! concrete {
             }
         }
 
-        impl PartialEq<SafeInteger<$t>> for $t {
-            #[inline]
-            fn eq(&self, other: &SafeInteger<$t>) -> bool {
-                *self == other.0
-            }
-        }
-
-        impl PartialOrd<SafeInteger<$t>> for $t {
-            #[inline]
-            fn partial_cmp(&self, other: &SafeInteger<$t>) -> Option<core::cmp::Ordering> {
-                Some(self.cmp(&other.0))
-            }
-        }
+        // No `PartialEq<SafeInteger<$t>>` / `PartialOrd<SafeInteger<$t>>` for
+        // `$t`: a second comparison impl on a primitive breaks inference of
+        // `x == y.into()` / `x > y.into()` with `x: u64` in every crate that
+        // depends on wasm-bindgen.
     )*)
 }
 
