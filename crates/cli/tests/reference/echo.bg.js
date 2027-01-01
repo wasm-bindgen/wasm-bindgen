@@ -229,9 +229,11 @@ export function echo_option_string(a) {
  * @returns {Foo | undefined}
  */
 export function echo_option_struct(a) {
-    let ptr0 = 0;
     if (!isLikeNone(a)) {
         _assertClass(a, Foo);
+    }
+    let ptr0 = 0;
+    if (!isLikeNone(a)) {
         ptr0 = a.__destroy_into_raw();
     }
     const ret = wasm.echo_option_struct(ptr0);

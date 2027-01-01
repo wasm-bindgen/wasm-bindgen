@@ -100,6 +100,15 @@ struct Stmt {
 /// lift them out as a `let`.
 enum StmtKind {
     Raw(String),
+    /// A statement that only throws unless a value is what Rust takes it
+    /// as. Without `inputs_only` it reads what its instruction bound. What a
+    /// value taken ahead of this one may have changed of it is checked
+    /// `again` where the check stood.
+    Check {
+        text: String,
+        inputs_only: bool,
+        again: Option<String>,
+    },
     /// `keyword` declares the binding, or is `None` once lifted.
     Decl {
         keyword: Option<&'static str>,
@@ -108,11 +117,32 @@ enum StmtKind {
     },
 }
 
+fn moved_assert(arg: &str) -> String {
+    format!(
+        "\
+        if ({arg}.__wbg_ptr === 0) {{
+            throw new Error('Attempt to use a moved value');
+        }}\n"
+    )
+}
+
+/// `code` with each line trimmed and the empty ones dropped.
+fn lines(code: &str) -> String {
+    let mut text = String::new();
+    for line in code.trim().lines().map(|l| l.trim()) {
+        if !line.is_empty() {
+            text.push_str(line);
+            text.push('\n');
+        }
+    }
+    text
+}
+
 fn render(stmts: &[Stmt]) -> String {
     let mut code = String::new();
     for stmt in stmts {
         match &stmt.kind {
-            StmtKind::Raw(text) => code.push_str(text),
+            StmtKind::Raw(text) | StmtKind::Check { text, .. } => code.push_str(text),
             StmtKind::Decl {
                 keyword: Some(keyword),
                 name,
@@ -1092,8 +1122,19 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             ..
         } = self.instr;
         if reads_local || effects {
+            // A check was tagged by what it read when it was emitted, unless
+            // that was a binding of the instruction's.
             for stmt in &mut self.prelude[start..] {
-                stmt.pure = false;
+                let inputs_only = matches!(
+                    stmt.kind,
+                    StmtKind::Check {
+                        inputs_only: true,
+                        ..
+                    }
+                );
+                if !inputs_only {
+                    stmt.pure = false;
+                }
             }
         }
         if let (Some(at), Some(guard)) = (allocated_at, &mut self.guard) {
@@ -1144,15 +1185,48 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     pub fn prelude(&mut self, prelude: &str) {
-        let mut text = String::new();
-        for line in prelude.trim().lines().map(|l| l.trim()) {
-            if !line.is_empty() {
-                text.push_str(line);
-                text.push('\n');
-            }
-        }
+        let text = lines(prelude);
         if !text.is_empty() {
             self.stmt(StmtKind::Raw(text));
+        }
+    }
+
+    /// Emits `check`, which only throws unless the value the instruction
+    /// popped is what Rust takes it as. Reading nothing the prelude bound,
+    /// it runs ahead of the first allocation, which is ahead of anything
+    /// being taken from JS: a value JS rejects leaves the others as they
+    /// were.
+    fn check(&mut self, check: &str) {
+        let inputs_only = !self.instr.reads_local && !self.instr.binds_local;
+        self.check_of(check, inputs_only);
+    }
+
+    fn check_of(&mut self, check: &str, inputs_only: bool) {
+        let text = lines(check);
+        if !text.is_empty() {
+            self.prelude.push(Stmt {
+                pure: !self.instr.reads_local,
+                kind: StmtKind::Check {
+                    text,
+                    inputs_only,
+                    again: None,
+                },
+            });
+        }
+    }
+
+    /// Has the check just emitted run `again` where it stood, once a value
+    /// ahead of it in the call has been taken.
+    fn check_again(&mut self, again: Option<String>) {
+        if again.is_none() {
+            return;
+        }
+        if let Some(Stmt {
+            kind: StmtKind::Check { again: slot, .. },
+            ..
+        }) = self.prelude.last_mut()
+        {
+            *slot = again;
         }
     }
 
@@ -1173,10 +1247,15 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         self.instr.effects = true;
         let (start, len) = (self.instr.start, self.prelude.len());
         self.instr.allocated_at = Some(len);
+        // The checks run ahead of the allocation, whatever else it emitted.
+        let checks = self.prelude[start..]
+            .iter()
+            .filter(|stmt| stmt.pure && matches!(stmt.kind, StmtKind::Check { .. }))
+            .count();
         self.guard
             .get_or_insert_with(|| ArgGuard {
                 start,
-                first: len - start,
+                first: len - start - checks,
                 tail: false,
                 releases: Vec::new(),
             })
@@ -1268,12 +1347,25 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     /// returning the rest and whether anything after the allocation is left
     /// to throw.
     fn split_guard(&mut self, guard: &ArgGuard) -> (Vec<Stmt>, bool) {
-        let (pure, rest): (Vec<_>, Vec<_>) = self
-            .prelude
-            .split_off(guard.start)
-            .into_iter()
-            .partition(|stmt| stmt.pure);
-        self.prelude.extend(pure);
+        let mut rest = Vec::new();
+        for stmt in self.prelude.split_off(guard.start) {
+            if !stmt.pure {
+                rest.push(stmt);
+                continue;
+            }
+            if let StmtKind::Check {
+                again: Some(again), ..
+            } = &stmt.kind
+            {
+                if rest.len() >= guard.first {
+                    rest.push(Stmt {
+                        pure: false,
+                        kind: StmtKind::Raw(again.clone()),
+                    });
+                }
+            }
+            self.prelude.push(stmt);
+        }
         let guarded = rest.len() > guard.first;
         (rest, guarded)
     }
@@ -1320,9 +1412,14 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             close.push('\n');
         }
         close.push_str("throw e;\n}\n");
-        self.stmt(StmtKind::Raw(open));
+        // Neither half reads only the arguments, as a statement is taken to.
+        let raw = |text| Stmt {
+            pure: false,
+            kind: StmtKind::Raw(text),
+        };
+        self.prelude.push(raw(open));
         self.prelude.extend(rest);
-        self.stmt(StmtKind::Raw(close));
+        self.prelude.push(raw(close));
     }
 
     pub fn tmp(&mut self) -> usize {
@@ -1368,9 +1465,14 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     }
 
     fn assert_class(&mut self, arg: &str, class: &str) {
+        let assert = self.class_assert(arg, class);
+        self.check(&assert);
+    }
+
+    fn class_assert(&mut self, arg: &str, class: &str) -> String {
         self.cx.expose_assert_class();
         let identifier = self.cx.require_class_reference(class);
-        self.prelude(&format!("_assertClass({arg}, {identifier});"));
+        format!("_assertClass({arg}, {identifier});\n")
     }
 
     /// `assert_class` for boundaries that take the receiver by value
@@ -1384,8 +1486,8 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     /// (or a user-written JS-only subclass) those agree; for a Rust
     /// descendant the per-class slot holds the upcasted ancestor pointer
     /// and differs from `__wbg_ptr`, so we throw.
-    fn assert_owned_class(&mut self, arg: &str, class: &str) {
-        self.assert_class(arg, class);
+    fn owned_class_assert(&mut self, arg: &str, class: &str) -> String {
+        let mut assert = self.class_assert(arg, class);
         let resolved = self.cx.resolve_class_name(class).to_string();
         let participates = self
             .cx
@@ -1394,13 +1496,47 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             .is_some_and(|c| c.participates_in_inheritance);
         if participates {
             let identifier = self.cx.require_class_identifier(class);
-            self.prelude(&format!(
+            writeln!(
+                assert,
                 "if ({arg}.__wbg_ptr !== {arg}.__wbg_ptr_{identifier}) {{ \
                     throw new TypeError('expected exact instance of {identifier}; \
                     a wasm-bindgen descendant cannot be consumed by-value as its ancestor'); \
                 }}"
-            ));
+            )
+            .unwrap();
         }
+        assert.push_str(&self.not_moved_assert(arg));
+        assert
+    }
+
+    /// Checks `arg`, when `some`, as an instance of `class` that Rust takes
+    /// by value.
+    fn assert_owned_class(&mut self, arg: &str, class: &str, some: Option<&str>) {
+        let assert = self.owned_class_assert(arg, class);
+        let again = self.moved_again(arg, some);
+        match some {
+            None => self.check(&assert),
+            Some(some) => {
+                let inputs_only = !self.instr.reads_local && !self.instr.binds_local;
+                self.check_of(&format!("if ({some}) {{\n{assert}}}"), inputs_only);
+            }
+        }
+        self.check_again(again);
+    }
+
+    /// The check a debug build's string encoder makes, ahead of anything
+    /// being taken.
+    fn assert_string(&mut self, arg: &str, kind: Option<OptionKind>) {
+        if !self.cx.config.debug {
+            return;
+        }
+        let some = match kind {
+            Some(kind) => format!("{} && ", self.is_some(arg, kind)),
+            None => String::new(),
+        };
+        self.check(&format!(
+            "if ({some}typeof({arg}) !== 'string') throw new Error(`expected a string argument, found ${{typeof({arg})}}`);"
+        ));
     }
 
     fn assert_number(&mut self, arg: &str) {
@@ -1408,7 +1544,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             return;
         }
         self.cx.expose_assert_num();
-        self.prelude(&format!("_assertNum({arg});"));
+        self.check(&format!("_assertNum({arg});"));
     }
 
     fn assert_bigint(&mut self, arg: &str) {
@@ -1416,7 +1552,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             return;
         }
         self.cx.expose_assert_bigint();
-        self.prelude(&format!("_assertBigInt({arg});"));
+        self.check(&format!("_assertBigInt({arg});"));
     }
 
     fn assert_bool(&mut self, arg: &str) {
@@ -1424,7 +1560,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             return;
         }
         self.cx.expose_assert_bool();
-        self.prelude(&format!("_assertBoolean({arg});"));
+        self.check(&format!("_assertBoolean({arg});"));
     }
 
     /// The test for an incoming option holding no value: only `null` for a
@@ -1498,19 +1634,18 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             return;
         }
         let some = self.is_some(arg, kind);
-        self.prelude(&format!("if ({some}) {{"));
-        self.assert_number(arg);
-        self.prelude("}");
+        self.cx.expose_assert_num();
+        self.check(&format!("if ({some}) {{\n_assertNum({arg});\n}}"));
     }
 
     fn assert_non_null(&mut self, arg: &str) {
         self.cx.expose_assert_non_null();
-        self.prelude(&format!("_assertNonNull({arg});"));
+        self.check(&format!("_assertNonNull({arg});"));
     }
 
     fn assert_char(&mut self, arg: &str) {
         self.cx.expose_assert_char();
-        self.prelude(&format!("_assertChar({arg});"));
+        self.check(&format!("_assertChar({arg});"));
     }
 
     fn assert_optional_bigint(&mut self, arg: &str, kind: OptionKind) {
@@ -1518,9 +1653,8 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             return;
         }
         let some = self.is_some(arg, kind);
-        self.prelude(&format!("if ({some}) {{"));
-        self.assert_bigint(arg);
-        self.prelude("}");
+        self.cx.expose_assert_bigint();
+        self.check(&format!("if ({some}) {{\n_assertBigInt({arg});\n}}"));
     }
 
     fn assert_optional_bool(&mut self, arg: &str, kind: OptionKind) {
@@ -1528,9 +1662,8 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             return;
         }
         let some = self.is_some(arg, kind);
-        self.prelude(&format!("if ({some}) {{"));
-        self.assert_bool(arg);
-        self.prelude("}");
+        self.cx.expose_assert_bool();
+        self.check(&format!("if ({some}) {{\n_assertBoolean({arg});\n}}"));
     }
 
     /// Values that are not objects with a numeric `length`, such as an
@@ -1540,14 +1673,19 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         if !self.cx.config.debug {
             return;
         }
+        let assert = self.array_like_assert(arg, kind);
+        self.check(&assert);
+    }
+
+    fn array_like_assert(&mut self, arg: &str, kind: &VectorKind) -> String {
         self.cx.expose_assert_array_like();
         match kind {
             VectorKind::Externref | VectorKind::NamedExternref(_) => {
-                self.prelude(&format!("_assertArrayLike({arg});"));
+                format!("_assertArrayLike({arg});")
             }
             _ => {
                 let typed_array = kind.js_ty();
-                self.prelude(&format!("_assertArrayLike({arg}, '{typed_array}');"));
+                format!("_assertArrayLike({arg}, '{typed_array}');")
             }
         }
     }
@@ -1562,9 +1700,8 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
             return;
         }
         let some = self.is_some(arg, option_kind);
-        self.prelude(&format!("if ({some}) {{"));
-        self.assert_array_like(arg, kind);
-        self.prelude("}");
+        let assert = self.array_like_assert(arg, kind);
+        self.check(&format!("if ({some}) {{\n{assert}\n}}"));
     }
 
     /// Mutable slices are copied back into the buffer of the original typed
@@ -1577,32 +1714,49 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
         self.cx.expose_assert_typed_array();
         let typed_array = kind.js_ty();
         let size = kind.size();
-        self.prelude(&format!(
+        self.check(&format!(
             "_assertTypedArray({arg}, '{typed_array}', {size});"
         ));
     }
 
     fn assert_not_moved(&mut self, arg: &str) {
+        let assert = self.not_moved_assert(arg);
+        self.check(&assert);
+    }
+
+    /// A debug build's check that the instance `arg` wasn't moved, when
+    /// `some`, for where it's taken once an argument ahead of it has been:
+    /// the same instance has no pointer from then. A borrowed one reaches
+    /// Rust as null.
+    fn moved_again(&self, arg: &str, some: Option<&str>) -> Option<String> {
+        if !self.cx.config.debug {
+            return None;
+        }
+        let moved = moved_assert(arg);
+        Some(match some {
+            Some(some) => lines(&format!("if ({some}) {{\n{moved}}}")),
+            None => lines(&moved),
+        })
+    }
+
+    fn not_moved_assert(&mut self, arg: &str) -> String {
+        let mut assert = String::new();
         if self.cx.generate_reinit {
             // Under reset state, we need comprehensive validation
-            self.prelude(&format!(
+            writeln!(
+                assert,
                 "\
                 if (({arg}).__wbg_inst !== undefined && ({arg}).__wbg_inst !== __wbg_instance_id) {{
                     throw new Error('Invalid stale object from previous Wasm instance');
-                }}
-                "
-            ));
+                }}"
+            )
+            .unwrap();
         }
         if self.cx.config.debug {
             // Debug mode only checks for moved values
-            self.prelude(&format!(
-                "\
-                if ({arg}.__wbg_ptr === 0) {{
-                    throw new Error('Attempt to use a moved value');
-                }}
-                ",
-            ));
+            assert.push_str(&moved_assert(arg));
         }
+        assert
     }
 
     fn string_to_memory(
@@ -1614,6 +1768,7 @@ impl<'a, 'b> JsBuilder<'a, 'b> {
     ) {
         let pass = self.cx.expose_pass_string_to_wasm(mem);
         let val = self.pop();
+        self.assert_string(&val, None);
         let malloc = self.cx.export_name_of(malloc);
         let i = self.tmp();
         let malloc = self.cx.wasm_export_ref(&malloc);
@@ -2002,7 +2157,10 @@ fn instruction(
             js.cx.inject_stack_pointer_shim()?;
             let sp = js.cx.wasm_export_ref("__wbindgen_add_to_stack_pointer");
             let coerce = js.cx.coerce_ptr_suffix();
-            let retptr = js.declare("const", "retptr".into(), format!("{sp}(-{size}){coerce}"));
+            // Taken before the `try` whose `finally` gives it back, so that
+            // a throw from anything in it finds the space taken.
+            writeln!(js.pre_try, "const retptr = {sp}(-{size}){coerce};").unwrap();
+            let retptr = js.local("retptr".into());
             js.finally(&format!("{sp}({size});"));
             // On wasm64 the export takes the return pointer as an
             // LLVM-synthesized `i64` sret, but the shim returns a number
@@ -2100,8 +2258,7 @@ fn instruction(
 
         Instruction::I32FromExternrefRustOwned { class } => {
             let val = js.pop();
-            js.assert_owned_class(&val, class);
-            js.assert_not_moved(&val);
+            js.assert_owned_class(&val, class, None);
             let i = js.tmp();
             let ptr = js.declare(
                 "var",
@@ -2148,17 +2305,19 @@ fn instruction(
             let i = js.tmp();
             // `Nullable::Null` is the pointer `1`, which no instance can have.
             let (empty, owned) = if kind.nullable() {
-                (format!("{val} === null ? 1 : 0"), "> 1")
+                (
+                    format!("{val} === null ? 1 : 0"),
+                    format!("{} > 1", js.cx.coerce_ptr_suffix()),
+                )
             } else {
-                ("0".into(), "")
+                ("0".into(), String::new())
             };
-            let ptr = js.declare("let", format!("ptr{i}"), empty);
             let some = js.is_some(&val, *kind);
-            js.prelude(&format!("if ({some}) {{"));
-            js.assert_owned_class(&val, class);
-            js.assert_not_moved(&val);
-            js.prelude(&format!("{ptr} = {val}.__destroy_into_raw();"));
-            js.prelude("}");
+            js.assert_owned_class(&val, class, Some(&some));
+            let ptr = js.declare("let", format!("ptr{i}"), empty);
+            js.prelude(&format!(
+                "if ({some}) {{\n{ptr} = {val}.__destroy_into_raw();\n}}"
+            ));
             let free = js.class_free(class);
             js.release(format!("if ({ptr}{owned}) {free}({ptr}, 1);"));
             js.push(ptr);
@@ -2231,7 +2390,7 @@ fn instruction(
                 value.push(format!("{val} !== {U32_NULL_SENTINEL}"));
             }
             let value = value.join(" && ");
-            js.prelude(&format!("if ({value}) {{ _assertChar({val}); }}"));
+            js.check(&format!("if ({value}) {{ _assertChar({val}); }}"));
             js.push(val);
         }
 
@@ -2422,6 +2581,7 @@ fn instruction(
             let i = js.tmp();
             let malloc = js.cx.wasm_export_of(*malloc);
             let val = js.pop();
+            js.assert_string(&val, Some(*kind));
             let realloc = js.cx.optional_func_arg(*realloc);
             let none = js.is_none(&val, *kind);
             let ptr = js.declare(
@@ -2646,7 +2806,7 @@ fn instruction(
 
             if *owned {
                 let free = js.cx.wasm_export_of(*free);
-                js.prelude(&format!("if ({ptr} !== 0) {{ {free}({ptr}, {len}, 1); }}",));
+                js.prelude(&format!("if ({ptr} !== 0) {{ {free}({ptr}, {len}, 1); }}"));
             }
 
             let v = js.local(format!("v{tmp}"));
