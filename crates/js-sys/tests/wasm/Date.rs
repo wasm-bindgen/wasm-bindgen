@@ -232,6 +232,50 @@ fn set_date() {
     assert_eq!(event1.get_date(), 24);
 }
 
+#[cfg(js_sys_unstable_apis)]
+#[wasm_bindgen_test]
+fn local_setters_accept_negative_values() {
+    let date = Date::new_with_year_month_day(1962, 6, 7);
+    let expected = Date::new_with_year_month_day(1962, 4, 11);
+    assert_eq!(date.set_date(-50), expected.get_time());
+    assert_eq!(date.get_time(), expected.get_time());
+
+    let start = || Date::new_with_year_month_day(2020, 0, 1);
+    let last_hour = Date::new_with_year_month_day_hr(2019, 11, 31, 23);
+    assert_eq!(start().set_hours(-1), last_hour.get_time());
+    let last_minute = Date::new_with_year_month_day_hr_min(2019, 11, 31, 23, 59);
+    assert_eq!(start().set_minutes(-1), last_minute.get_time());
+    let last_second = Date::new_with_year_month_day_hr_min_sec(2019, 11, 31, 23, 59, 59);
+    assert_eq!(start().set_seconds(-1), last_second.get_time());
+    assert_eq!(start().set_milliseconds(-1), start().get_time() - 1.0);
+    let december = Date::new_with_year_month_day(2019, 11, 1);
+    assert_eq!(start().set_month(-1), december.get_time());
+
+    let year = start().set_full_year(-1);
+    assert!(year < 0.0);
+    assert_eq!(start().set_full_year_with_month(-1, 0), year);
+    assert_eq!(start().set_full_year_with_month_date(-1, 0, 1), year);
+}
+
+#[cfg(js_sys_unstable_apis)]
+#[wasm_bindgen_test]
+fn utc_setters_accept_negative_values() {
+    let base = || Date::new(&"2020-01-01T00:00:00Z".into());
+    let iso = |time: f64| Date::new(&time.into()).to_iso_string();
+
+    assert_eq!(iso(base().set_utc_date(-1)), "2019-12-30T00:00:00.000Z");
+    assert_eq!(iso(base().set_utc_hours(-1)), "2019-12-31T23:00:00.000Z");
+    assert_eq!(iso(base().set_utc_minutes(-1)), "2019-12-31T23:59:00.000Z");
+    assert_eq!(iso(base().set_utc_seconds(-1)), "2019-12-31T23:59:59.000Z");
+    assert_eq!(base().set_utc_milliseconds(-1), base().get_time() - 1.0);
+    assert_eq!(iso(base().set_utc_month(-1)), "2019-12-01T00:00:00.000Z");
+
+    let year = base().set_utc_full_year(-1);
+    assert_eq!(iso(year), "-000001-01-01T00:00:00.000Z");
+    assert_eq!(base().set_utc_full_year_with_month(-1, 0), year);
+    assert_eq!(base().set_utc_full_year_with_month_date(-1, 0, 1), year);
+}
+
 #[wasm_bindgen_test]
 fn set_full_year() {
     let event1 = Date::new(&"August 19, 1975 23:15:30".into());

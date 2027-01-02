@@ -7,6 +7,11 @@
 
 ### Changed
 
+* Under `js_sys_unstable_apis`, the `Date` setters that took `u32`, such as
+  `Date::set_date` and `Date::set_utc_hours`, take `i32`, as JS accepts
+  negative values for them.
+  [#5515](https://github.com/wasm-bindgen/wasm-bindgen/pull/5515)
+
 ### Fixed
 
 ### Removed
