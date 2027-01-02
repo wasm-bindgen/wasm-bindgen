@@ -7084,13 +7084,22 @@ extern "C" {
     /// The `setDate()` method sets the day of the Date object relative to the beginning of the currently set month.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setDate)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setDate)]
     pub fn set_date(this: &Date, day: u32) -> f64;
+
+    /// The `setDate()` method sets the day of the Date object relative to the beginning of the currently set month.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setDate)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setDate)]
+    pub fn set_date(this: &Date, day: i32) -> f64;
 
     /// The `setFullYear()` method sets the full year for a specified date according to local time.
     /// Returns new timestamp.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setFullYear)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setFullYear)]
     pub fn set_full_year(this: &Date, year: u32) -> f64;
 
@@ -7098,6 +7107,15 @@ extern "C" {
     /// Returns new timestamp.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setFullYear)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setFullYear)]
+    pub fn set_full_year(this: &Date, year: i32) -> f64;
+
+    /// The `setFullYear()` method sets the full year for a specified date according to local time.
+    /// Returns new timestamp.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setFullYear)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setFullYear)]
     pub fn set_full_year_with_month(this: &Date, year: u32, month: i32) -> f64;
 
@@ -7105,40 +7123,99 @@ extern "C" {
     /// Returns new timestamp.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setFullYear)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setFullYear)]
+    pub fn set_full_year_with_month(this: &Date, year: i32, month: i32) -> f64;
+
+    /// The `setFullYear()` method sets the full year for a specified date according to local time.
+    /// Returns new timestamp.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setFullYear)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setFullYear)]
     pub fn set_full_year_with_month_date(this: &Date, year: u32, month: i32, date: i32) -> f64;
+
+    /// The `setFullYear()` method sets the full year for a specified date according to local time.
+    /// Returns new timestamp.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setFullYear)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setFullYear)]
+    pub fn set_full_year_with_month_date(this: &Date, year: i32, month: i32, date: i32) -> f64;
 
     /// The `setHours()` method sets the hours for a specified date according to local time,
     /// and returns the number of milliseconds since January 1, 1970 00:00:00 UTC until the time represented
     /// by the updated Date instance.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setHours)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setHours)]
     pub fn set_hours(this: &Date, hours: u32) -> f64;
+
+    /// The `setHours()` method sets the hours for a specified date according to local time,
+    /// and returns the number of milliseconds since January 1, 1970 00:00:00 UTC until the time represented
+    /// by the updated Date instance.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setHours)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setHours)]
+    pub fn set_hours(this: &Date, hours: i32) -> f64;
 
     /// The `setMilliseconds()` method sets the milliseconds for a specified date according to local time.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setMilliseconds)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setMilliseconds)]
     pub fn set_milliseconds(this: &Date, milliseconds: u32) -> f64;
+
+    /// The `setMilliseconds()` method sets the milliseconds for a specified date according to local time.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setMilliseconds)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setMilliseconds)]
+    pub fn set_milliseconds(this: &Date, milliseconds: i32) -> f64;
 
     /// The `setMinutes()` method sets the minutes for a specified date according to local time.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setMinutes)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setMinutes)]
     pub fn set_minutes(this: &Date, minutes: u32) -> f64;
+
+    /// The `setMinutes()` method sets the minutes for a specified date according to local time.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setMinutes)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setMinutes)]
+    pub fn set_minutes(this: &Date, minutes: i32) -> f64;
 
     /// The `setMonth()` method sets the month for a specified date according to the currently set year.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setMonth)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setMonth)]
     pub fn set_month(this: &Date, month: u32) -> f64;
+
+    /// The `setMonth()` method sets the month for a specified date according to the currently set year.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setMonth)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setMonth)]
+    pub fn set_month(this: &Date, month: i32) -> f64;
 
     /// The `setSeconds()` method sets the seconds for a specified date according to local time.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setSeconds)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setSeconds)]
     pub fn set_seconds(this: &Date, seconds: u32) -> f64;
+
+    /// The `setSeconds()` method sets the seconds for a specified date according to local time.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setSeconds)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setSeconds)]
+    pub fn set_seconds(this: &Date, seconds: i32) -> f64;
 
     /// The `setTime()` method sets the Date object to the time represented by a number of milliseconds
     /// since January 1, 1970, 00:00:00 UTC.
@@ -7151,59 +7228,135 @@ extern "C" {
     /// according to universal time.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCDate)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setUTCDate)]
     pub fn set_utc_date(this: &Date, day: u32) -> f64;
+
+    /// The `setUTCDate()` method sets the day of the month for a specified date
+    /// according to universal time.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCDate)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setUTCDate)]
+    pub fn set_utc_date(this: &Date, day: i32) -> f64;
 
     /// The `setUTCFullYear()` method sets the full year for a specified date according to universal time.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCFullYear)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setUTCFullYear)]
     pub fn set_utc_full_year(this: &Date, year: u32) -> f64;
 
     /// The `setUTCFullYear()` method sets the full year for a specified date according to universal time.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCFullYear)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setUTCFullYear)]
+    pub fn set_utc_full_year(this: &Date, year: i32) -> f64;
+
+    /// The `setUTCFullYear()` method sets the full year for a specified date according to universal time.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCFullYear)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setUTCFullYear)]
     pub fn set_utc_full_year_with_month(this: &Date, year: u32, month: i32) -> f64;
 
     /// The `setUTCFullYear()` method sets the full year for a specified date according to universal time.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCFullYear)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setUTCFullYear)]
+    pub fn set_utc_full_year_with_month(this: &Date, year: i32, month: i32) -> f64;
+
+    /// The `setUTCFullYear()` method sets the full year for a specified date according to universal time.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCFullYear)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setUTCFullYear)]
     pub fn set_utc_full_year_with_month_date(this: &Date, year: u32, month: i32, date: i32) -> f64;
+
+    /// The `setUTCFullYear()` method sets the full year for a specified date according to universal time.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCFullYear)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setUTCFullYear)]
+    pub fn set_utc_full_year_with_month_date(this: &Date, year: i32, month: i32, date: i32) -> f64;
 
     /// The `setUTCHours()` method sets the hour for a specified date according to universal time,
     /// and returns the number of milliseconds since  January 1, 1970 00:00:00 UTC until the time
     /// represented by the updated Date instance.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCHours)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setUTCHours)]
     pub fn set_utc_hours(this: &Date, hours: u32) -> f64;
+
+    /// The `setUTCHours()` method sets the hour for a specified date according to universal time,
+    /// and returns the number of milliseconds since  January 1, 1970 00:00:00 UTC until the time
+    /// represented by the updated Date instance.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCHours)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setUTCHours)]
+    pub fn set_utc_hours(this: &Date, hours: i32) -> f64;
 
     /// The `setUTCMilliseconds()` method sets the milliseconds for a specified date
     /// according to universal time.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCMilliseconds)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setUTCMilliseconds)]
     pub fn set_utc_milliseconds(this: &Date, milliseconds: u32) -> f64;
+
+    /// The `setUTCMilliseconds()` method sets the milliseconds for a specified date
+    /// according to universal time.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCMilliseconds)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setUTCMilliseconds)]
+    pub fn set_utc_milliseconds(this: &Date, milliseconds: i32) -> f64;
 
     /// The `setUTCMinutes()` method sets the minutes for a specified date according to universal time.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCMinutes)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setUTCMinutes)]
     pub fn set_utc_minutes(this: &Date, minutes: u32) -> f64;
+
+    /// The `setUTCMinutes()` method sets the minutes for a specified date according to universal time.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCMinutes)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setUTCMinutes)]
+    pub fn set_utc_minutes(this: &Date, minutes: i32) -> f64;
 
     /// The `setUTCMonth()` method sets the month for a specified date according to universal time.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCMonth)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setUTCMonth)]
     pub fn set_utc_month(this: &Date, month: u32) -> f64;
+
+    /// The `setUTCMonth()` method sets the month for a specified date according to universal time.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCMonth)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setUTCMonth)]
+    pub fn set_utc_month(this: &Date, month: i32) -> f64;
 
     /// The `setUTCSeconds()` method sets the seconds for a specified date according to universal time.
     ///
     /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCSeconds)
+    #[cfg(not(js_sys_unstable_apis))]
     #[wasm_bindgen(method, js_name = setUTCSeconds)]
     pub fn set_utc_seconds(this: &Date, seconds: u32) -> f64;
+
+    /// The `setUTCSeconds()` method sets the seconds for a specified date according to universal time.
+    ///
+    /// [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCSeconds)
+    #[cfg(js_sys_unstable_apis)]
+    #[wasm_bindgen(method, js_name = setUTCSeconds)]
+    pub fn set_utc_seconds(this: &Date, seconds: i32) -> f64;
 
     /// The `toDateString()` method returns the date portion of a Date object
     /// in human readable form in American English.
